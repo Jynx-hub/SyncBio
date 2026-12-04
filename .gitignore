@@ -3,4 +3,4 @@
 .DS_Store
 .env*
 raw/
-docs/company/_sources/
+company/_sources/
