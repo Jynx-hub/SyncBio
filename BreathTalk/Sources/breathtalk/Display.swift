@@ -67,6 +67,8 @@ final class PlainDisplay: Display {
             print("\(t) SPEAK \"\(text)\"")
         case .effect(.buzz):
             break
+        case .signalChanged(let signal):
+            print("\(t) source → \(signal.rawValue)")
         }
     }
 
@@ -110,6 +112,7 @@ final class PanelDisplay: Display {
         case .decoded(let decoded): if let text = Describe.decoded(decoded, composer: engine.composer) { log.append(text) }
         case .effect(.speak(let text)): log.append("SPEAK \"\(text)\"")
         case .effect(.buzz): break
+        case .signalChanged(let signal): log.append("source → \(signal.rawValue)")
         }
         if log.count > 6 { log.removeFirst(log.count - 6) }
         draw(engine)
@@ -150,7 +153,8 @@ final class PanelDisplay: Display {
         } else if engine.pipeline.quality.lastBeatTime != nil {
             let quality = engine.pipeline.quality.level(at: now)
             let color = quality == .bad ? red : quality == .fair ? yellow : green
-            let hr = engine.pipeline.heartRate.map { String(format: "%.0f bpm", $0) } ?? "–"
+            let source = engine.pipeline.activeSignal?.rawValue ?? "–"
+            let hr = (engine.pipeline.heartRate.map { String(format: "%.0f bpm", $0) } ?? "–") + " from \(source)"
             if let sigma = detector.sigma {
                 lines.append(String(format: "signal  %@%@%@ · heart rate %@ · noise σ %.1f bpm", color, quality.rawValue, reset, hr, sigma))
             } else {

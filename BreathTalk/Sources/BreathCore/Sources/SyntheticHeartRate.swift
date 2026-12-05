@@ -3,13 +3,15 @@ import Foundation
 /// A stand-in for the band's `hr` stream, made from beats: once a second, the mean heart rate of the beats in the last
 /// `smoothingSeconds`, rounded to a whole bpm the way the band reports it.
 ///
-/// How much the band smooths its own `hr` isn't documented, so the window is a setting the sweep can vary.
+/// Beats are cleaned first (`BBICleaner`), as a band would before reporting a rate. How much the band smooths its own
+/// `hr` isn't documented, so the window is a setting the sweep can vary.
 public struct BandHREmulator: Sendable {
     public var smoothingSeconds: Double
+    private var cleaner = BBICleaner()
     private var beats: [(time: Double, bpm: Double)] = []
     private var nextEmit: Double?
 
-    public init(smoothingSeconds: Double = 4) {
+    public init(smoothingSeconds: Double = 2) {
         self.smoothingSeconds = smoothingSeconds
     }
 
@@ -23,14 +25,14 @@ public struct BandHREmulator: Sendable {
             if let bpm = rate(at: due) { out.append(.hr(time: due, bpm: bpm.rounded())) }
             nextEmit = due + 1
         }
-        beats.append((time, 60_000 / ms))
+        beats += cleaner.clean(time: time, ms: ms).map { ($0.time, 60_000 / $0.ms) }
         let keepAfter = time - max(smoothingSeconds, 1) - 1
         if let drop = beats.firstIndex(where: { $0.time >= keepAfter }), drop > 0 { beats.removeFirst(drop) }
         return out
     }
 
     /// The `hr` samples a run of samples would have produced, in time order.
-    public static func perSecond(_ samples: [SensorSample], smoothingSeconds: Double = 4) -> [SensorSample] {
+    public static func perSecond(_ samples: [SensorSample], smoothingSeconds: Double = 2) -> [SensorSample] {
         var emulator = BandHREmulator(smoothingSeconds: smoothingSeconds)
         return samples.flatMap { emulator.push($0) }
     }

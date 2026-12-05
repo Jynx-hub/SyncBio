@@ -10,8 +10,9 @@ enum Sweep {
         var source: ScriptedSource
     }
 
-    static func runTrial(script: String, noise: Double, missed: Double, seed: UInt64, config: BreathTalkEngine.Config) throws -> Trial {
-        var physiology = SyntheticPhysiology.Config()
+    static func runTrial(script: String, noise: Double, missed: Double, seed: UInt64, config: BreathTalkEngine.Config,
+                         physiology base: SyntheticPhysiology.Config) throws -> Trial {
+        var physiology = base
         physiology.noise = noise
         physiology.missedBeatRate = missed
         let source = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config)
@@ -30,9 +31,11 @@ enum Sweep {
         return Trial(spoken: spoken, symbols: symbols, source: source)
     }
 
-    static func run(script: String, trials: Int, config: BreathTalkEngine.Config) throws {
+    static func run(script: String, trials: Int, config: BreathTalkEngine.Config, physiology: SyntheticPhysiology.Config) throws {
         let expected = BreathScript.expectedText(try BreathScript.parse(script)).lowercased()
-        print("Sweep: \"\(script)\" (expects to hear \"\(expected)\"), \(trials) seeds per cell")
+        let streams = physiology.streams.map(\.rawValue).sorted().joined(separator: "+")
+        print("Sweep: \"\(script)\" (expects to hear \"\(expected)\"), \(trials) seeds per cell, streams \(streams)"
+              + (physiology.streams.contains(.hr) ? String(format: " (hr smoothed over %.0f s)", physiology.hrSmoothingSeconds) : ""))
         print("Cells: runs that said it exactly / trials, then letter accuracy of what was said.\n")
         let noises = [0.0, 1.0, 2.0, 3.0]
         let missedRates = [0.0, 0.02, 0.05]
@@ -43,7 +46,7 @@ enum Sweep {
                 var exact = 0
                 var accuracy = 0.0
                 for seed in 1...trials {
-                    let trial = try runTrial(script: script, noise: noise, missed: missed, seed: UInt64(seed), config: config)
+                    let trial = try runTrial(script: script, noise: noise, missed: missed, seed: UInt64(seed), config: config, physiology: physiology)
                     let heard = trial.spoken.joined(separator: " ").lowercased()
                     if heard == expected { exact += 1 }
                     accuracy += max(0, 1 - Double(editDistance(heard, expected)) / Double(max(1, expected.count)))
@@ -52,15 +55,15 @@ enum Sweep {
             }
             print(row)
         }
-        try separation(script: script, trials: trials, config: config)
+        try separation(script: script, trials: trials, config: config, physiology: physiology)
     }
 
     /// Matches detected breaths to the script's real dots and dashes and reports how well each feature separates them.
-    static func separation(script: String, trials: Int, config: BreathTalkEngine.Config) throws {
+    static func separation(script: String, trials: Int, config: BreathTalkEngine.Config, physiology: SyntheticPhysiology.Config) throws {
         var values: [SymbolClassifier.Feature: (dots: [Double], dashes: [Double])] = [:]
         var unmatched = 0
         for seed in 1...trials {
-            let trial = try runTrial(script: script, noise: 1, missed: 0.02, seed: UInt64(seed), config: config)
+            let trial = try runTrial(script: script, noise: 1, missed: 0.02, seed: UInt64(seed), config: config, physiology: physiology)
             let deliberate = trial.source.simulation.breaths.filter(\.deliberate)
             for (_, breath) in trial.symbols {
                 guard let truth = deliberate.min(by: { abs($0.start - breath.start) < abs($1.start - breath.start) }),
@@ -80,7 +83,7 @@ enum Sweep {
             print("  " + pad(feature.rawValue, 6) + String(format: " dots median %.2f s (n=%d), dashes median %.2f s (n=%d), d′ %.1f, suggested cutoff %.2f s",
                                                          dm, v.dots.count, am, v.dashes.count, dPrime, (dm * am).squareRoot()))
         }
-        let active = config.heartRateClassifier
+        let active = config.signal == .fixed(.hr) ? config.perSecondHRClassifier : config.heartRateClassifier
         print(String(format: "  in use: %@ with cutoff %.2f s", active.feature.rawValue as NSString, active.cutoff))
     }
 

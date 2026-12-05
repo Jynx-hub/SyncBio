@@ -102,4 +102,29 @@ import Testing
         let out = emulator.push(.bbi(time: 1.5, ms: 700))
         #expect(out == [.hr(time: 1, bpm: 80)])  // (75 + 85.7) / 2 = 80.4
     }
+
+    @Test func heartRateCleanerRejectsOutliersAndStartsOver() {
+        var cleaner = HRCleaner()
+        for bpm in [70.0, 71, 69, 70, 72] { #expect(cleaner.clean(bpm: bpm) == bpm) }
+        #expect(cleaner.clean(bpm: 250) == nil)  // implausible
+        #expect(cleaner.clean(bpm: 140) == nil)  // a jump
+        // The level really changed: after 4 rejections in a row the reference starts over.
+        for _ in 0..<3 { #expect(cleaner.clean(bpm: 110) == nil) }
+        #expect(cleaner.clean(bpm: 110) == 110)
+        #expect(cleaner.acceptedCount == 6)
+        #expect(cleaner.rejectedCount == 5)
+    }
+
+    @Test func resamplingHeartRateMatchesResamplingBeats() {
+        var byBeat = BeatResampler()
+        var byRate = BeatResampler()
+        var t = 0.0
+        for ms in [900.0, 880, 850, 870, 920, 950] {
+            t += ms / 1000
+            let a = byBeat.push(time: t, ms: ms)
+            let b = byRate.push(time: t, bpm: 60_000 / ms)
+            #expect(a.map(\.time) == b.map(\.time))
+            #expect(zip(a, b).allSatisfy { abs($0.bpm - $1.bpm) < 1e-9 })
+        }
+    }
 }

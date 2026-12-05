@@ -38,11 +38,17 @@ public struct MorseDecoder: Sendable {
         /// - word gap 16 s: the letter shows at 7 s, then ~1 s to react, up to ~3 s to finish a normal breath, ~4.5 s.
         public static let heartRate = Config(letterGap: 7, wordGap: 16)
 
+        /// Breaths found in the band's once-a-second heart rate, which the band averages over a few seconds: each breath
+        /// shows up to ~4 s later than on beats, so the next breath of a letter needs longer before the gap closes. 12 s
+        /// keeps letters whole with 4 s of averaging in synthetic runs; 10 s split them.
+        public static let perSecondHeartRate = Config(letterGap: 12, wordGap: 24)
+
         /// Breaths timed directly (spacebar): no detection lag, so the plan's 5 s / 10 s.
         public static let direct = Config(letterGap: 5, wordGap: 10)
     }
 
-    public let config: Config
+    /// Changes take effect at the next tick (the engine switches gaps when the heart-rate source changes).
+    public var config: Config
     public private(set) var symbols: [Symbol] = []
     public private(set) var lastBreathEnd: Double?
     private var wordOpen = false

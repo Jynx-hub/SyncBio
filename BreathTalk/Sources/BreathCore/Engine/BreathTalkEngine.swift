@@ -5,6 +5,8 @@ public enum EngineOutput: Sendable, Equatable {
     case symbol(Symbol, BreathEvent)
     case decoded(DecoderOutput)
     case effect(Effect)
+    /// The detector switched to a different heart-rate source.
+    case signalChanged(HeartSignal)
 }
 
 /// The whole speaking model: samples or breaths in, dots and dashes, letters, words and speech out.
@@ -13,9 +15,16 @@ public final class BreathTalkEngine {
     public struct Config: Sendable {
         public var detector = BreathEventDetector.Config()
         public var cleaner = BBICleaner.Config()
+        /// Which heart-rate source feeds the detector.
+        public var signal = SignalMode.auto
         public var decoder = MorseDecoder.Config.heartRate
+        /// Letter and word gaps while the band's once-a-second heart rate is the source.
+        public var perSecondHRDecoder = MorseDecoder.Config.perSecondHeartRate
         /// For breaths found in heart rate.
         public var heartRateClassifier = SymbolClassifier.heartRate
+        /// For breaths found in the band's once-a-second heart rate, which the band smooths, so its breaths measure
+        /// longer. Tuned with `breathtalk sweep --signal hr`.
+        public var perSecondHRClassifier = SymbolClassifier.perSecondHeartRate
         /// For breaths timed directly (spacebar).
         public var timedClassifier = SymbolClassifier.timedInhale
 
@@ -41,8 +50,8 @@ public final class BreathTalkEngine {
     public init(config: Config = Config(), composer: Composer = Composer()) {
         self.config = config
         self.composer = composer
-        pipeline = BreathPipeline(detector: config.detector, cleaner: config.cleaner)
-        decoder = MorseDecoder(config: config.decoder)
+        pipeline = BreathPipeline(detector: config.detector, cleaner: config.cleaner, signal: config.signal)
+        decoder = MorseDecoder(config: config.signal == .fixed(.hr) ? config.perSecondHRDecoder : config.decoder)
     }
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
@@ -52,7 +61,13 @@ public final class BreathTalkEngine {
         switch event {
         case .sample(let sample):
             now = max(now, sample.time)
-            for breath in pipeline.ingest(sample) { out += accept(breath) }
+            let source = pipeline.activeSignal
+            let breaths = pipeline.ingest(sample)
+            if let active = pipeline.activeSignal, active != source {
+                decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
+                out.append(.signalChanged(active))
+            }
+            for breath in breaths { out += accept(breath) }
         case .breath(let breath):
             now = max(now, breath.end)
             // A timed breath ends the inhale itself; clearing it first would let a gap fire before the breath counts.
@@ -69,7 +84,8 @@ public final class BreathTalkEngine {
     }
 
     private func accept(_ breath: BreathEvent) -> [EngineOutput] {
-        let classifier = breath.origin == .direct ? config.timedClassifier : config.heartRateClassifier
+        let classifier = breath.origin == .direct ? config.timedClassifier
+            : pipeline.activeSignal == .hr ? config.perSecondHRClassifier : config.heartRateClassifier
         let symbol = classifier.classify(breath)
         decoder.receive(symbol, at: breath.end)
         return [.symbol(symbol, breath)]

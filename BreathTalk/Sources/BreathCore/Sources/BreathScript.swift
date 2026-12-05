@@ -95,9 +95,9 @@ public final class BreathSimulation {
         public var exhale = 3.0
         /// Time between a cue (ready, letter shown, word spoken) and acting on it.
         public var reaction = 0.8
-        public var readyTimeout = 8.0
-        public var letterTimeout = 15.0
-        public var wordTimeout = 20.0
+        public var readyTimeout = 12.0
+        public var letterTimeout = 25.0
+        public var wordTimeout = 35.0
         /// Normal breathing after the script, so the last word gap passes.
         public var tail = 20.0
         public var normalPeriod = 4.0
@@ -117,6 +117,7 @@ public final class BreathSimulation {
 
     private let timing: Timing
     private var body: SyntheticPhysiology
+    private var heartRate: BandHREmulator
     private var rng: SeededRandom
     private let engine: BreathTalkEngine
     private var events: [SourceEvent] = []
@@ -140,6 +141,7 @@ public final class BreathSimulation {
         self.timing = timing
         var rng = SeededRandom(seed: seed)
         body = SyntheticPhysiology(config: physiology, rng: &rng)
+        heartRate = BandHREmulator(smoothingSeconds: physiology.hrSmoothingSeconds)
         self.rng = rng
         self.engine = BreathTalkEngine(config: engine)
     }
@@ -214,7 +216,12 @@ public final class BreathSimulation {
             breaths.append(body.current!)
             nextNormalBreath = time + period
         }
-        for sample in body.advance(rng: &rng) { record(.sample(sample)) }
+        let streams = body.config.streams
+        for sample in body.advance(rng: &rng) {
+            if streams.contains(.hr) { for hr in heartRate.push(sample) { record(.sample(hr)) } }
+            if case .bbi = sample, !streams.contains(.bbi) { continue }
+            record(.sample(sample))
+        }
         steps += 1
         if steps % 2 == 0 { record(.tick(time)) }
     }
@@ -227,7 +234,7 @@ public final class BreathSimulation {
             case .decoded(.wordGap): wordGapsSeen += 1
             case .decoded(.idle): break
             case .decoded: lettersSeen += 1
-            case .effect: break
+            case .effect, .signalChanged: break
             }
         }
     }

@@ -32,6 +32,9 @@ OPTIONS
   --trials N       sweep: seeds per cell (default 10)
   --feature F      Dot/dash measure for detected breaths: inhale, climb, rise or width
   --cutoff S       Dot/dash cutoff in seconds (detected breaths; with keys, the hold length)
+  --signal S       Heart-rate source for detection: auto (default; beats, else the band's heart rate, else
+                   PPG beats), bbi, hr or ppg. sim and sweep simulate that stream
+  --hr-smoothing S sim, sweep: seconds the simulated band averages its heart rate over (default 2)
   --column NAME    replay: the beat-interval column, if it isn't named *bbi* or *ibi*
   --toggle         keys: tap space to start an inhale and tap again to end it
   --vocab PATH     Vocabulary file (default ~/Library/Application Support/BreathTalk/vocabulary.json)
@@ -85,6 +88,8 @@ struct BreathTalkCLI {
             guard seedValue >= 0 else { throw CLIError("--seed must be 0 or more") }
             let seed = UInt64(seedValue)
             let config = try engineConfig(&options)
+            physiology.streams = simulatedStreams(config.signal)
+            physiology.hrSmoothingSeconds = try hrSmoothing(&options)
             let source = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config, speed: try speed(&options))
             try await play(source, config: config, options: &options, saveByDefault: false)
         case "keys":
@@ -102,7 +107,11 @@ struct BreathTalkCLI {
                 let samples = try RawExportParser.parse(text, intervalColumn: options.string("column"))
                 source = ReplaySource(name: url.lastPathComponent, samples: samples, speed: try speed(&options))
             }
-            try await play(source, config: try engineConfig(&options), options: &options, saveByDefault: false)
+            let config = try engineConfig(&options)
+            if url.pathExtension != "ndjson", config.signal != .auto, config.signal != .fixed(.bbi) {
+                throw CLIError("a CSV export has beats only; --signal hr and ppg need a recorded session (.ndjson)")
+            }
+            try await play(source, config: config, options: &options, saveByDefault: false)
         case "live":
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
@@ -151,8 +160,11 @@ struct BreathTalkCLI {
             let script = options.positional.first ?? "HELLO"
             let trials = try options.int("trials") ?? 10
             let config = try engineConfig(&options)
+            var physiology = SyntheticPhysiology.Config()
+            physiology.streams = simulatedStreams(config.signal)
+            physiology.hrSmoothingSeconds = try hrSmoothing(&options)
             try options.checkAllUsed()
-            try Sweep.run(script: script, trials: max(1, trials), config: config)
+            try Sweep.run(script: script, trials: max(1, trials), config: config, physiology: physiology)
         case "board":
             try options.checkAllUsed()
             printBoard()
@@ -228,13 +240,43 @@ struct BreathTalkCLI {
         }
         let cutoff = try options.double("cutoff")
         if let cutoff, !(cutoff.isFinite && cutoff > 0) { throw CLIError("--cutoff must be more than 0 seconds") }
+        if let name = options.string("signal") {
+            guard !timed else { throw CLIError("--signal is for heart-rate input; spacebar breaths are timed directly") }
+            if name == "auto" {
+                config.signal = .auto
+            } else {
+                guard let signal = HeartSignal(rawValue: name) else { throw CLIError("--signal is auto, bbi, hr or ppg") }
+                config.signal = .fixed(signal)
+            }
+        }
         if timed {
             if let cutoff { config.timedClassifier = SymbolClassifier(feature: .width, cutoff: cutoff) }
         } else if feature != nil || cutoff != nil {
-            let current = config.heartRateClassifier
-            config.heartRateClassifier = SymbolClassifier(feature: feature ?? current.feature, cutoff: cutoff ?? current.cutoff)
+            // --feature and --cutoff set the classifier for the source being tuned: per-second heart rate with
+            // --signal hr, beats otherwise.
+            if config.signal == .fixed(.hr) {
+                let current = config.perSecondHRClassifier
+                config.perSecondHRClassifier = SymbolClassifier(feature: feature ?? current.feature, cutoff: cutoff ?? current.cutoff)
+            } else {
+                let current = config.heartRateClassifier
+                config.heartRateClassifier = SymbolClassifier(feature: feature ?? current.feature, cutoff: cutoff ?? current.cutoff)
+            }
         }
         return config
+    }
+
+    /// What a simulated band streams for a `--signal` choice: beats unless only heart rate (or PPG) is asked for.
+    static func simulatedStreams(_ signal: SignalMode) -> Set<HeartSignal> {
+        switch signal {
+        case .auto, .fixed(.bbi): [.bbi]
+        case .fixed(let other): [other]
+        }
+    }
+
+    static func hrSmoothing(_ options: inout Options) throws -> Double {
+        let value = try options.double("hr-smoothing") ?? 2
+        guard value.isFinite, value >= 1 else { throw CLIError("--hr-smoothing is 1 second or more") }
+        return value
     }
 
     static func printBoard() {

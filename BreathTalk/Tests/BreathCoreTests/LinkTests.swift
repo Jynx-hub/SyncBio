@@ -120,8 +120,11 @@ import Testing
     /// What the bridge would send for a simulated user breathing `script`: the band delivers a packet every
     /// `packet` seconds, each arriving 50–300 ms later (in order, as over one TCP stream) on a Mac clock that started
     /// `macHeadStart` s earlier.
-    private func delivered(_ script: String, packet: Double, sharedStamps: Bool, seed: UInt64 = 1) throws -> [SessionLog.Record] {
-        let simulation = try BreathSimulation.run(script: script, seed: seed)
+    private func delivered(_ script: String, packet: Double, sharedStamps: Bool, seed: UInt64 = 1,
+                           streams: Set<HeartSignal> = [.bbi]) throws -> [SessionLog.Record] {
+        var physiology = SyntheticPhysiology.Config()
+        physiology.streams = streams
+        let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: seed)
         let epoch: Int64 = 1_764_900_000_000
         let macHeadStart = 42.0
         var rng = SeededRandom(seed: 11)
@@ -191,6 +194,13 @@ import Testing
 
     @Test func threeSecondPacketsWithSharedStampsStillSpellHi() throws {
         #expect(spoken(SessionLog.events(try delivered("HI", packet: 3, sharedStamps: true))) == ["hi"])
+    }
+
+    @Test func aRecordedHeartRateOnlySessionSpellsHi() throws {
+        // A band that sends no beats, only its once-a-second heart rate: replay picks heart rate by itself.
+        let records = try delivered("HI", packet: 1, sharedStamps: false, streams: [.hr])
+        #expect(!records.contains { if case .bbi = $0.message { true } else { false } })
+        #expect(spoken(SessionLog.events(records)) == ["hi"])
     }
 
     @Test func heartRateWaitsForTheClockThenMovesForward() {

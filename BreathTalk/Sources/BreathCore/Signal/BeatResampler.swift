@@ -1,6 +1,6 @@
 import Foundation
 
-/// Turns irregular beats into instantaneous heart rate on a fixed grid by linear interpolation.
+/// Turns irregular beats (or heart-rate readings) into instantaneous heart rate on a fixed grid by linear interpolation.
 /// Causal: a grid point is emitted only once the beat after it has arrived.
 public struct BeatResampler: Sendable {
     public let rate: Double
@@ -15,7 +15,11 @@ public struct BeatResampler: Sendable {
     }
 
     public mutating func push(time: Double, ms: Double) -> [(time: Double, bpm: Double)] {
-        let bpm = 60_000 / ms
+        push(time: time, bpm: 60_000 / ms)
+    }
+
+    /// The same for a heart-rate reading (the band's once-a-second `hr`) instead of a beat.
+    public mutating func push(time: Double, bpm: Double) -> [(time: Double, bpm: Double)] {
         defer { if last.map({ time > $0.time }) ?? true { last = (time, bpm) } }
         guard let prev = last, time - prev.time <= maxGap else {
             nextIndex = Int((time * rate).rounded(.up))
