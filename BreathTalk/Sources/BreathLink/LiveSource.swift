@@ -151,25 +151,8 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     /// One line on the phone and the band, for the panel.
     public var statusLine: String {
         lock.withLock {
-            guard let phone else {
-                var parts = ["waiting for the iPhone bridge"]
-                if let code = config.linkCode { parts.append("link code \(code)") }
-                if let hint = config.addressHint { parts.append("not found? type \(hint) into the app") }
-                return parts.joined(separator: " · ")
-            }
-            var parts = ["\(session.device ?? "phone") (\(phone.peer))"]
-            if let band = session.band {
-                parts.append(band.signedIn ? "signed in" : "not signed in")
-                parts.append("band \(band.band)\(band.streaming ? ", streaming" : "")")
-                if let battery = band.battery { parts.append("battery \(battery)%") }
-                if band.worn == false { parts.append("NOT WORN") }
-            }
-            parts.append("\(session.beats) beats")
-            parts.append("\(session.hrSamples) HR")
-            if let hr = session.lastHR { parts.append("HR \(hr) bpm") }
-            if let snr = session.lastSNR { parts.append(String(format: "SNR %.1f dB", snr)) }
-            if let unit = session.beatClock.unit { parts.append("clock \(unit.rawValue)") }
-            return parts.joined(separator: " · ")
+            guard let phone else { return LiveSession.waitingLine(linkCode: config.linkCode, addressHint: config.addressHint) }
+            return session.statusLine(peer: phone.peer)
         }
     }
 
@@ -210,7 +193,7 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
                 recorder?.record(.note(EventNote(name: "link.disconnected", detail: reason).text), at: now)
                 return true
             }
-            if wasPhone { note("phone disconnected: \(reason)") }
+            if wasPhone { note(LinkNotice.disconnected(reason).text) }
         case .failed(let reason):
             fail("can't listen for the phone: \(reason)")
         case .message(let id, let message):
@@ -243,7 +226,10 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         }
         let replaced: BridgeServer.ConnectionID? = lock.withLock {
             let old = phone?.id
-            phone = (id, pendingPeers.removeValue(forKey: id) ?? "?")
+            let peer = pendingPeers.removeValue(forKey: id) ?? "?"
+            phone = (id, peer)
+            // In the recording too, so `breathtalk demo` shows where the phone connected from.
+            recorder?.record(.note(EventNote(name: "link.connected", detail: peer).text), at: now)
             return old
         }
         if let replaced { server.close(replaced) }
@@ -256,7 +242,7 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
             return self.board
         }
         sendToPhone(.board(phrases: board, emergency: PhraseBoard.emergency))
-        note("bridge on \(device) linked (Sensor Bio SDK \(sdk))")
+        note(LinkNotice.linked(device: device, sdk: sdk).text)
     }
 
     private func receive(_ message: BridgeMessage) {
@@ -267,7 +253,7 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         }
         switch message {
         case .note(let text):
-            note("phone: \(text)")
+            note(LinkNotice.phone(text).text)
         case .needToken:
             requestToken()
         default:

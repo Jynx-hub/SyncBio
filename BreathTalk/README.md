@@ -19,6 +19,7 @@ swift run breathtalk sim "WA{ACCEPT}"  # take the top suggestion; says "water"
 swift run breathtalk keys              # hold space: 1–2 s = dot, 5–6 s = dash; q quits
 swift run breathtalk replay file.csv   # a raw export with beat-to-beat intervals
 swift run breathtalk live              # the live band, through the Bridge app on an iPhone
+swift run breathtalk demo              # play sessions/demo.ndjson exactly like live: the no-band fallback
 swift run breathtalk fake-bridge "HI"  # stand in for the iPhone (in a second terminal; add --host 127.0.0.1 with live --local)
 swift run breathtalk token             # check the SDK key in .env by minting one token
 swift run breathtalk sweep             # decode rate vs noise, and dot/dash separation
@@ -83,6 +84,8 @@ Each run is saved to `sessions/accuracy/<name>-<time>.json`, which git ignores. 
 The phone sends one JSON line per beat (`{"type":"bbi","t":…,"ms":812}`), and the Mac sends back a `buzz` for each letter. The Mac also sends the phrase board when the phone links (`{"type":"board","phrases":[{"shortcut":"W","code":".--","text":"I need water"},…],"text":"I need help now"}`) and a `screen` message whenever what it's spelling changes (`{"type":"screen","screen":{"word":"W","symbols":"","said":[],"phrase":"W","speaksIn":9,"breatheWithin":5,"ready":true}}`). An older build on either side ignores types it doesn't know. Until a connection sends the link code, the Mac ignores it, so another device on the same Wi-Fi can't get a sign-in token, inject beats, or push the phone off.
 
 Band timestamps are mapped onto the Mac's clock. The unit is learned from how fast they advance, so beats are held for the first ~5 s (inside the 30 s settle anyway). The offset comes from the fastest delivery. Beats that share one packet stamp are spaced by their intervals. Each run is recorded to `sessions/live-….ndjson`, and `breathtalk replay` on that file replays it exactly as the model saw it.
+
+Demo day: [`docs/project/demo-runbook.md`](../docs/project/demo-runbook.md) covers recording a clean take, the pre-demo checklist, and switching to `breathtalk demo` (a recorded session on the live panel, with speech) if the band drops.
 
 No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swift run breathtalk fake-bridge "HI" --host 127.0.0.1` in another. The fake bridge streams generated beats in real time through the same client code the phone uses, and reads this Mac's link code by itself.
 
