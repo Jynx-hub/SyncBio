@@ -8,6 +8,7 @@ struct GameView: View {
     var bridge: BridgeModel
     /// Resets by itself when the system takes the touch away, unlike a flag set in `onChanged`.
     @GestureState private var pressing = false
+    @State private var ballMotion = BallMotion()
 
     static let palette: [Color] = [
         Color(red: 0.18, green: 0.83, blue: 0.75), Color(red: 0.98, green: 0.57, blue: 0.24),
@@ -37,7 +38,7 @@ struct GameView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Word Waves").font(.title2.bold())
-                Text(game.message)
+                Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -66,31 +67,38 @@ struct GameView: View {
         .frame(width: 66, height: 66)
     }
 
+    /// Redrawn 30 times a second, so the ball glides toward where the game puts it and ruled-out lines fade; not every
+    /// ProMotion frame, since the tab stays open with the screen awake for long sessions.
     private var waves: some View {
-        Canvas { context, size in
-            let choices = game.choices
-            guard !choices.isEmpty else { return }
-            let layout = WaveLayout(size: size, breaths: choices[0].pattern.count, lanes: choices.count)
-            let labelSize: CGFloat = choices.count > 4 ? 12 : 16
-            for (i, choice) in choices.enumerated() {
-                let live = game.remaining.contains(i)
-                let color = Self.palette[i % Self.palette.count]
-                let path = layout.path(for: choice.pattern, lane: i)
-                if live {
-                    context.stroke(path, with: .color(color.opacity(0.22)), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
-                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
-                } else {
-                    context.stroke(path, with: .color(color.opacity(0.14)), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+            Canvas { context, size in
+                let choices = game.choices
+                guard !choices.isEmpty else { return }
+                let layout = WaveLayout(size: size, breaths: choices[0].pattern.count, lanes: choices.count)
+                let labelSize: CGFloat = choices.count > 4 ? 12 : 16
+                for (i, choice) in choices.enumerated() {
+                    // 0 while the line is live, rising to 1 over 0.4 s once a breath rules it out.
+                    let out = game.remaining.contains(i) ? 0
+                        : game.eliminatedAt[i].map { min(1, max(0, timeline.date.timeIntervalSince($0) / 0.4)) } ?? 1
+                    let color = Self.palette[i % Self.palette.count]
+                    let path = layout.path(for: choice.pattern, lane: i)
+                    if out < 1 {
+                        context.stroke(path, with: .color(color.opacity(0.22 * (1 - out))),
+                                       style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                    }
+                    context.stroke(path, with: .color(color.opacity(1 - 0.86 * out)),
+                                   style: StrokeStyle(lineWidth: 3.5 - 1.5 * out, lineCap: .round, lineJoin: .round))
+                    let isTarget = i == game.target
+                    let label = Text((isTarget ? "◎ " : "") + choice.text)
+                        .font(.system(size: labelSize, weight: isTarget ? .heavy : .semibold))
+                        .foregroundStyle(color.opacity(1 - 0.7 * out))
+                    context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
                 }
-                let isTarget = i == game.target
-                let label = Text((isTarget ? "◎ " : "") + choice.text)
-                    .font(.system(size: labelSize, weight: isTarget ? .heavy : .semibold))
-                    .foregroundStyle(live ? color : color.opacity(0.3))
-                context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
+                let target = layout.ball(game.ball, choices: choices, remaining: game.remaining)
+                let point = ballMotion.position(toward: target, at: timeline.date, round: game.roundSerial)
+                context.fill(Path(ellipseIn: CGRect(x: point.x - 17, y: point.y - 17, width: 34, height: 34)), with: .color(.white.opacity(0.16)))
+                context.fill(Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18)), with: .color(.white))
             }
-            let point = layout.ball(game.ball, choices: choices, remaining: game.remaining)
-            context.fill(Path(ellipseIn: CGRect(x: point.x - 17, y: point.y - 17, width: 34, height: 34)), with: .color(.white.opacity(0.16)))
-            context.fill(Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18)), with: .color(.white))
         }
         .background(
             RoundedRectangle(cornerRadius: 22)
@@ -178,6 +186,29 @@ struct GameView: View {
                 }
             }
         }
+    }
+}
+
+/// Eases the drawn ball toward where the game puts it, so it glides instead of jumping at each update. A reference type
+/// held in `@State`, so drawing a frame can move it without invalidating the view.
+final class BallMotion {
+    private var shown: CGPoint?
+    private var lastDate: Date?
+    private var round = -1
+
+    /// Where to draw the ball at `date`: a critically damped step toward `target`, or right on it for a new round.
+    func position(toward target: CGPoint, at date: Date, round: Int) -> CGPoint {
+        defer { lastDate = date }
+        guard let current = shown, let last = lastDate, round == self.round else {
+            self.round = round
+            shown = target
+            return target
+        }
+        let dt = min(0.1, max(0, date.timeIntervalSince(last)))
+        let step = CGFloat(1 - exp(-12 * dt))
+        let next = CGPoint(x: current.x + (target.x - current.x) * step, y: current.y + (target.y - current.y) * step)
+        shown = next
+        return next
     }
 }
 

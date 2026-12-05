@@ -70,12 +70,14 @@ public struct WaveGame: Sendable {
             self.refreshAfter = refreshAfter
         }
 
-        /// Breaths found in heart rate: the second breath of a word shows within Morse's 16 s word gap.
-        public static let heartRate = Timing(stepTimeout: 16, refreshAfter: 25)
+        /// Breaths found in heart rate: the second breath of a word shows within Morse's 16 s word gap. A page waits
+        /// 15 s from "ready" for a breath to show; heart rate shows one up to ~4.5 s after the inhale starts, and the
+        /// timers hold while it may be forming.
+        public static let heartRate = Timing(stepTimeout: 16, refreshAfter: 15)
         /// The band's once-a-second heart rate shows every breath ~4 s later (Morse's gaps are 12 s / 24 s here).
-        public static let perSecondHeartRate = Timing(stepTimeout: 24, refreshAfter: 35)
+        public static let perSecondHeartRate = Timing(stepTimeout: 24, refreshAfter: 22)
         /// Breaths timed directly (spacebar, hold button): no detection lag.
-        public static let direct = Timing(stepTimeout: 10, refreshAfter: 15)
+        public static let direct = Timing(stepTimeout: 10, refreshAfter: 10)
     }
 
     /// Challenge-mode tally, plus how long words take in any mode.
@@ -210,12 +212,13 @@ public struct WaveGame: Sendable {
             restart(at: now)
             return [.reset]
         }
-        if let left = refreshRemaining(now: now), left <= 0 {
-            return [show(page: page + 1, now: now)]
-        }
+        // Idle before paging: a page due at the same moment would show for a single frame before the new sentence.
         if pickedSinceIdle, now - lastActivity >= timing.idleAfter {
             pickedSinceIdle = false
             return [.idle]
+        }
+        if let left = refreshRemaining(now: now), left <= 0 {
+            return [show(page: page + 1, now: now)]
         }
         return []
     }
@@ -226,6 +229,16 @@ public struct WaveGame: Sendable {
         roundStartedAt = now
         lastActivity = now
         if lastBreath != nil { lastBreath = now }
+    }
+
+    /// Holds the step and page timers at `now` while heart rate falls back after a breath that counted at its peak, so
+    /// they count from "ready". Word times and the idle rule keep counting.
+    public mutating func relax(now: Double) {
+        if lastBreath != nil {
+            lastBreath = now
+        } else {
+            dealtAt = now
+        }
     }
 
     private mutating func show(page requested: Int, now: Double) -> GameEvent {

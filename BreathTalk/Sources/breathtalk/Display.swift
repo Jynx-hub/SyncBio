@@ -157,7 +157,8 @@ final class PanelDisplay: Display {
     }
 
     func frame(_ engine: BreathTalkEngine) {
-        guard Date().timeIntervalSince(lastDraw) >= 0.1 else { return }
+        // 20 Hz: smooth enough for the wave game's ball, light enough for any terminal.
+        guard Date().timeIntervalSince(lastDraw) >= 0.05 else { return }
         draw(engine)
     }
 
@@ -245,7 +246,8 @@ final class PanelDisplay: Display {
         let game = engine.game
         let now = engine.now
         var lines: [String] = []
-        var status = engine.isPending ? "\(yellow)breathing in…\(reset)" : "\(green)ready\(reset)"
+        var status = engine.isRelaxing ? "\(green)counted\(reset), relax the exhale"
+            : engine.isPending ? "\(yellow)breathing in…\(reset)" : "\(green)ready\(reset)"
         if engine.isSettling {
             status = "\(yellow)settling\(reset) · the words wait until breaths can be found"
         } else if let left = game.stepRemaining(now: now) {

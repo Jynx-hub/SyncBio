@@ -33,7 +33,7 @@ enum WaveRows {
         guard let forming = ball.forming else { return hill.start - 1 }
         let typical = pattern[ball.segment] == .dot ? 2.5 : 6.0
         let progress = min(1, max(0, forming / typical))
-        return hill.start + Int(progress * Double(hill.width - 1))
+        return hill.start + Int((progress * Double(hill.width - 1)).rounded())
     }
 
     static func rows(_ engine: BreathTalkEngine, style: (bold: String, dim: String, green: String, yellow: String, reset: String)) -> [String] {

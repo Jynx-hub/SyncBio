@@ -166,7 +166,12 @@ public final class BreathSimulation {
                         rest(for: timing.reaction)
                     }
                 }
-                breatheNormally(until: { self.lettersSeen > lettersBefore }, timeout: timing.letterTimeout)
+                // The game picks a word at its last breath's peak, with heart rate still falling: wait for "ready" as
+                // between breaths, or the next word's first breath lands on that tail. A Morse letter already shows
+                // only after the trace is down, so Morse keeps its cue (and its sweep numbers) as they were.
+                let game = engine.config.mode == .game
+                breatheNormally(until: { self.lettersSeen > lettersBefore && !(game && self.engine.isPending) },
+                                timeout: timing.letterTimeout)
                 breatheNormally(for: timing.reaction)
             case .wordGap:
                 // A wave-game word ends on its own when its last breath counts; a space only separates words to read.

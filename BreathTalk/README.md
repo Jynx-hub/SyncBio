@@ -50,8 +50,9 @@ swift run breathtalk sim --game --choices 8 "[...] [-.-]" # 8 words a round, 3 b
 ```
 
 - **Which words:** a new sentence starts with Yes · No · I need water · I'm in pain. After a word, the words you've said after it before come first, then your most-used words. The likeliest word gets the quickest line (short·short).
-- **None of these?** Stay still. After 25 s (15 s on the spacebar) the next 4 words come up.
+- **None of these?** Stay still. After 15 s from "ready" (10 s on the spacebar) the next 4 words come up. The countdown waits while a breath may be forming, but heart rate shows a breath a few seconds after you start it, so start within about 10 s.
 - **Changed your mind halfway?** Stop. After 16 s (10 s on the spacebar) the ball goes back to the start.
+- A breath counts at its peak, a few seconds before heart rate settles. The panel then says "counted, relax the exhale": wait for "ready" before the next breath, or it lands on the last one's tail.
 - A breath near the short/long cutoff counts as its likelier reading and is marked "unsure" on screen.
 - 45 s with no word ends the sentence. Your vocabulary learns from the game as it does from Morse (`keys` and `live` save it).
 - It takes about 2 breaths, roughly 20 s on heart rate, to say a whole word. Morse takes about that long per letter. On synthetic heartbeats at typical noise, `sim --game "[..] [-.]"` says the right two words on 10 of 10 seeds.

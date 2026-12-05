@@ -30,9 +30,12 @@ public struct BreathEvent: Sendable, Equatable {
 
     /// When the breath started showing (the low threshold crossing, or key down).
     public var start: Double
-    /// When it ended (back under the low threshold, or key up).
+    /// When it ended (back under the low threshold, or key up), or when it counted at its peak (the detector's
+    /// `reportAtPeak`).
     public var end: Double
-    /// Width at 50% of the event's own peak, which cancels the detector's fixed lag.
+    /// Width at 50% of the event's own peak, which cancels the detector's fixed lag. A breath reported at its peak is
+    /// measured only as far as the trace had fallen then, so its width runs short; the engine reports at peaks only when
+    /// no classifier uses width.
     public var width: Double
     /// Time from the 50% rising crossing to the peak.
     public var rise: Double

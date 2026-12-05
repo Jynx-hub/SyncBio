@@ -39,12 +39,18 @@ final class GameModel {
     // What the screen shows, copied from the engine after every event.
     private(set) var choices: [WaveChoice] = []
     private(set) var remaining: Set<Int> = []
+    /// When each ruled-out line dropped out, so it can fade instead of going dim at once.
+    private(set) var eliminatedAt: [Int: Date] = [:]
+    /// Goes up with every new set of words on screen, so the ball can jump back to the start instead of gliding there.
+    private(set) var roundSerial = 0
     private(set) var target: Int?
     private(set) var ball = WaveGame.Ball(segment: 0)
     private(set) var said: [String] = []
     private(set) var score = WaveGame.Score()
     private(set) var countdown: Countdown?
     private(set) var message = "Breathe the line of the word you want"
+    /// The last breath counted at its peak and heart rate is still falling: the next breath should wait.
+    private(set) var relaxing = false
     private(set) var heartRate: Double?
     /// Seconds held so far, while the hold button is down.
     private(set) var held: Double?
@@ -135,7 +141,12 @@ final class GameModel {
             switch output {
             case .effect(.speak(let text)): speak(text)
             case .effect(.buzz): buzzBand()
-            case .game(let event): if let text = Self.describe(event) { message = text }
+            case .game(let event):
+                if case .round = event {
+                    roundSerial += 1
+                    eliminatedAt = [:]
+                }
+                if let text = Self.describe(event) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
             case .symbol, .decoded: break
             }
@@ -146,13 +157,21 @@ final class GameModel {
     private func refresh() {
         let game = engine.game
         choices = game.choices
-        remaining = Set(game.remaining)
+        let live = Set(game.remaining)
+        if live != remaining {
+            let now = Date()
+            for index in remaining.subtracting(live) { eliminatedAt[index] = now }
+            // The ball went back to the start: its lines are live again.
+            for index in live { eliminatedAt[index] = nil }
+            remaining = live
+        }
         target = game.target
         ball = engine.ball
         said = engine.composer.sentence
         score = game.score
         heartRate = engine.pipeline.heartRate
         held = heldSince.map { now - $0 }
+        relaxing = engine.isRelaxing
         let detector = engine.pipeline.detector
         if engine.isSettling {
             let total = detector.config.settleSeconds

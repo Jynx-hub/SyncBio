@@ -4,19 +4,23 @@ import Testing
 
 @Suite struct DetectorTests {
     /// Flat heart rate with raised-cosine bumps (full width at half max = `fwhm`), on the detector's 10 Hz grid.
-    private func run(bumps: [(center: Double, fwhm: Double, height: Double)], until end: Double,
-                     sigma: Double? = 1) -> (events: [BreathEvent], detector: BreathEventDetector) {
+    private func run(bumps: [(center: Double, fwhm: Double, height: Double)], until end: Double, sigma: Double? = 1,
+                     atPeak: Bool = false, extra: (Double) -> Double = { _ in 0 },
+                     onEvent: (BreathEventDetector) -> Void = { _ in }) -> (events: [BreathEvent], detector: BreathEventDetector) {
         var config = BreathEventDetector.Config()
         config.fixedSigma = sigma
+        config.reportAtPeak = atPeak
         var detector = BreathEventDetector(config: config)
         var events: [BreathEvent] = []
         var t = 0.0
         while t <= end {
-            var bpm = 70.0
+            var bpm = 70.0 + extra(t)
             for bump in bumps where abs(t - bump.center) < bump.fwhm {
                 bpm += bump.height * (1 + cos(.pi * (t - bump.center) / bump.fwhm)) / 2
             }
-            events += detector.push(time: t, bpm: bpm)
+            let found = detector.push(time: t, bpm: bpm)
+            events += found
+            if !found.isEmpty { onEvent(detector) }
             t = (t * 10 + 1).rounded() / 10
         }
         return (events, detector)
@@ -63,10 +67,74 @@ import Testing
         #expect(detector.settleProgress == 1)
     }
 
-    @Test func aLastingRiseInHeartRateIsNotABreath() {
+    @Test func reportsABreathAtItsPeak() {
+        let bumps: [(center: Double, fwhm: Double, height: Double)] = [(40, 3, 15), (70, 6, 15)]
+        let late = run(bumps: bumps, until: 100).events
+        var relaxing: [(pending: Bool, relaxing: Bool, since: Double?)] = []
+        let early = run(bumps: bumps, until: 100, atPeak: true) { relaxing.append(($0.isPending, $0.isRelaxing, $0.pendingSince)) }.events
+        #expect(early.count == 2 && late.count == 2)
+        for (e, l) in zip(early, late) {
+            #expect(e.end < l.end - 0.5, "counted at the peak, not once the trace is back down")
+            #expect(e.start == l.start)
+            #expect(abs(e.rise - l.rise) < 0.1)
+            #expect(abs(e.climb - l.climb) < 0.1)
+            #expect(abs(e.peak - l.peak) < 0.1)
+        }
+        // Still pending, so gap timers wait for the tail, but nothing new is forming.
+        #expect(relaxing.allSatisfy { $0.pending && $0.relaxing && $0.since == nil })
+    }
+
+    @Test func aBreathAtItsPeakCountsOnce() {
+        // A second, smaller hump on the way down: the dip is too shallow for a second breath.
+        let (events, detector) = run(bumps: [(40, 3, 15), (43, 1.5, 3)], until: 80, atPeak: true)
+        #expect(events.count == 1)
+        #expect(!detector.isPending)
+        // A plateau with a wobble on top is one breath too.
+        let wobble = run(bumps: [(40, 6, 15)], until: 80, atPeak: true, extra: { t in abs(t - 41) < 1 ? -4 * cos(.pi * (t - 41) / 2) : 0 })
+        #expect(wobble.events.count == 1)
+    }
+
+    @Test func twoBreathsThatRunTogetherCountAtTheirPeaks() {
+        let late = run(bumps: [(40, 3, 15), (44.5, 3, 15)], until: 80).events
+        let (early, _) = run(bumps: [(40, 3, 15), (44.5, 3, 15)], until: 80, atPeak: true)
+        #expect(early.count == 2 && late.count == 2)
+        #expect(early[1].end < late[1].end - 0.5)
+        #expect(early[1].start > early[0].end, "the second breath starts at the dip between them")
+    }
+
+    @Test(arguments: [
+        // A normal breath's bump that clears the threshold, then a deep breath rising out of its shallow dip.
+        [(40.0, 1.0, 6.0), (43.0, 2.5, 15.0)],
+        [(40.0, 1.5, 6.0), (43.5, 3.0, 15.0)],
+        [(40.0, 1.0, 8.0), (44.0, 4.0, 15.0)],
+    ])
+    func aBumpJustBeforeADeepBreathDoesntStandInForIt(bumps: [(Double, Double, Double)]) {
+        let bumps = bumps.map { (center: $0.0, fwhm: $0.1, height: $0.2) }
+        let late = run(bumps: bumps, until: 90).events
+        let early = run(bumps: bumps, until: 90, atPeak: true).events
+        #expect(early.count == late.count)
+        for (e, l) in zip(early, late) {
+            #expect(abs(e.peak - l.peak) < 0.1)
+            #expect(abs(e.climb - l.climb) < 0.1)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func sittingUpIsNotABreath(atPeak: Bool) {
+        // Heart rate jumps ~20 bpm, then settles 10 bpm up (an overshoot on sitting up): it falls past half its peak,
+        // but too slowly to be a breath, and it never comes back down.
+        let (events, _) = run(bumps: [], until: 160, atPeak: atPeak, extra: { t in
+            t < 40 ? 0 : (10 + 10 * exp(-(t - 40) / 6)) * min(1, (t - 40) / 3)
+        })
+        #expect(events.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func aLastingRiseInHeartRateIsNotABreath(atPeak: Bool) {
         // Heart rate steps from 70 to 85 bpm at 40 s and stays there (the patient sits up).
         var config = BreathEventDetector.Config()
         config.fixedSigma = 1
+        config.reportAtPeak = atPeak
         var detector = BreathEventDetector(config: config)
         var events: [BreathEvent] = []
         var pendingLate = 0

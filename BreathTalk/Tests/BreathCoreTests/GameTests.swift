@@ -58,10 +58,10 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func aQuietRoundShowsTheNextPageAndWrapsAround() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
-        #expect(game.tick(now: 24.9, pending: false).isEmpty)
-        guard case .round(let next, 1, _) = game.tick(now: 25, pending: false).first else { Issue.record("no page 2"); return }
+        #expect(game.tick(now: 14.9, pending: false).isEmpty)
+        guard case .round(let next, 1, _) = game.tick(now: 15, pending: false).first else { Issue.record("no page 2"); return }
         #expect(next.map(\.text) == ["help", "nurse"])
-        guard case .round(let first, 0, _) = game.tick(now: 50, pending: false).first else { Issue.record("no wrap"); return }
+        guard case .round(let first, 0, _) = game.tick(now: 30, pending: false).first else { Issue.record("no wrap"); return }
         #expect(first.map(\.text) == ["yes", "no", "water", "pain"])
     }
 
@@ -69,8 +69,8 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
         game.hold(now: 30)
-        #expect(game.tick(now: 54, pending: false).isEmpty)
-        #expect(game.refreshRemaining(now: 54) == 1)
+        #expect(game.tick(now: 44, pending: false).isEmpty)
+        #expect(game.refreshRemaining(now: 44) == 1)
     }
 
     @Test func aLongQuietAfterAWordEndsTheSentence() {
@@ -82,6 +82,30 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(game.tick(now: 54, pending: false).allSatisfy { if case .round = $0 { true } else { false } })
         #expect(game.tick(now: 55, pending: false) == [.idle])
         #expect(game.tick(now: 200, pending: false).allSatisfy { $0 != .idle }, "idle is said once")
+    }
+
+    @Test func theSentenceEndsInsteadOfFlashingAPageDueAtTheSameMoment() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        _ = game.receive(short, at: 5)
+        _ = game.receive(short, at: 10)
+        _ = game.deal(six, now: 10)
+        _ = game.tick(now: 25, pending: false)
+        _ = game.tick(now: 40, pending: false)
+        #expect(game.tick(now: 55, pending: false) == [.idle], "page 4 is due at 55 s too")
+    }
+
+    @Test func relaxingAfterABreathHoldsTheStepAndPageTimers() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        _ = game.receive(short, at: 10)
+        game.relax(now: 13)
+        #expect(game.stepRemaining(now: 13) == 16, "counts from ready, not from the peak")
+        _ = game.receive(short, at: 20)
+        _ = game.deal(six, now: 20)
+        game.relax(now: 23)
+        #expect(game.refreshRemaining(now: 23) == 15)
+        #expect(game.score.secondsPerWord == 20, "word times still count the tail")
     }
 
     @Test func aLineWithNoWordStartsTheWordAgain() {
@@ -105,10 +129,11 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func wordTimesIncludeEarlierPages() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
-        _ = game.tick(now: 25, pending: false)
-        _ = game.receive(short, at: 30)
-        _ = game.receive(short, at: 33)
-        #expect(game.score.secondsPerWord == 33)
+        _ = game.tick(now: 15, pending: false)
+        #expect(game.page == 1)
+        _ = game.receive(short, at: 20)
+        _ = game.receive(short, at: 23)
+        #expect(game.score.secondsPerWord == 23)
     }
 
     @Test func challengeScoresHitsAndMisses() {
@@ -210,6 +235,14 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(engine.ball == WaveGame.Ball(segment: 0, forming: 1, height: 1, leaning: .dot))
         _ = engine.handle(.tick(6))
         #expect(engine.ball.leaning == .dash)
+    }
+
+    @Test func onlyTheGameCountsBreathsAtTheirPeak() {
+        #expect(BreathTalkEngine(config: gameConfig()).pipeline.detector.config.reportAtPeak)
+        #expect(!BreathTalkEngine().pipeline.detector.config.reportAtPeak, "Morse's letter gap counts from the breath's end")
+        var width = gameConfig()
+        width.heartRateClassifier = SymbolClassifier(feature: .width, cutoff: 4.5)
+        #expect(!BreathTalkEngine(config: width).pipeline.detector.config.reportAtPeak, "width needs the whole breath")
     }
 
     @Test(arguments: 1...3)

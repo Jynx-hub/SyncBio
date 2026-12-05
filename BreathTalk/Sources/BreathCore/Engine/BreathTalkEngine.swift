@@ -72,7 +72,14 @@ public final class BreathTalkEngine {
     public init(config: Config = Config(), composer: Composer = Composer()) {
         self.config = config
         self.composer = composer
-        pipeline = BreathPipeline(detector: config.detector, cleaner: config.cleaner, signal: config.signal)
+        // The game counts each breath at its peak, a few seconds sooner. Morse waits for the trace to fall: its letter
+        // gap counts from the breath's end, and "ready" waits for the trace either way, so an earlier end would cut
+        // into the time to start the next breath of a letter. Width needs the whole breath, so a width classifier
+        // (`--feature width`) keeps the game waiting too.
+        var detector = config.detector
+        let usesWidth = config.heartRateClassifier.feature == .width || config.perSecondHRClassifier.feature == .width
+        if config.mode == .game, !usesWidth { detector.reportAtPeak = true }
+        pipeline = BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal)
         let perSecond = config.signal == .fixed(.hr)
         decoder = MorseDecoder(config: perSecond ? config.perSecondHRDecoder : config.decoder)
         game = WaveGame(config: config.game, timing: perSecond ? config.perSecondHRGameTiming : config.gameTiming)
@@ -96,6 +103,10 @@ public final class BreathTalkEngine {
               let remaining = decoder.wordGapRemaining(now: now, holdForPhrase: true) else { return nil }
         return PhraseCountdown(entry: entry, speaksIn: remaining, startBreathWithin: max(0, remaining - decoder.config.breathLag))
     }
+
+    /// True while heart rate falls back after a breath that already counted (game mode): still pending, so the timers
+    /// wait, but the next breath should wait too, or it lands on this one's tail.
+    public var isRelaxing: Bool { inhaleStartedAt == nil && pipeline.detector.isRelaxing }
 
     /// True while the detector is still measuring the resting noise level, so no breath can be found yet.
     public var isSettling: Bool { sawSamples && pipeline.detector.sigma == nil }
@@ -179,6 +190,9 @@ public final class BreathTalkEngine {
                 game.hold(now: now)
                 return []
             }
+            // A breath counted at its peak: the step and page timers start once heart rate is back down ("ready"),
+            // as they did when breaths counted there.
+            if isRelaxing { game.relax(now: now) }
             return play(game.tick(now: now, pending: isPending))
         }
     }
