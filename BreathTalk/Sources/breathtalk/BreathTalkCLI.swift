@@ -38,6 +38,7 @@ OPTIONS
   --hr-smoothing S sim, sweep: seconds the simulated band averages its heart rate over (default 2)
   --column NAME    replay: the beat-interval column, if it isn't named *bbi* or *ibi*
   --toggle         keys: tap space to start an inhale and tap again to end it
+  --hybrid         keys only: c arms an existing BreathCode menu, m returns to Morse (simulated input)
   --vocab PATH     Vocabulary file (default ~/Library/Application Support/BreathTalk/vocabulary.json)
   --save           sim/replay: save what's learned to the vocabulary file (keys saves by default)
   --no-save        keys, live: don't save what's learned
@@ -95,9 +96,11 @@ struct BreathTalkCLI {
             let source = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config, speed: try speed(&options))
             try await play(source, config: config, options: &options, saveByDefault: false)
         case "keys":
-            let source = KeyboardSource(toggle: options.flag("toggle"))
+            let controls = options.flag("hybrid") ? HybridControlMailbox() : nil
+            let source = KeyboardSource(toggle: options.flag("toggle"), hybrid: controls)
             guard Terminal.isInteractive else { throw CLIError("keys needs an interactive terminal") }
-            try await play(source, config: try engineConfig(&options, timed: true), options: &options, saveByDefault: true)
+            let hybrid = controls.map { HybridController(controls: $0, clock: { source.currentTime }) }
+            try await play(source, config: try engineConfig(&options, timed: true), options: &options, saveByDefault: true, hybrid: hybrid)
         case "replay":
             guard let path = options.positional.first else { throw CLIError("replay needs a CSV file or a recorded session") }
             let url = URL(fileURLWithPath: path)
@@ -190,9 +193,10 @@ struct BreathTalkCLI {
 
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
-                     saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws -> BreathTalkEngine {
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil,
+                     hybrid: HybridController? = nil) async throws -> BreathTalkEngine {
         let mute = options.flag("mute")
-        let plain = options.flag("plain") || !Terminal.isInteractive
+        let plain = options.flag("plain") || !Terminal.isInteractive || hybrid != nil
         let volume = Float(try options.double("volume") ?? 1)
         let save = saveByDefault ? !options.flag("no-save") : options.flag("save")
         let vocabURL = options.string("vocab").map { URL(fileURLWithPath: $0) } ?? JSONVocabularyStore.defaultURL()
@@ -203,7 +207,7 @@ struct BreathTalkCLI {
         let engine = BreathTalkEngine(config: config, composer: Composer(store: store))
         let speaker: Speaker = mute ? RecordingSpeaker() : AVSpeaker(volume: volume)
         let display: Display = plain ? PlainDisplay() : PanelDisplay()
-        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz).run(source)
+        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, hybrid: hybrid).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
