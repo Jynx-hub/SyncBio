@@ -10,7 +10,7 @@ Slack hint: "The best projects will probably use data from more than one person.
 
 ---
 
-## 1. Parkinson's early warning (current front-runner)
+## 1. Parkinson's early warning (backup)
 Flag early signs of Parkinson's from the band, before diagnosis. Wording is always "worth mentioning to a doctor", never a diagnosis.
 
 Signals:
@@ -35,8 +35,18 @@ Check first:
 
 Risks: nobody in the data has Parkinson's (we demo the detector, not proof); raw pull is ~5 GB per 7 days (script it); topic is serious, so the live demo carries the fun.
 
-## 2. Breath language (for people who can't speak)
+## 2. Breath language (for people who can't speak) - CHOSEN
 Added by Steven, Dec 4. Track the wearer's breathing; specific inhale/exhale patterns map to words or letters, which are shown on screen so a person who can't speak can communicate.
+
+**Decision (Dec 4, 9:12 PM CT): going forward with this idea.** We detect each inhale and exhale with our own code instead of relying on Sensor Bio's breathing-rate number, and we don't change the organization's sensor settings.
+
+How it works:
+- **Signal A, heartbeat timing:** read the live beat-to-beat interval (IBI) stream from the SDK. Heartbeats speed up on each inhale and slow on each exhale (respiratory sinus arrhythmia). Filter the IBI series to the breathing band (roughly 0.05 to 0.5 Hz), then mark each peak and trough as an exhale or inhale. Slow, deliberate breaths make this much stronger.
+- **Signal B, motion:** with the wrist resting on the chest or stomach, the 50 Hz accelerometer rises and falls with each breath. Low-pass filter, then detect peaks. Lower delay and cleaner than signal A.
+- **Fuse both** when available, and show a live signal-quality indicator.
+- **Encoding:** long vs short breaths as Morse-style symbols, plus a short phrase board (yes, no, pain, water, help, call nurse) and word prediction so common messages take only a few breaths.
+- **Personal calibration:** a 1-minute setup learns each person's normal breathing so deliberate breaths stand out. The CSV data from all wearers sets the normal range of breathing-driven heart-rhythm swings, which covers the CSV requirement and the multi-person hint.
+- **Why our own detection is the inventive part:** Sensor Bio's breathing rate is a per-minute average computed on the band and can't be configured to report individual breaths.
 
 Notes to check before committing:
 - **Overlap risk**: the organizers' examples include a "breathing-controlled game". This is communication, not a game, but the pitch has to make that difference obvious.
