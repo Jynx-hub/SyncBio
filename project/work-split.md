@@ -1,6 +1,10 @@
 # Work split: Breath language
 
-Team (#team-12): Steven Ortega, Ryan Lane, Kamran Merritt. Fill in an owner for each role.
+Team (#team-12): Steven Ortega, Ryan Lane, Kamran Merritt.
+
+Full build plan: [breathtalk-plan.md](breathtalk-plan.md).
+
+**Focus (Dec 4, 9:54 PM):** Steven owns **detection first** (Role 2). A teammate owns **word prediction based on speaking** (Role 4: vocabulary, suggestions and reply assist). Roles 1 and 3 still need owners.
 
 Deadline: submissions due **Sun Dec 6, 4 PM** on Devpost. Demo setup 5:30 PM, demos 6 PM (3 min pitch + 2 min Q&A).
 
@@ -21,7 +25,11 @@ Goal: get live data off the band and into our decoder.
 **Go/no-go:** live stream from one band working by about **noon Saturday**. If not, switch the demo to replay mode.
 
 ## Role 2: Breath detection and decoding
-**Owner:** _TBD_
+**Owner:** Steven (focus: detection first)
+
+Plan sections: §1 Signal, §2 Encoding, §3 Morse and commands, §6 Calibration; phase P1 and **Gate G1** (replay Steven's spot check: is the deliberate heart-rate swing at least 2.5x normal? width or area as the dot/dash feature? if dot/dash fails, scan mode becomes primary).
+
+Note: live signal is beat-to-beat intervals (no live accelerometer in the iOS SDK), so the motion bullet below applies to raw downloads and replay only.
 
 Goal: turn raw signals into inhales, exhales, symbols and words.
 - **Motion signal (main):** wrist on chest or stomach; low-pass filter the 50 Hz accelerometer and detect each rise and fall.
@@ -32,6 +40,15 @@ Goal: turn raw signals into inhales, exhales, symbols and words.
 - Validate against a public dataset with a measured breathing signal (BIDMC PPG and Respiration or CapnoBase, PhysioNet).
 - Use the hackathon CSVs to show the breathing signal is clear across most of the ~38 wearers.
 - Issue: [#1 accuracy test](https://github.com/Jynx-hub/SyncBio/issues/1) (20 test symbols per teammate; percent correct and time per word).
+
+## Role 4: Word prediction based on speaking
+**Owner:** teammate (name TBD)
+
+Plan sections: §4 Personal vocabulary and §7 Reply assist; phase P3 and **Gate G3** (a teammate asks "Do you want water or juice?" and the user answers "Water" in one breath).
+- Vocabulary: entries with shortcut, use count, recency, origin and pinned flag, plus a bigram table; matching tiers (shortcut, shortcut prefix, phrase initials, first-word prefix, any-word prefix); rank by breaths saved; auto-learn on SPEAK; seed list of core AAC and care words plus the 12 board phrases.
+- Reply assist: tap Listen, on-device speech-to-text of what the other person says, then suggest replies the user can pick in 1-2 breaths. Rules-based suggestions first (yes/no, "water or juice?"), then the paid GPT tier (OpenAI gpt-5.4-mini, every run approved by Steven first).
+- Privacy: conversation text leaves the phone only for the GPT tier; show a disclosure and consent toggle.
+- Hand-off from Role 2: decoded letters, words and commands (ACCEPT, NEXT, SPEAK). Hand-off to Role 3: ranked suggestions with their breath codes.
 
 ## Role 3: Screen, replay mode and pitch
 **Owner:** _TBD_

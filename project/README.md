@@ -27,7 +27,13 @@ How it works:
 
 **Prior art and our edge:** breath input already exists: sip-and-puff switches (blow or sip into a tube) are a standard assistive tool, and eye-tracking boards are common. Our edge: just a wrist band, with no tube in the mouth and no camera. Say this up front in the pitch.
 
-**Signal priority:** the heartbeat-timing effect (RSA) shrinks when heart rate is high or the person is anxious, which is how a presenter feels on stage. The wrist-on-chest **motion signal is the main demo signal**; heartbeat timing is the backup.
+**Full build plan:** see [breathtalk-plan.md](breathtalk-plan.md) (BreathTalk: breath-Morse to speech, iOS app). Where it differs from this page, the plan wins.
+
+**Signal priority (updated Dec 4, 9:55 PM):** the iOS SDK has **no live accelerometer stream** (live streams are beat-to-beat intervals, raw PPG and SNR only), so for the live app the **heart-rate swing from beat-to-beat intervals is the primary signal**, with PPG as an optional add-on. A deliberate deep inhale raises heart rate by roughly 15-25 bpm vs 3-6 bpm for a normal breath (the clinical deep-breathing test). Wrist-on-chest motion is only available in raw downloads, so it can help offline testing and replay but not the live demo. The earlier note below about motion being the main signal is superseded.
+
+**Signal priority (original):** the heartbeat-timing effect (RSA) shrinks when heart rate is high or the person is anxious, which is how a presenter feels on stage. The wrist-on-chest **motion signal is the main demo signal**; heartbeat timing is the backup.
+
+**Overlap warning:** the plan's follow-along breath game (demo centerpiece) is close to the organizers' excluded "breathing-controlled game" example. Present it as a training and calibration tool for the communication app, never as a game on its own.
 
 **Pitch note:** open with the patient who can't speak, not the technology, so it doesn't read as the organizers' "breathing-controlled game" example.
 
