@@ -3,4 +3,5 @@
 .DS_Store
 .env*
 raw/
-company/_sources/
+docs/company/_sources/
+*.tgz
