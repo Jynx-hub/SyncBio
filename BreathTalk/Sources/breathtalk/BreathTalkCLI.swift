@@ -1,6 +1,7 @@
 import Foundation
 import BreathCore
 import BreathLink
+import BreathView
 
 let usage = """
 BreathTalk: breathe Morse, or play the wave game, and hear your words.
@@ -35,6 +36,14 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   --choices N      4 words a round (2 breaths each, default) or 8 (3 breaths each)
   --challenge      One word per round is the target; keeps score (never saves the vocabulary)
   In sim scripts, [..] [-.] breathes short·short, then long·short.
+
+LIVE SCREEN (--web with sim, keys, replay, live)
+  A big page for a projector on http://localhost:7470 (this Mac only): the wave, each breath marked dot or dash,
+  the Morse symbols, the word and sentence, suggestions, signal quality and the phone and band. f goes full screen.
+  --web            Serve the live screen while the run plays
+  --web-port N     Its port (default 7470; if that's taken, any free port, and the URL is printed)
+  --no-wait        sim, keys, replay: start right away instead of waiting for the page to open, and quit when the
+                   run ends instead of keeping the final screen up until q
 
 SCRIPTS (sim, sweep)
   Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {SOS} send those codes,
@@ -228,18 +237,87 @@ struct BreathTalkCLI {
         // Challenge picks are practice at random targets, never what the user means to say.
         let save = (saveByDefault ? !options.flag("no-save") : options.flag("save")) && !config.game.challenge
         let vocabURL = options.string("vocab").map { URL(fileURLWithPath: $0) } ?? JSONVocabularyStore.defaultURL()
+        let web = try webOptions(&options, source: source)
         try options.checkAllUsed()
 
         let fileStore = JSONVocabularyStore(url: vocabURL)
         let store: VocabularyStore = save ? fileStore : InMemoryVocabularyStore(fileStore.load())
         let engine = BreathTalkEngine(config: config, composer: Composer(store: store))
         let speaker: Speaker = mute ? RecordingSpeaker() : AVSpeaker(volume: volume)
-        let display: Display = plain ? PlainDisplay() : PanelDisplay()
+        var display: Display = plain ? PlainDisplay() : PanelDisplay()
+        var server: WebServer?
+        if let web {
+            let started = WebServer(page: LivePage.html)
+            let port = try await started.start(port: web.port)
+            let url = "http://localhost:\(port)"
+            let live = source as? LiveSource
+            let page = WebDisplay(model: LiveViewModel(label: source.label, source: web.kind, speed: web.speed),
+                                  server: started, linkStatus: live.map { live in { live.linkStatus } })
+            page.publishInitial(engine)
+            print("live screen: \(url)" + (port != web.port ? " (port \(web.port) was taken)" : ""))
+            if web.waitForPage {
+                print("waiting for the page to open (or pass --no-wait)…")
+                await started.waitForClient()
+            }
+            display = TeeDisplay(display, page, engine: engine, startNotes: ["live screen: \(url)"])
+            server = started
+        }
         _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, publish: publish).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
+        if let server, let web {
+            if web.holdAfter {
+                print("the live screen stays up with the final state; press q or Ctrl-C to quit")
+                await holdUntilQuit()
+            }
+            server.stop()
+        }
         return engine
+    }
+
+    struct WebOptions {
+        var port: UInt16
+        var kind: LiveViewSource
+        var speed: Double
+        /// Start only once a page is open, so the projector shows the run from the start.
+        var waitForPage: Bool
+        /// Keep the final screen up after the run ends, until q.
+        var holdAfter: Bool
+    }
+
+    /// `--web`, `--web-port N`, `--no-wait`: the live screen. Nil without `--web`.
+    static func webOptions(_ options: inout Options, source: SignalSource) throws -> WebOptions? {
+        let web = options.flag("web")
+        let port = try options.int("web-port")
+        let noWait = options.flag("no-wait")
+        guard web else {
+            if port != nil || noWait { throw CLIError("--web-port and --no-wait go with --web") }
+            return nil
+        }
+        if let port, !(0...65535).contains(port) { throw CLIError("--web-port is 0 to 65535") }
+        let kind: LiveViewSource = source is LiveSource ? .live : source is KeyboardSource ? .keys
+            : source is ScriptedSource ? .sim : .replay
+        let finite = kind == .sim || kind == .replay
+        var speed = 1.0
+        if finite {
+            // The page scrolls in real time; as-fast-as-possible would be over before it drew.
+            guard let value = try Self.speed(&options) else { throw CLIError("--web plays in real time; use a --speed above 0") }
+            speed = value
+        }
+        return WebOptions(port: UInt16(port ?? Int(WebServer.defaultPort)), kind: kind, speed: speed,
+                          waitForPage: kind != .live && !noWait, holdAfter: finite && !noWait)
+    }
+
+    /// Waits for q (or Ctrl-C, when there's no keyboard to read).
+    static func holdUntilQuit() async {
+        guard Terminal.isInteractive, isatty(STDIN_FILENO) == 1 else {
+            while true { try? await Task.sleep(for: .seconds(3600)) }
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            LiveCommands.quitOnQ { continuation.resume() }
+        }
+        Terminal.restore()
     }
 
     /// `--streams bbi,hr,snr`: which of the band's streams a stand-in sends.

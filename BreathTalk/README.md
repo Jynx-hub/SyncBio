@@ -86,6 +86,22 @@ Band timestamps are mapped onto the Mac's clock. The unit is learned from how fa
 
 No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swift run breathtalk fake-bridge "HI" --host 127.0.0.1` in another. The fake bridge streams generated beats in real time through the same client code the phone uses, and reads this Mac's link code by itself.
 
+## Live screen (`--web`)
+
+Add `--web` to `sim`, `keys`, `replay` or `live` for a big page on a projector at **http://localhost:7470**. It shows the scrolling wave with the breath threshold, each breath shaded and marked • or — (hatched when unsure), the Morse symbols with a countdown, the word, sentence, suggestions and phrase countdown (or the wave game's lines and ball), a 0–100 signal score with a red bad-signal banner, and the phone and band status. Press `f` for full screen.
+
+```bash
+swift run breathtalk replay sessions/live-<time>.ndjson --web --mute         # waits for the page, then plays
+swift run breathtalk sim "W" --web --speed 2
+swift run breathtalk live --local --web --no-record                              # with, in another terminal:
+swift run breathtalk fake-bridge "W" --host 127.0.0.1
+```
+
+- It listens on 127.0.0.1 only and turns away requests whose Host isn't this Mac, because the data is health data. If 7470 is taken it uses a free port and prints the URL (`--web-port N` picks one).
+- `sim`, `keys` and `replay` wait for the page to open, so the screen shows the run from the start. `sim` and `replay` keep the final screen up until `q`. `--no-wait` skips both. `live` never waits.
+- Everything is local: the page loads nothing from the internet. `GET /events` is the Server-Sent Events stream (a `snapshot` first, then `frame` up to 10 times a second plus `breath`, `decoded`, `game`, `speak`, `signal`, `note`, `finish`), and `GET /state` is the current snapshot as JSON (`curl localhost:7470/state`).
+- The signal score is for display only. From SNR, 2.5 dB scores 0 and 10 dB scores 100; with no SNR it stands in for good/fair/bad. It drops to 10 after 5 s with no beats. The bad-signal banner uses the detector's own rule (`QualityGate`).
+
 ## Layout
 
 | Path | What it is |
@@ -99,6 +115,7 @@ No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swif
 | `Sources/BreathCore/Sources` | Synthetic heartbeats, closed-loop simulated user, CSV parser, replay, spacebar timing |
 | `Sources/BreathCore/Engine` | `BreathTalkEngine`: the whole model in one object |
 | `Sources/BreathLink` | iPhone ↔ Mac link: wire format, band clock, Mac server, phone client, session recording, SDK token minting |
+| `Sources/BreathView` | The `--web` live screen: view model, SSE messages, loopback HTTP server, the page |
 | `Sources/breathtalk` | The terminal program (live panel, speech, keyboard, `live`, `fake-bridge`, `token`) |
 | `Bridge/` | The iPhone bridge app (xcodegen; needs Xcode) |
 

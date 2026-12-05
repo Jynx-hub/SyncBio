@@ -449,6 +449,16 @@ import Testing
         try await Task.sleep(for: .milliseconds(100))
         #expect(phone.count { if case .screen = $0 { true } else { false } } == 2)
         #expect(mints.value == 1)
+        let status = source.linkStatus
+        #expect(status.phoneConnected)
+        #expect(status.device == "test phone")
+        #expect(status.linkCode == "246810")
+        #expect(status.beats == 2)
+        #expect(status.lastSNR == 9.5)
+
+        phone.client.stop()
+        #expect(try await eventually { source.linkStatus.phoneConnected == false })
+        #expect(source.linkStatus.device == nil)
     }
 
     @Test func aWrongLinkCodeGetsNothingAndCantPushThePhoneOff() async throws {
