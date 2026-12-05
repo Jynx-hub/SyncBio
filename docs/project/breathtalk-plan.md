@@ -2,6 +2,12 @@
 
 **Status:** Still researching (2026-12-04). Not approved to build yet. The encoding was decided 2026-12-04 (§2); reply assist was added 2026-12-04 (§7).
 
+**Update 2026-12-04, night:** the speaking model is built first, as a Mac terminal program with no app yet (`BreathTalk/`, phase 1 done; handoff in `.claude/handoffs/breathtalk-speaking-model.md`). The live band comes next through a thin iPhone bridge, because the SDK can't run on macOS. Two numbers changed for heart-rate input, both tuned on synthetic data and due to be retuned on the first real recording:
+- Gaps are 7 s per letter and 16 s per word (the spacebar keeps 5 s and 10 s), since heart rate shows a slow dash up to ~4.5 s late.
+- Dot vs dash is judged on the "inhale" measure (the shorter of climb and 1.5 × rise), not width.
+
+**Update 2026-12-04, late night:** phase 2's code is done. `breathtalk live` on the Mac and the `BreathTalk/Bridge/` iPhone app (xcodegen, SDK 7.0.0) talk over Wi-Fi. The phone needs a 6-digit link code before the Mac will use it or mint it a token. The Mac side is tested end to end with a fake phone. The app type-checks against the SDK interface but hasn't been built: that waits on Xcode, the SDK key and a band (P0a–c).
+
 ## Context
 Hackathon (UT Silicon Hills x Sensor Bio). Submissions are due **Sun Dec 6, 4 pm**, judged on novelty, real-world health impact and presentation. Steven wants a way for people who can't speak to **talk by breathing through the band**:
 - The user breathes Morse code with deliberate breaths.
@@ -13,7 +19,9 @@ Hackathon (UT Silicon Hills x Sensor Bio). Submissions are due **Sun Dec 6, 4 pm
 - **Long-term vision (not this hackathon):** a breath language of its own, beyond Morse.
 
 ### Facts checked against Sensor Bio's public iOS SDK docs (developers.sensorbio.com/sdk/ios)
-- **Install:** SPM `https://github.com/GetSensr-io/mobile_sensorbio_sdk_ios_binary.git`, exact `4.3.1`. The repo is public. Requires `import SensorBioSDK`, iOS 18+ and Xcode 16.3+.
+- **Install:** SPM `https://github.com/GetSensr-io/mobile_sensorbio_sdk_ios_binary.git`, exact `7.0.0` (released Dec 3; this plan first said 4.3.1). The repo is public. Requires `import SensorBioSDK`, iOS 18+ and Xcode 16.3+.
+- **iOS only:** the SDK's README says it "cannot run on macOS" (device and simulator slices only), and the simulator has no Bluetooth. A Mac program can't pair with the band.
+- **7.0.0 breaking change:** `hydrateSession()` is now `async` and checks the session with the server. Call it on launch and on every foreground, and re-register on `.needsRegistration`.
 - **Live streams** are Combine subjects:
   - `bbi: (Int64, Int)` is the beat-to-beat interval in ms.
   - `ppg: (Int64, Float)` is raw PPG, single channel.
