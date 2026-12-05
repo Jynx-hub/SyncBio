@@ -100,3 +100,95 @@ import Testing
         #expect(report.summary.contains("NEVER SETTLED"))
     }
 }
+
+@Suite struct DemoSourceTests {
+    private func time(_ event: SourceEvent) -> Double {
+        switch event {
+        case .tick(let t): t
+        case .sample(let sample): sample.time
+        default: 0
+        }
+    }
+
+    private func spoken(_ events: [SourceEvent]) -> [String] {
+        let engine = BreathTalkEngine(composer: Composer(store: InMemoryVocabularyStore()))
+        return events.flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
+    }
+
+    private func collect(_ source: DemoSource) async -> [SourceEvent] {
+        var out: [SourceEvent] = []
+        for await event in source.events() { out.append(event) }
+        return out
+    }
+
+    @Test func playsTheSameAsReplay() async throws {
+        let records = try SessionLog.synthetic("W")
+        var config = DemoSource.Config()
+        config.speed = nil
+        let events = await collect(DemoSource(name: "w", records: records, config: config))
+        #expect(events == SessionLog.events(records))
+    }
+
+    @Test func catchUpIsInstantAndQuiet() async throws {
+        let records = try SessionLog.synthetic("W")
+        let first = try #require(DemoCheck.run(records).firstSymbolAt)
+        var config = DemoSource.Config()
+        config.speed = 50
+        config.from = first - 10
+        let source = DemoSource(name: "w", records: records, config: config)
+        let clock = ContinuousClock()
+        let began = clock.now
+        let events = await collect(source)
+        let quiet = try #require(source.quietUntil)
+        #expect(abs(quiet - (records[0].at + config.from)) < 1e-9)
+        // Only the time after `from` plays at speed: (duration − from) / 50 s, nowhere near the whole recording's.
+        let duration = records.last!.at - records[0].at + 20
+        let elapsed = clock.now - began
+        #expect(elapsed < .seconds((duration - config.from) / 50 + 1.5))
+        #expect(events.contains { time($0) < quiet })
+        let ticks = events.compactMap { if case .tick(let t) = $0 { t } else { nil } }
+        #expect(zip(ticks, ticks.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(spoken(events) == ["I need water"])
+    }
+
+    @Test func waitsForTheKeyThenLooksLikeThePhoneLinking() async throws {
+        let records = try SessionLog.synthetic("E")
+        var config = DemoSource.Config()
+        config.speed = nil
+        config.waitForStart = true
+        config.holdAtEnd = true
+        config.linkCode = "042917"
+        let source = DemoSource(name: "e", records: records, config: config)
+        #expect(source.label == "live band (iPhone bridge)")
+        #expect(source.statusLine == "waiting for the iPhone bridge · link code 042917")
+        let stream = source.events()
+        var events: [SourceEvent] = []
+        var iterator = stream.makeAsyncIterator()
+        for _ in 0..<4 { if let event = await iterator.next() { events.append(event) } }
+        #expect(events.allSatisfy { if case .tick = $0 { true } else { false } })
+        #expect(source.takeNotices().isEmpty)
+        let waited = time(events.last!)
+
+        source.begin()
+        // The recording plays at once (speed nil), then the hold ticks on past its 20 s tail.
+        let tailEnd = waited + config.startDelay + records.last!.at - records[0].at + 20
+        var sawBeat = false
+        var held = false
+        while let event = await iterator.next() {
+            events.append(event)
+            if case .sample(.bbi) = event { sawBeat = true }
+            if case .tick(let t) = event, t > tailEnd + 0.01 { held = true; break }
+        }
+        #expect(held)
+        #expect(sawBeat)
+        #expect(source.takeNotices().contains("bridge on simulated band linked (Sensor Bio SDK 7.0.0)"))
+        #expect(source.statusLine.hasPrefix("simulated band (Wi-Fi) · signed in · band connected, streaming · battery 80%"))
+        // The recording starts after the wait, so engine time never goes back.
+        let ticks = events.compactMap { if case .tick(let t) = $0 { t } else { nil } }
+        #expect(zip(ticks, ticks.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(ticks.first { $0 > waited }! > waited)
+
+        source.stop()
+        while await iterator.next() != nil {}
+    }
+}

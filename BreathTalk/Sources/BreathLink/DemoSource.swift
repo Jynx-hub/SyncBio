@@ -106,3 +106,156 @@ extension DemoCheck.Report {
     /// The take is usable: it settles, and says something.
     public var passes: Bool { settledAt != nil && !spoken.isEmpty }
 }
+
+/// A recorded session played as if the band were live: the same label, phone line and log notices as `breathtalk live`,
+/// in real time, through the same session mapping.
+///
+/// - With `waitForStart`, it first shows live's "waiting for the iPhone bridge" line, ticking on the wall clock, until
+///   `begin()` (the presenter's key); the recording then starts half a second later, so it looks like the phone linking.
+/// - Everything before `from` seconds into the recording runs at once and quietly (`quietUntil`), so the detector is
+///   settled and the dead air is skipped.
+/// - With `holdAtEnd`, it keeps ticking on the last screen after the recording ends, until `stop()`.
+public final class DemoSource: SignalSource, @unchecked Sendable {
+    public struct Config: Sendable {
+        /// Playback speed; nil plays as fast as possible.
+        public var speed: Double? = 1
+        /// Seconds into the recording that play in real time; what comes before runs at once.
+        public var from = 0.0
+        public var waitForStart = false
+        public var holdAtEnd = false
+        /// Shown while waiting, as `live` does.
+        public var linkCode: String?
+        public var addressHint: String?
+        public var tickInterval = 0.05
+        /// From `begin()` to the recording's first message.
+        public var startDelay = 0.5
+
+        public init() {}
+    }
+
+    public let name: String
+    public let records: [SessionLog.Record]
+    public let config: Config
+    private let lock = NSLock()
+    private var begun = false
+    private var status: String?
+    private var notices: [String] = []
+    private var quiet: Double?
+    private var continuation: AsyncStream<SourceEvent>.Continuation?
+
+    public init(name: String, records: [SessionLog.Record], config: Config = Config()) {
+        self.name = name
+        self.records = records
+        self.config = config
+    }
+
+    /// The same as `LiveSource`'s, so the panel's title and hints match live.
+    public var label: String { "live band (iPhone bridge)" }
+
+    public var statusLine: String {
+        lock.withLock { status ?? LiveSession.waitingLine(linkCode: config.linkCode, addressHint: config.addressHint) }
+    }
+
+    public func takeNotices() -> [String] {
+        lock.withLock {
+            defer { notices.removeAll() }
+            return notices
+        }
+    }
+
+    /// Adds a line to the notices, as `LiveSource.announce` does.
+    public func announce(_ text: String) {
+        lock.withLock { notices.append(text) }
+    }
+
+    /// Engine time before which playback is catching up: nothing then should be spoken or drawn.
+    public var quietUntil: Double? { lock.withLock { quiet } }
+
+    /// Starts the recording (the presenter's key), when waiting for it.
+    public func begin() {
+        lock.withLock { begun = true }
+    }
+
+    /// Ends the stream (the `q` key).
+    public func stop() {
+        lock.withLock { continuation }?.finish()
+    }
+
+    public func events() -> AsyncStream<SourceEvent> {
+        AsyncStream { continuation in
+            lock.withLock { self.continuation = continuation }
+            let task = Task {
+                await self.play(continuation)
+                continuation.finish()
+            }
+            continuation.onTermination = { [weak self] _ in
+                task.cancel()
+                self?.lock.withLock { self?.continuation = nil }
+            }
+        }
+    }
+
+    private func play(_ out: AsyncStream<SourceEvent>.Continuation) async {
+        let clock = ContinuousClock()
+        let started = clock.now
+        func wall() -> Double {
+            let elapsed = clock.now - started
+            return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
+        }
+        let interval = config.tickInterval
+        var now = 0.0
+
+        if config.waitForStart {
+            while !Task.isCancelled, !lock.withLock({ begun }) {
+                try? await Task.sleep(for: .seconds(interval))
+                now = wall()
+                out.yield(.tick(now))
+            }
+        }
+        guard !Task.isCancelled, let first = records.first?.at else { return }
+
+        // Engine time only moves forward: after waiting, the recording lands just after the last tick.
+        let offset = config.waitForStart ? now + config.startDelay - first : 0
+        let frames = SessionLog.frames(SessionLog.shifted(records, by: offset), tickInterval: interval)
+        let start = first + offset
+        let quietUntil = config.from > 0 ? start + config.from : nil
+        lock.withLock { quiet = quietUntil }
+
+        // Engine time `anchor` plays at wall time `anchorWall`; anything earlier (the catch-up) goes at once.
+        let anchor = quietUntil ?? (config.waitForStart ? now : start)
+        let anchorWall = clock.now
+        func pace(_ t: Double) async {
+            guard let speed = config.speed, speed > 0, t > anchor else { return }
+            let due = anchorWall + .seconds((t - anchor) / speed)
+            if due > clock.now { try? await Task.sleep(until: due, clock: clock) }
+        }
+
+        for frame in frames {
+            for tick in frame.ticks {
+                guard case .tick(let t) = tick else { continue }
+                await pace(t)
+                if Task.isCancelled { return }
+                out.yield(tick)
+                now = t
+            }
+            // Samples go when their message arrived: a beat's own time can be earlier (or slightly later) than that.
+            await pace(frame.at)
+            if Task.isCancelled { return }
+            lock.withLock {
+                status = frame.status
+                notices += frame.notices
+            }
+            for event in frame.events { out.yield(event) }
+        }
+
+        guard config.holdAtEnd else { return }
+        let holdWall = clock.now
+        let holdBase = now
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(interval))
+            let elapsed = clock.now - holdWall
+            let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
+            out.yield(.tick(holdBase + seconds * (config.speed ?? 1)))
+        }
+    }
+}
