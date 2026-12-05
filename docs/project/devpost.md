@@ -37,7 +37,7 @@ BreathTalk turns deliberate breaths into speech, using only the Sensor Bio band:
   - `BreathLink` is the iPhone-to-Mac link: one JSON line per beat over Wi-Fi, Bonjour discovery, a 6-digit link code, and mapping the band's clock onto the Mac's.
   - The `breathtalk` terminal program has a live panel and speech, and runs `sim`, `keys` (spacebar), `replay`, `live`, `inspect` (finds stream dropouts) and `sweep` (decode rate against noise).
   - The **Bridge** iPhone app (SwiftUI, Sensor Bio SDK 7.0.0) exists because the SDK only runs on iOS. It pairs the band, forwards its streams and buzzes it, and has the Word Waves tab.
-- **Testing.** 134 automated tests (Swift Testing), including a closed-loop simulated user breathing into synthetic heartbeats with realistic lag and noise, and a real-socket test of the phone-to-Mac link.
+- **Testing.** 213 automated tests (Swift Testing), including a closed-loop simulated user breathing into synthetic heartbeats with realistic lag and noise, and a real-socket test of the phone-to-Mac link.
 
 ## Challenges we ran into
 

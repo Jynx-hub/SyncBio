@@ -80,8 +80,8 @@ The pitch is [pitch.md](pitch.md).
 - The planned AI reply step would send conversation text out only with a consent toggle. It isn't built. [`breathtalk-plan.md` §7]
 
 ### "What's real today and what's simulated?"
-> "The detector, decoder, phrase shortcuts, suggestions, SOS and Word Waves are built and tested with 134 automated tests. The iPhone link is built and tested end to end with a simulated phone. `TODO`: update after the real-band rehearsal."
-- [`BreathTalk/README.md` "Where it stands"; `swift test`: 134 tests on 2026-12-05]
+> "The detector, decoder, phrase shortcuts, suggestions, SOS and Word Waves are built and tested with 213 automated tests. The iPhone link is built and tested end to end with a simulated phone. `TODO`: update after the real-band rehearsal."
+- [`BreathTalk/README.md` "Where it stands"; `swift test`: 213 tests on 2026-12-05, after merging the accuracy, phrase-board, live-screen and demo-mode branches]
 - Not built: calibration, scan mode, the rest banner, reply assist, the AI ranking. [`breathtalk-plan.md`]
 
 ### "Has anyone done this before?"
