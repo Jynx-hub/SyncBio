@@ -1,0 +1,5 @@
+# Ryan's existing cloud and microphone dependencies; offline V1 needs none.
+openai
+sounddevice
+scipy
+python-dotenv
