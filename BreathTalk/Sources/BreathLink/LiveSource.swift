@@ -159,9 +159,7 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     /// The phone and the band as fields, from the same state as `statusLine`.
     public var linkStatus: LinkStatus {
         lock.withLock {
-            LinkStatus(phoneConnected: phone != nil, device: phone == nil ? nil : session.device, peer: phone?.peer,
-                       linkCode: config.linkCode, addressHint: config.addressHint, band: phone == nil ? nil : session.band,
-                       beats: session.beats, hrSamples: session.hrSamples, lastHR: session.lastHR, lastSNR: session.lastSNR)
+            session.linkStatus(peer: phone?.peer, linkCode: config.linkCode, addressHint: config.addressHint)
         }
     }
 

@@ -139,6 +139,7 @@ public final class DemoSource: SignalSource, @unchecked Sendable {
     private let lock = NSLock()
     private var begun = false
     private var status: String?
+    private var link: LinkStatus?
     private var notices: [String] = []
     private var quiet: Double?
     private var continuation: AsyncStream<SourceEvent>.Continuation?
@@ -154,6 +155,16 @@ public final class DemoSource: SignalSource, @unchecked Sendable {
 
     public var statusLine: String {
         lock.withLock { status ?? LiveSession.waitingLine(linkCode: config.linkCode, addressHint: config.addressHint) }
+    }
+
+    /// The phone and the band as fields, as `LiveSource.linkStatus` gives them (the `--web` page).
+    public var linkStatus: LinkStatus {
+        lock.withLock {
+            var current = link ?? LinkStatus(phoneConnected: false)
+            current.linkCode = config.linkCode
+            current.addressHint = config.addressHint
+            return current
+        }
     }
 
     public func takeNotices() -> [String] {
@@ -243,6 +254,7 @@ public final class DemoSource: SignalSource, @unchecked Sendable {
             if Task.isCancelled { return }
             lock.withLock {
                 status = frame.status
+                link = frame.link
                 notices += frame.notices
             }
             for event in frame.events { out.yield(event) }

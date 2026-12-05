@@ -5,6 +5,7 @@ import BreathLink
 
 extension DemoSource: StatusReporting {}
 extension DemoSource: CatchingUp {}
+extension DemoSource: LinkStatusReporting {}
 
 /// `breathtalk demo`: a recorded live session through the live panel, in real time with speech, so the demo looks the
 /// same when the band won't cooperate. See docs/project/demo-runbook.md.

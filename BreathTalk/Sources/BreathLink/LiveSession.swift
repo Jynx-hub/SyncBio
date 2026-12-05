@@ -177,6 +177,14 @@ public struct LiveSession: Sendable {
         return parts.joined(separator: " · ")
     }
 
+    /// The phone and the band as fields, for screens that draw their own status (the `--web` page): the same state as
+    /// `statusLine`. `peer` is nil while no phone is linked. `live` and `demo` both report this.
+    public func linkStatus(peer: String?, linkCode: String? = nil, addressHint: String? = nil) -> LinkStatus {
+        LinkStatus(phoneConnected: peer != nil, device: peer == nil ? nil : device, peer: peer, linkCode: linkCode,
+                   addressHint: addressHint, band: peer == nil ? nil : band, beats: beats, hrSamples: hrSamples,
+                   lastHR: lastHR, lastSNR: lastSNR)
+    }
+
     /// The phone's line while no phone is linked.
     public static func waitingLine(linkCode: String?, addressHint: String?) -> String {
         var parts = ["waiting for the iPhone bridge"]
@@ -299,6 +307,8 @@ public enum SessionLog {
         /// The phone's line; nil while no phone is linked (the panel shows the waiting line).
         public var status: String?
         public var notices: [String]
+        /// The same as fields, for the `--web` page.
+        public var link: LinkStatus
     }
 
     /// The run message by message, with what `live` showed for each: the last frame holds the `tail` ticks.
@@ -338,14 +348,16 @@ public enum SessionLog {
                 break
             }
             out.append(Frame(at: record.at, ticks: ticks, events: events,
-                             status: linked ? session.statusLine(peer: peer) : nil, notices: notices))
+                             status: linked ? session.statusLine(peer: peer) : nil, notices: notices,
+                             link: session.linkStatus(peer: linked ? peer : nil)))
         }
         var ticks: [SourceEvent] = []
         while tick <= last + tail {
             ticks.append(.tick(tick))
             tick += tickInterval
         }
-        out.append(Frame(at: last + tail, ticks: ticks, events: [], status: out.last?.status, notices: []))
+        out.append(Frame(at: last + tail, ticks: ticks, events: [], status: out.last?.status, notices: [],
+                         link: out.last?.link ?? LinkStatus(phoneConnected: false)))
         return out
     }
 }

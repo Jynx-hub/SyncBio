@@ -3,13 +3,20 @@ import BreathCore
 import BreathLink
 import BreathView
 
+/// A source with a phone and a band to show on the page: `live`, and `demo` playing a recording as live.
+protocol LinkStatusReporting: AnyObject {
+    var linkStatus: LinkStatus { get }
+}
+
+extension LiveSource: LinkStatusReporting {}
+
 /// Sends the run to the `--web` page. It gets the same calls as the terminal display and uses the same `Describe`
 /// lines, so the page and the terminal say the same thing.
 final class WebDisplay: Display {
     var status: String?
     private let model: LiveViewModel
     private let server: WebServer
-    /// The phone and the band (live only).
+    /// The phone and the band (live and demo only).
     private let linkStatus: (() -> LinkStatus)?
     private var engine: BreathTalkEngine?
     private var lastFrame = Date.distantPast

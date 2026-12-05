@@ -151,6 +151,32 @@ import Testing
         #expect(spoken(events) == ["I need water"])
     }
 
+    @Test func reportsThePhoneAndBandAsFieldsLikeLive() async throws {
+        // Each frame carries the link as live's page would show it, unlinking on a disconnect.
+        let frames = SessionLog.frames([
+            SessionLog.Record(at: 0.4, message: .note(EventNote(name: "link.connected", detail: "192.168.1.5:54012").text)),
+            SessionLog.Record(at: 0.5, message: .hello(device: "iPhone 16", sdk: "7.0.0", code: nil)),
+            SessionLog.Record(at: 3, message: .note(EventNote(name: "link.disconnected", detail: "wifi lost").text)),
+        ])
+        #expect(frames.map(\.link.phoneConnected) == [false, true, false, false])
+        #expect(frames[1].link.peer == "192.168.1.5:54012")
+        #expect(frames[1].link.device == "iPhone 16")
+
+        let records = try SessionLog.synthetic("E")
+        var config = DemoSource.Config()
+        config.speed = nil
+        config.linkCode = "042917"
+        let source = DemoSource(name: "e", records: records, config: config)
+        #expect(source.linkStatus == LinkStatus(phoneConnected: false, linkCode: "042917"))
+        _ = await collect(source)
+        var session = LiveSession()
+        for record in records { _ = session.receive(record.message, at: record.at) }
+        #expect(source.linkStatus == session.linkStatus(peer: "Wi-Fi", linkCode: "042917"))
+        #expect(source.linkStatus.device == "simulated band")
+        #expect(source.linkStatus.band?.streaming == true)
+        #expect(source.linkStatus.beats > 0)
+    }
+
     @Test func waitsForTheKeyThenLooksLikeThePhoneLinking() async throws {
         let records = try SessionLog.synthetic("E")
         var config = DemoSource.Config()

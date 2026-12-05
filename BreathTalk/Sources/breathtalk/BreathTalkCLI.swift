@@ -39,7 +39,7 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   --challenge      One word per round is the target; keeps score (never saves the vocabulary)
   In sim scripts, [..] [-.] breathes short·short, then long·short.
 
-LIVE SCREEN (--web with sim, keys, replay, live)
+LIVE SCREEN (--web with sim, keys, replay, live, demo)
   A big page for a projector on http://localhost:7470 (this Mac only): the wave, each breath marked dot or dash,
   the Morse symbols, the word and sentence, suggestions, signal quality and the phone and band. f goes full screen.
   --web            Serve the live screen while the run plays
@@ -93,6 +93,7 @@ DEMO (demo; see docs/project/demo-runbook.md)
   --from S         Start S seconds in; what comes before runs at once, silently, so the detector is settled
   --script "<s>"   No recording: a simulated band breathing the script (--noise, --missed, --seed as in sim)
   --no-tag         Hide the dim "demo" tag in the panel's title line
+  --web            The live screen too, shown as live shows it (space still starts; no wait for the page)
   --code, --port, --env, --local: shown on the waiting screen as live would show them
 """
 
@@ -270,9 +271,9 @@ struct BreathTalkCLI {
             let started = WebServer(page: LivePage.html)
             let port = try await started.start(port: web.port)
             let url = "http://localhost:\(port)"
-            let live = source as? LiveSource
+            let link = source as? LinkStatusReporting
             let page = WebDisplay(model: LiveViewModel(label: source.label, source: web.kind, speed: web.speed),
-                                  server: started, linkStatus: live.map { live in { live.linkStatus } })
+                                  server: started, linkStatus: link.map { link in { link.linkStatus } })
             page.publishInitial(engine)
             print("live screen: \(url)" + (port != web.port ? " (port \(web.port) was taken)" : ""))
             if web.waitForPage {
@@ -316,7 +317,9 @@ struct BreathTalkCLI {
             return nil
         }
         if let port, !(0...65535).contains(port) { throw CLIError("--web-port is 0 to 65535") }
-        let kind: LiveViewSource = source is LiveSource ? .live : source is KeyboardSource ? .keys
+        // A demo shows as live: it is played to look like the band, and it waits for space and holds its last screen
+        // by itself, so the page adds no waits (and no second reader for q).
+        let kind: LiveViewSource = source is LiveSource || source is DemoSource ? .live : source is KeyboardSource ? .keys
             : source is ScriptedSource ? .sim : .replay
         let finite = kind == .sim || kind == .replay
         var speed = 1.0
