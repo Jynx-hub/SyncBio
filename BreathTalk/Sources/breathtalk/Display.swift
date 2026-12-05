@@ -125,6 +125,8 @@ private let bold = "\u{1B}[1m", dim = "\u{1B}[2m", red = "\u{1B}[31m", green = "
 
 /// A live panel that redraws in place.
 final class PanelDisplay: Display {
+    /// Dim text after the quit hint, so the presenter can tell a demo tab from a live one.
+    var tag: String?
     private var label = ""
     private var log: [String] = []
     private var lastDraw = Date.distantPast
@@ -171,7 +173,7 @@ final class PanelDisplay: Display {
         let detector = engine.pipeline.detector
         let now = engine.now
         var lines: [String] = []
-        lines.append("\(bold)BreathTalk\(reset) · \(label)\(game ? " · wave game" : "")\(dim)   q or Ctrl-C quits\(reset)")
+        lines.append("\(bold)BreathTalk\(reset) · \(label)\(game ? " · wave game" : "")\(dim)   q or Ctrl-C quits\(tag.map { " · " + $0 } ?? "")\(reset)")
         if let status { lines.append("phone   \(status)") }
 
         if let held = engine.inhaleStartedAt {

@@ -10,6 +10,8 @@ USAGE
   breathtalk keys             Hold the spacebar to inhale (1–2 s dot, 5–6 s dash)
   breathtalk replay <file>    Replay a raw sensor CSV (beat-to-beat intervals), or a recorded live session (.ndjson)
   breathtalk live             The live band, through the Bridge app on an iPhone (same Wi-Fi as this Mac)
+  breathtalk demo [<file>]    A recorded live session, played exactly like live (real time, speech): the fallback
+                              when the band won't cooperate. Default file sessions/demo.ndjson
   breathtalk fake-bridge ["<script>"]  Stand in for the iPhone: stream generated beats and heart rate to breathtalk live
   breathtalk inspect <file>   A recorded live session's streams: counts, gaps, coverage, battery, band and phone events
   breathtalk token            Check the SDK key by minting one sign-in token (not shown, never used)
@@ -63,6 +65,14 @@ LIVE (live, fake-bridge, token)
   --gap S          inspect: shortest gap reported, in seconds (default 1)
   --streams LIST   fake-bridge, sim, sweep: which band streams to send, from bbi,hr,snr,ppg (fake-bridge
                    default bbi,hr,snr; sim and sweep follow --signal); hr and ppg are made from the beats
+
+DEMO (demo; see docs/project/demo-runbook.md)
+  Opens on live's waiting screen; space starts the recording, which then stays on its last screen until q.
+  --check          Dry run, muted and fast: when it settles, what it says and when, and a --from to use
+  --from S         Start S seconds in; what comes before runs at once, silently, so the detector is settled
+  --script "<s>"   No recording: a simulated band breathing the script (--noise, --missed, --seed as in sim)
+  --no-tag         Hide the dim "demo" tag in the panel's title line
+  --code, --port, --env, --local: shown on the waiting screen as live would show them
 """
 
 @main
@@ -138,6 +148,8 @@ struct BreathTalkCLI {
             Terminal.restore()
             if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
             if let failure = source.failure { throw CLIError(failure) }
+        case "demo":
+            try await DemoCommands.run(&options)
         case "fake-bridge":
             let target: BridgeClient.Target
             if let host = options.string("host") {
@@ -203,7 +215,7 @@ struct BreathTalkCLI {
 
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
-                     saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws -> BreathTalkEngine {
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil, tag: String? = nil) async throws -> BreathTalkEngine {
         let mute = options.flag("mute")
         let plain = options.flag("plain") || !Terminal.isInteractive
         let volume = Float(try options.double("volume") ?? 1)
@@ -215,7 +227,14 @@ struct BreathTalkCLI {
         let store: VocabularyStore = save ? fileStore : InMemoryVocabularyStore(fileStore.load())
         let engine = BreathTalkEngine(config: config, composer: Composer(store: store))
         let speaker: Speaker = mute ? RecordingSpeaker() : AVSpeaker(volume: volume)
-        let display: Display = plain ? PlainDisplay() : PanelDisplay()
+        let display: Display
+        if plain {
+            display = PlainDisplay()
+        } else {
+            let panel = PanelDisplay()
+            panel.tag = tag
+            display = panel
+        }
         _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))

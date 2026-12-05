@@ -40,33 +40,39 @@ enum LiveCommands {
             config.addressHint = config.server.port == BridgeServer.defaultPort ? address : "\(address):\(config.server.port)"
         }
 
-        var intro: [String] = []
         let (key, file) = sdkKey(&options)
-        let provider: LiveSource.TokenProvider?
-        if let key {
-            if !key.hasPrefix("sbsk_") { intro.append("warning: the SDK key doesn't start with sbsk_; is it the right value?") }
+        let provider: LiveSource.TokenProvider? = key.map { key in
             let minter = TokenMinter(sdkKey: key)
-            provider = { try await minter.mint() }
-            intro.append("SDK key found; the phone can sign in through this Mac")
-        } else {
-            provider = nil
-            intro.append("no SDK key (\(SDKKey.variable) in \(file.path)); a phone that's already signed in still works")
+            return { try await minter.mint() }
         }
         let source = LiveSource(config: config, tokenProvider: provider)
-        for line in intro { source.announce(line) }
+        for line in keyIntro(key, file: file) { source.announce(line) }
         return source
+    }
+
+    /// The first notices: whether the phone can sign in through this Mac. The key itself is never shown.
+    static func keyIntro(_ key: String?, file: URL) -> [String] {
+        guard let key else { return ["no SDK key (\(SDKKey.variable) in \(file.path)); a phone that's already signed in still works"] }
+        var intro: [String] = []
+        if !key.hasPrefix("sbsk_") { intro.append("warning: the SDK key doesn't start with sbsk_; is it the right value?") }
+        intro.append("SDK key found; the phone can sign in through this Mac")
+        return intro
     }
 
     /// Reads `q` from the keyboard and calls `quit`. Only for an interactive terminal.
     static func quitOnQ(_ quit: @escaping @Sendable () -> Void) {
+        readKeys({ $0 != UInt8(ascii: "q") && $0 != 4 }, then: quit)
+    }
+
+    /// Hands each key to `onKey` until it returns false (or input ends), then calls `then`. Only for an interactive
+    /// terminal.
+    static func readKeys(_ onKey: @escaping @Sendable (UInt8) -> Bool, then: @escaping @Sendable () -> Void) {
         guard Terminal.isInteractive, isatty(STDIN_FILENO) == 1 else { return }
         Terminal.enableRawInput()
         Thread {
             var byte: UInt8 = 0
-            while read(STDIN_FILENO, &byte, 1) == 1 {
-                if byte == UInt8(ascii: "q") || byte == 4 { break }
-            }
-            quit()
+            while read(STDIN_FILENO, &byte, 1) == 1, onKey(byte) {}
+            then()
         }.start()
     }
 

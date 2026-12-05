@@ -7,6 +7,12 @@ protocol StatusReporting: AnyObject {
     func takeNotices() -> [String]
 }
 
+/// A source that runs its start at once (`demo --from`): until engine time reaches `quietUntil`, nothing is spoken and
+/// the panel isn't redrawn on every tick.
+protocol CatchingUp: AnyObject {
+    var quietUntil: Double? { get }
+}
+
 /// Feeds a source through the engine, shows what happens, speaks, and buzzes the band.
 @MainActor
 final class Runner {
@@ -27,12 +33,15 @@ final class Runner {
     func run(_ source: SignalSource) async -> [String] {
         var spoken: [String] = []
         let reporter = source as? StatusReporting
+        let catchingUp = source as? CatchingUp
         display.start(label: source.label)
         for await event in source.events() {
-            for output in engine.handle(event) {
+            let outputs = engine.handle(event)
+            let quiet = catchingUp?.quietUntil.map { engine.now < $0 } ?? false
+            for output in outputs {
                 display.show(output, engine: engine)
                 switch output {
-                case .effect(.speak(let text)):
+                case .effect(.speak(let text)) where !quiet:
                     spoken.append(text)
                     speaker.speak(text)
                 case .effect(.buzz):
@@ -45,7 +54,7 @@ final class Runner {
                 for notice in reporter.takeNotices() { display.note(notice, engine: engine) }
                 display.status = reporter.statusLine
             }
-            display.frame(engine)
+            if !quiet { display.frame(engine) }
         }
         if let reporter {
             for notice in reporter.takeNotices() { display.note(notice, engine: engine) }
