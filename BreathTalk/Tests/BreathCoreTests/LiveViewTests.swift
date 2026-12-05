@@ -95,6 +95,18 @@ import BreathLink
         #expect(String(data: SSE.retry, encoding: .utf8) == "retry: 1000\n\n")
     }
 
+    @Test func thePageIsSelfContainedAndHandlesEveryEvent() {
+        let html = LivePage.html
+        #expect(html.contains("new EventSource(\"/events\")"))
+        for event in ["snapshot", "frame", "breath", "decoded", "game", "speak", "signal", "note", "finish"] {
+            #expect(html.contains("addEventListener(\"\(event)\""), "the page ignores \(event)")
+        }
+        // Nothing fetched from the internet (the SVG namespace is an identifier, not a request).
+        let external = html.components(separatedBy: "http").dropFirst().filter { !$0.hasPrefix("://www.w3.org/2000/svg") }
+        #expect(external.isEmpty)
+        #expect(!html.contains("innerHTML"))
+    }
+
     @Test func requestsRouteToThePageTheStreamAndTheState() {
         let get = { (path: String) in Data("GET \(path) HTTP/1.1\r\nHost: localhost:7470\r\nAccept: */*\r\n\r\n".utf8) }
         #expect(HTTPRequest.parse(get("/events")) == .request(method: "GET", path: "/events", host: "localhost:7470"))
