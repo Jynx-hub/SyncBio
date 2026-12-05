@@ -50,8 +50,8 @@ LIVE (live, fake-bridge, token)
   --code NNNNNN    live, fake-bridge: the link code (default: the one saved for this Mac, shown by live)
   --host H         fake-bridge: connect to this address instead of finding the Mac over Bonjour
   --replay FILE    fake-bridge: stream a raw sensor CSV instead of a script
-  --streams LIST   fake-bridge: which band streams to send, from bbi,hr,snr,ppg (default bbi,hr,snr);
-                   hr is the band's once-a-second heart rate, made from the beats
+  --streams LIST   fake-bridge, sim, sweep: which band streams to send, from bbi,hr,snr,ppg (fake-bridge
+                   default bbi,hr,snr; sim and sweep follow --signal); hr and ppg are made from the beats
 """
 
 @main
@@ -88,7 +88,7 @@ struct BreathTalkCLI {
             guard seedValue >= 0 else { throw CLIError("--seed must be 0 or more") }
             let seed = UInt64(seedValue)
             let config = try engineConfig(&options)
-            physiology.streams = simulatedStreams(config.signal)
+            physiology.streams = try simulatedStreams(&options, signal: config.signal)
             physiology.hrSmoothingSeconds = try hrSmoothing(&options)
             let source = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config, speed: try speed(&options))
             try await play(source, config: config, options: &options, saveByDefault: false)
@@ -111,7 +111,14 @@ struct BreathTalkCLI {
             if url.pathExtension != "ndjson", config.signal != .auto, config.signal != .fixed(.bbi) {
                 throw CLIError("a CSV export has beats only; --signal hr and ppg need a recorded session (.ndjson)")
             }
-            try await play(source, config: config, options: &options, saveByDefault: false)
+            let engine = try await play(source, config: config, options: &options, saveByDefault: false)
+            let ppg = engine.pipeline.ppgBeats
+            if ppg.segments > 0 {
+                let coverage = ppg.spanSeconds > 0 ? 100 * ppg.coveredSeconds / ppg.spanSeconds : 0
+                print(String(format: "PPG: %d beats found in %d unbroken stretches, %.0f of %.0f s covered (%.0f%%), %@ pulses",
+                             ppg.beatCount, ppg.segments, ppg.coveredSeconds, ppg.spanSeconds, coverage,
+                             (ppg.polarity?.rawValue ?? "undecided") as NSString))
+            }
         case "live":
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
@@ -161,7 +168,7 @@ struct BreathTalkCLI {
             let trials = try options.int("trials") ?? 10
             let config = try engineConfig(&options)
             var physiology = SyntheticPhysiology.Config()
-            physiology.streams = simulatedStreams(config.signal)
+            physiology.streams = try simulatedStreams(&options, signal: config.signal)
             physiology.hrSmoothingSeconds = try hrSmoothing(&options)
             try options.checkAllUsed()
             try Sweep.run(script: script, trials: max(1, trials), config: config, physiology: physiology)
@@ -173,9 +180,9 @@ struct BreathTalkCLI {
         }
     }
 
-    @MainActor
+    @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
-                     saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws {
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws -> BreathTalkEngine {
         let mute = options.flag("mute")
         let plain = options.flag("plain") || !Terminal.isInteractive
         let volume = Float(try options.double("volume") ?? 1)
@@ -192,6 +199,7 @@ struct BreathTalkCLI {
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
+        return engine
     }
 
     /// `--streams bbi,hr,snr`: which of the band's streams a stand-in sends.
@@ -203,13 +211,18 @@ struct BreathTalkCLI {
         return names
     }
 
-    /// Keeps the chosen streams, adding the band's once-a-second `hr` (made from the beats) if it's asked for.
+    /// Keeps the chosen streams, adding the band's once-a-second `hr` and raw PPG (made from the beats) if they're
+    /// asked for and the samples don't carry them already.
     static func streams(_ samples: [SensorSample], keep: Set<String>) -> [SensorSample] {
         var emulator = BandHREmulator()
+        var ppg = SyntheticPPG()
+        let makePPG = keep.contains("ppg") && !samples.contains { if case .ppg = $0 { true } else { false } }
         var out: [SensorSample] = []
         for sample in samples {
             let hr = emulator.push(sample)
             if keep.contains("hr") { out += hr }
+            let waveform = ppg.push(sample)
+            if makePPG { out += waveform }
             let name = switch sample {
             case .bbi: "bbi"
             case .hr: "hr"
@@ -265,11 +278,14 @@ struct BreathTalkCLI {
         return config
     }
 
-    /// What a simulated band streams for a `--signal` choice: beats unless only heart rate (or PPG) is asked for.
-    static func simulatedStreams(_ signal: SignalMode) -> Set<HeartSignal> {
+    /// What a simulated band streams: `--streams` if given, else whatever `--signal` uses (beats for auto).
+    static func simulatedStreams(_ options: inout Options, signal: SignalMode) throws -> Set<HeartSignal> {
+        if options.string("streams") != nil {
+            return Set(try streamSet(&options, default: []).compactMap(HeartSignal.init(rawValue:)))
+        }
         switch signal {
-        case .auto, .fixed(.bbi): [.bbi]
-        case .fixed(let other): [other]
+        case .auto, .fixed(.bbi): return [.bbi]
+        case .fixed(let other): return [other]
         }
     }
 

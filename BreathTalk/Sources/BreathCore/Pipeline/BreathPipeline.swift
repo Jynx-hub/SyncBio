@@ -11,6 +11,8 @@ public struct BreathPipeline: Sendable {
     public private(set) var resampler: BeatResampler
     public private(set) var detector: BreathEventDetector
     public private(set) var selector: SignalSelector
+    /// Beats found in raw PPG. Always running, so it's ready the moment PPG becomes the source.
+    public private(set) var ppgBeats = PPGBeatDetector()
     public private(set) var quality = QualityGate()
     /// Smoothed heart rate for display.
     public private(set) var heartRate: Double?
@@ -45,8 +47,12 @@ public struct BreathPipeline: Sendable {
         case .snr(let time, let db):
             quality.recordSNR(time: time, db: db)
             return []
-        case .ppg:
-            return []
+        case .ppg(let time, let value):
+            var events: [BreathEvent] = []
+            for found in ppgBeats.push(time: time, value: value) where use(.ppg, at: found.time) {
+                events += beat(time: found.time, ms: found.ms)
+            }
+            return events
         }
     }
 

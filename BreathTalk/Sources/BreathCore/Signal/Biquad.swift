@@ -24,6 +24,21 @@ public struct Biquad: Sendable {
         )
     }
 
+    /// Butterworth high-pass when `q` is 1/√2.
+    public static func highPass(cutoff: Double, sampleRate: Double, q: Double = 1 / 2.0.squareRoot()) -> Biquad {
+        let w0 = 2 * Double.pi * cutoff / sampleRate
+        let cosw = cos(w0)
+        let alpha = sin(w0) / (2 * q)
+        let a0 = 1 + alpha
+        return Biquad(
+            b0: (1 + cosw) / 2 / a0,
+            b1: -(1 + cosw) / a0,
+            b2: (1 + cosw) / 2 / a0,
+            a1: -2 * cosw / a0,
+            a2: (1 - alpha) / a0
+        )
+    }
+
     public mutating func process(_ x: Double) -> Double {
         let y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
         x2 = x1; x1 = x
@@ -33,6 +48,7 @@ public struct Biquad: Sendable {
 
     /// Puts the filter in its steady state for a constant input, so the first output has no step transient.
     public mutating func prime(_ value: Double) {
+        // A high-pass's DC gain is 0: primed, its output starts at 0.
         let dcGain = (b0 + b1 + b2) / (1 + a1 + a2)
         x1 = value; x2 = value
         y1 = value * dcGain; y2 = value * dcGain

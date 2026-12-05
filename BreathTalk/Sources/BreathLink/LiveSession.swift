@@ -99,6 +99,8 @@ public struct LiveSession: Sendable {
     private var snrClock = BandClock()
     private var hrClock = BandClock()
     private var lastHRTime: Double?
+    public private(set) var ppgSamples = 0
+    private var lastPPGTime: Double?
     private var held: [(t: Int64, ms: Int, arrival: Double)] = []
     private var lastBeat: Double?
     private var lastStamp: Int64?
@@ -129,7 +131,12 @@ public struct LiveSession: Sendable {
             held.removeAll()
             return events
         case .ppg(let t, let value):
-            return [.sample(.ppg(time: ppgClock.time(of: t, arrivedAt: arrival) ?? arrival, value: value))]
+            ppgSamples += 1
+            // PPG arrives in bursts, so arrival times say nothing about its spacing: it waits for the clock, and a
+            // sample the clock places at or before the last one is dropped.
+            guard let time = ppgClock.time(of: t, arrivedAt: arrival), time > (lastPPGTime ?? -.infinity) else { return [] }
+            lastPPGTime = time
+            return [.sample(.ppg(time: time, value: value))]
         case .snr(let t, let db):
             lastSNR = db
             return [.sample(.snr(time: snrClock.time(of: t, arrivedAt: arrival) ?? arrival, db: db))]

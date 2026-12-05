@@ -118,6 +118,7 @@ public final class BreathSimulation {
     private let timing: Timing
     private var body: SyntheticPhysiology
     private var heartRate: BandHREmulator
+    private var ppg: SyntheticPPG
     private var rng: SeededRandom
     private let engine: BreathTalkEngine
     private var events: [SourceEvent] = []
@@ -142,6 +143,7 @@ public final class BreathSimulation {
         var rng = SeededRandom(seed: seed)
         body = SyntheticPhysiology(config: physiology, rng: &rng)
         heartRate = BandHREmulator(smoothingSeconds: physiology.hrSmoothingSeconds)
+        ppg = SyntheticPPG(seed: seed)
         self.rng = rng
         self.engine = BreathTalkEngine(config: engine)
     }
@@ -218,10 +220,12 @@ public final class BreathSimulation {
         }
         let streams = body.config.streams
         for sample in body.advance(rng: &rng) {
+            if streams.contains(.ppg) { for value in ppg.push(sample) { record(.sample(value)) } }
             if streams.contains(.hr) { for hr in heartRate.push(sample) { record(.sample(hr)) } }
             if case .bbi = sample, !streams.contains(.bbi) { continue }
             record(.sample(sample))
         }
+        if streams.contains(.ppg) { for value in ppg.advance(to: time) { record(.sample(value)) } }
         steps += 1
         if steps % 2 == 0 { record(.tick(time)) }
     }

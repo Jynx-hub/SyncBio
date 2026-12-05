@@ -9,6 +9,16 @@ import Testing
         #expect(filter.gain(at: 2.0, sampleRate: 10) < 0.05)
     }
 
+    @Test func highPassGainAtTestFrequencies() {
+        let filter = Biquad.highPass(cutoff: 0.7, sampleRate: 12.5)
+        #expect(filter.gain(at: 0.05, sampleRate: 12.5) < 0.01)
+        #expect(abs(filter.gain(at: 0.7, sampleRate: 12.5) - 0.7071) < 0.01)
+        #expect(abs(filter.gain(at: 3, sampleRate: 12.5) - 1) < 0.05)
+        var primed = filter
+        primed.prime(1000)
+        for _ in 0..<5 { #expect(abs(primed.process(1000)) < 1e-6) }
+    }
+
     @Test func lowPassPassesDCAfterPriming() {
         var filter = Biquad.lowPass(cutoff: 0.35, sampleRate: 10)
         filter.prime(5)

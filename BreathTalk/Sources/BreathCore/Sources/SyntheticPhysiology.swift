@@ -55,7 +55,7 @@ public struct SyntheticPhysiology: Sendable {
         public var missedBeatRate = 0.0
         public var snrDb = 10.0
         /// Which of the band's heart streams the simulation reports: beats, the once-a-second heart rate made from
-        /// them (`BandHREmulator`), or both.
+        /// them (`BandHREmulator`), raw PPG (`SyntheticPPG`), or any mix.
         public var streams: Set<HeartSignal> = [.bbi]
         /// How much the simulated band smooths its `hr` stream.
         public var hrSmoothingSeconds = 2.0
