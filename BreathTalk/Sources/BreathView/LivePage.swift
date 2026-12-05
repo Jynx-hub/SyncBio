@@ -44,8 +44,8 @@ header { display: flex; align-items: center; gap: 1.2vw; flex-wrap: wrap; }
 .bar { height: 0.8vh; background: var(--line); border-radius: 1vh; overflow: hidden; margin-top: 0.8vh; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width 0.2s linear; }
 
-#wavebox { position: relative; flex: 0 0 42vh; background: var(--panel); border: 1px solid var(--line); border-radius: 1vw; }
-#wave { width: 100%; height: 100%; display: block; }
+#wavebox { position: relative; flex: none; height: 40vh; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 1vw; }
+#wave { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #waveMsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: 1.8vw; color: var(--dim); pointer-events: none; }
 
@@ -55,18 +55,19 @@ main.game { grid-template-columns: 1fr; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 1vw; padding: 1.4vh 1.4vw; min-height: 0; overflow: hidden; }
 .caption { font-size: 0.95vw; text-transform: uppercase; letter-spacing: 0.12em; color: var(--dim); }
 
-#symbols { font-size: 7vw; font-weight: 800; line-height: 1.1; min-height: 1.2em; letter-spacing: 0.08em; }
+#symbols { font-size: 6vw; font-weight: 800; line-height: 1.1; min-height: 1.2em; letter-spacing: 0.08em; }
 #symbols .dot { color: var(--dot); } #symbols .dash { color: var(--dash); }
 #symbols .unsure { opacity: 0.55; } #symbols sup { font-size: 0.35em; color: var(--dim); }
 #status { font-size: 1.5vw; margin-top: 0.4vh; }
 #status.pending { color: var(--fair); }
 #lastLetter { font-size: 1.3vw; color: var(--dim); margin-top: 0.6vh; min-height: 1.4em; }
 
-#word { font-size: 8vw; font-weight: 800; line-height: 1; letter-spacing: 0.02em; min-height: 1em; word-break: break-all; }
-#word::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; margin-left: 0.1em; font-weight: 400; }
+#word { font-size: 7vw; font-weight: 800; line-height: 1; letter-spacing: 0.02em; min-height: 1em; word-break: break-all; }
+#word::after { content: ""; display: inline-block; width: 0.07em; height: 0.85em; margin-left: 0.08em; vertical-align: -0.08em;
+  background: var(--accent); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-#sentence { font-size: 2.6vw; margin-top: 1vh; color: #cfd8e3; min-height: 1.3em; }
-#phrase { font-size: 1.8vw; margin-top: 1vh; color: var(--fair); min-height: 1.3em; font-weight: 700; }
+#phrase { font-size: 1.8vw; margin-top: 0.8vh; color: var(--fair); font-weight: 700; }
+#sentence { font-size: 2.6vw; margin-top: 0.8vh; color: #cfd8e3; }
 
 #suggestRow { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.8vw; flex-wrap: wrap; }
 .sugg { font-size: 1.7vw; padding: 0.7vh 1vw; border-radius: 0.7vw; background: var(--bg); border: 1px solid var(--line); }
@@ -77,7 +78,7 @@ main.game { grid-template-columns: 1fr; }
 #gamePanel { display: flex; flex-direction: column; gap: 0.8vh; }
 #gameStatus { font-size: 1.5vw; }
 #gameTarget { font-size: 1.5vw; color: var(--fair); }
-.row { display: grid; grid-template-columns: 2vw 1fr 22vw 10vw; align-items: center; gap: 1vw; }
+.row { display: grid; grid-template-columns: 2vw 44vw 1fr 12vw; align-items: center; gap: 1.5vw; }
 .row svg { width: 100%; height: 7vh; }
 .row .word { font-size: 2.6vw; font-weight: 800; }
 .row .pat { font-size: 1vw; color: var(--dim); }
@@ -118,8 +119,8 @@ main.game { grid-template-columns: 1fr; }
   <section class="panel" id="wordPanel">
     <div class="caption">Word</div>
     <div id="word"></div>
-    <div id="sentence"></div>
     <div id="phrase"></div>
+    <div id="sentence"></div>
   </section>
   <section class="panel" id="suggestRow"></section>
   <section class="panel" id="gamePanel" style="display:none">
@@ -231,7 +232,8 @@ function renderChips() {
     if (!S.hasBeats) box.append(chip("warn", [b("Data"), t(" none yet")]));
     else if (q.beatAgeSeconds != null && q.beatAgeSeconds > 5) box.append(chip("bad", [b("Data"), t(" no beats for " + Math.round(q.beatAgeSeconds) + " s")]));
     else box.append(chip("ok", [b("Data"), t(" receiving")]));
-    box.append(chip(S.heartRate ? "ok" : "", [b("HR"), t(" " + (S.heartRate ? Math.round(S.heartRate) + " bpm" : "–") + (S.activeSignal ? " · " + S.activeSignal : ""))]));
+    const stale = q.beatAgeSeconds != null && q.beatAgeSeconds > 5;
+    box.append(chip(S.heartRate && !stale ? "ok" : "", [b("HR"), t(" " + (S.heartRate ? Math.round(S.heartRate) + " bpm" : "–") + (S.activeSignal ? " · " + S.activeSignal : ""))]));
     const cls = q.level === "good" ? "ok" : q.level === "fair" ? "warn" : q.level === "bad" ? "bad" : "";
     const score = q.score != null ? " " + q.score : "";
     const snr = q.snrDb != null ? " · " + fmt(q.snrDb) + " dB" : "";
@@ -415,7 +417,7 @@ function draw() {
 
   // Seconds grid.
   ctx.strokeStyle = "#1a2330"; ctx.lineWidth = 1; ctx.fillStyle = "#4a5666"; ctx.font = (h * 0.045) + "px -apple-system, sans-serif";
-  for (let s = Math.ceil(start / 5) * 5; s <= end; s += 5) { ctx.beginPath(); ctx.moveTo(x(s), padTop * 0.8); ctx.lineTo(x(s), h); ctx.stroke(); ctx.fillText(s + "s", x(s) + 4, h - 6); }
+  for (let s = Math.max(0, Math.ceil(start / 5) * 5); s <= end; s += 5) { ctx.beginPath(); ctx.moveTo(x(s), padTop * 0.8); ctx.lineTo(x(s), h); ctx.stroke(); ctx.fillText(s + "s", x(s) + 4, h - 6); }
 
   // Breaths: shaded over their span, a big dot or dash above.
   for (const br of breaths) {
@@ -431,7 +433,8 @@ function draw() {
     }
     ctx.fillStyle = "rgb(" + color + ")"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "800 " + (padTop * 0.9) + "px -apple-system, sans-serif";
-    ctx.fillText((br.kind === "dot" ? "•" : "—") + (br.uncertain ? "?" : ""), (x0 + x1) / 2, padTop * 0.45);
+    const markX = Math.min(w - padTop * 0.6, Math.max(padTop * 0.6, (x0 + x1) / 2));
+    ctx.fillText((br.kind === "dot" ? "•" : "—") + (br.uncertain ? "?" : ""), markX, padTop * 0.45);
     ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
   }
 
@@ -440,7 +443,8 @@ function draw() {
     const x0 = x(S.t - S.inhaleSeconds), x1 = x(end);
     ctx.fillStyle = "rgba(238,243,248,0.08)"; ctx.fillRect(x0, padTop * 0.85, x1 - x0, h - padTop * 0.85);
     ctx.fillStyle = "#f7b733"; ctx.font = "700 " + (h * 0.06) + "px -apple-system, sans-serif";
-    ctx.fillText("breathing in… " + fmt(S.inhaleSeconds) + " s", Math.max(8, x0 + 6), padTop * 0.95 + h * 0.05);
+    const label = "breathing in… " + fmt(S.inhaleSeconds) + " s";
+    ctx.fillText(label, Math.max(8, Math.min(x0 + 6, w - ctx.measureText(label).width - 12)), padTop * 0.95 + h * 0.05);
   }
 
   // Thresholds.
