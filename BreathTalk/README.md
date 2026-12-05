@@ -54,6 +54,25 @@ swift run breathtalk sim --game --choices 8 "[...] [-.-]" # 8 words a round, 3 b
 - 45 s with no word ends the sentence. Your vocabulary learns from the game as it does from Morse (`keys` and `live` save it).
 - It takes about 2 breaths, roughly 20 s on heart rate, to say a whole word. Morse takes about that long per letter. On synthetic heartbeats at typical noise, `sim --game "[..] [-.]"` says the right two words on 10 of 10 seeds.
 
+## Accuracy test
+
+`breathtalk accuracy` asks for 20 random targets, one at a time: 7 lone dots, 7 lone dashes, and 6 two-breath letters (I, A, N, M; N and M are also phrase-board shortcuts). It scores each target against what the real engine detected, and ends with one number:
+
+```bash
+swift run breathtalk accuracy --name Ryan        # live band through the Bridge app (as for `live`)
+swift run breathtalk accuracy keys --name Ryan   # the same flow on the spacebar, as a dry run
+swift run breathtalk accuracy summary            # reprint the team table
+```
+
+1. Breathe normally for about 30 s while the detector measures your resting noise level.
+2. Each target is shown and spoken ("dash", "letter A: dot, dash"). A dot is a deep 1–2 s inhale and a dash is a slow inhale to a count of 5. Relax the exhale after each one.
+3. A breath shows up a few seconds after you take it. Wait for its ✓ before you take the next breath of a letter. The target closes 2.5 s after its last breath, and the band buzzes once.
+4. At the end you get a line like `Ryan: NN% (n/20) correct · symbols NN% · N s per target · N s per board pick`, plus the team number.
+
+Each run is saved to `sessions/accuracy/<name>-<time>.json`, which git ignores. A run holds every trial and every breath's measurements, so saved runs also work as labelled dots and dashes for retuning the cutoff. `sessions/accuracy/summary.md` is rebuilt from all runs each time. Its **Team (live)** line pools every complete live run and is the number for the pitch. Call it "prompted symbols": each target is prompted on its own, so the test measures dot/dash and letter recognition, not how free spelling splits letters. If you stop a run with `q`, it's saved but marked as stopped and left out of the team number. A live run takes about 5–6 minutes. `--count 16` brings it under 5. `--seed` repeats a deck, and the seed is printed and saved.
+
+`breathtalk accuracy baseline` runs 10 simulated people per cell through the same scoring. The grid is noise 0–3 × 0% and 2% missed beats. It saves the result next to the runs, and the summary shows it. Add `--signal hr` to test the band's once-a-second heart rate. At typical noise (1, 2% missed beats) the simulator scores **95%** on beats and **93%** on per-second heart rate. On a clean signal it scores 100%. At noise 1.5 it falls to about 60%, because the slow heart-rate wave starts to split and merge breaths. `breathtalk accuracy sim --speed 0 --plain` shows one simulated run trial by trial.
+
 ## The live band
 
 1. Put the SDK key in `BreathTalk/.env` as `SENSORBIO_SDK_KEY=sbsk_...` (gitignored).
@@ -73,6 +92,7 @@ No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swif
 | `Sources/BreathCore/Signal` | Biquad filter, running median, robust stats, beat cleaner, resampler |
 | `Sources/BreathCore/Pipeline` | Breath detector, dot/dash classifier, signal quality, the pipeline |
 | `Sources/BreathCore/Morse` | Morse table, gap-based decoder, commands |
+| `Sources/BreathCore/Accuracy` | The accuracy test: deck, trial windows and scoring, saved runs and team table, simulator baseline |
 | `Sources/BreathCore/Game` | The wave game: rounds of word choices, breath patterns, timers, challenge score |
 | `Sources/BreathCore/Language` | Vocabulary, suggestions, phrase board, composer (speaks each word) |
 | `Sources/BreathCore/Sources` | Synthetic heartbeats, closed-loop simulated user, CSV parser, replay, spacebar timing |
@@ -86,5 +106,6 @@ No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swif
 ## Where it stands
 
 - **Synthetic data** (`sweep`, 10 seeds of "HELLO"): on a clean signal "hello" decodes every time. At typical noise it decodes exactly in 6–8 of 10 runs, and 88–96% of letters are right. At twice the typical noise, the slow 0.1 Hz heart-rate wave is as big as a dot's whole response and decoding breaks down.
+- **Accuracy test** (`accuracy baseline`, 20 prompted symbols × 10 simulated people): 95% correct at typical noise on beats, 93% on per-second heart rate, 100% on a clean signal. No live team number yet.
 - **Not tested on real band data yet.** The first live session (or raw recording) sets the real thresholds: `breathtalk replay` on it, then retune `SymbolClassifier.heartRate` and `MorseDecoder.Config.heartRate`.
 - **Live link:** tested end to end on this Mac with `fake-bridge` (real sockets, real time: "HI" decodes and the band gets two buzzes). The Bridge app type-checks against the SDK 7.0.0 interface, but it hasn't been built in Xcode or run with a band yet.
