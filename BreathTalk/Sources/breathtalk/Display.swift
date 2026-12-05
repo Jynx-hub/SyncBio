@@ -192,7 +192,7 @@ final class PanelDisplay: Display {
                 lines.append(String(format: "signal  %@settling: breathe normally %.0f/%.0f s%@ · heart rate %@", yellow,
                                     detector.settleProgress * detector.config.settleSeconds, detector.config.settleSeconds, reset, hr))
             }
-            lines.append("trace   " + sparkline(detector, width: 60, colors: (red, yellow, dim, reset)))
+            lines.append("trace   " + Self.sparkline(detector, width: 60, colors: (red, yellow, dim, reset)))
         } else {
             let breaths = game ? "1–2 s short, 5–6 s long" : "1–2 s dot, 5–6 s dash"
             let hint = label.hasPrefix("keys") ? "hold space to inhale: \(breaths)"
@@ -263,7 +263,8 @@ final class PanelDisplay: Display {
         return lines
     }
 
-    private func sparkline(_ detector: BreathEventDetector, width: Int, colors: (String, String, String, String)) -> String {
+    /// The detector trace over the last 30 s, colored by threshold (shared with the accuracy panel).
+    static func sparkline(_ detector: BreathEventDetector, width: Int, colors: (String, String, String, String)) -> String {
         let blocks = Array("▁▂▃▄▅▆▇█")
         guard let last = detector.trace.last?.time else { return "" }
         let span = 30.0
