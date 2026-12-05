@@ -71,7 +71,7 @@ swift run breathtalk accuracy summary            # reprint the team table
 
 Each run is saved to `sessions/accuracy/<name>-<time>.json`, which git ignores. A run holds every trial and every breath's measurements, so saved runs also work as labelled dots and dashes for retuning the cutoff. `sessions/accuracy/summary.md` is rebuilt from all runs each time. Its **Team (live)** line pools every complete live run and is the number for the pitch. Call it "prompted symbols": each target is prompted on its own, so the test measures dot/dash and letter recognition, not how free spelling splits letters. If you stop a run with `q`, it's saved but marked as stopped and left out of the team number. A live run takes about 5–6 minutes. `--count 16` brings it under 5. `--seed` repeats a deck, and the seed is printed and saved.
 
-`breathtalk accuracy baseline` runs 10 simulated people per cell through the same scoring. The grid is noise 0–3 × 0% and 2% missed beats. It saves the result next to the runs, and the summary shows it. Add `--signal hr` to test the band's once-a-second heart rate. At typical noise (1, 2% missed beats) the simulator scores **95%** on beats and **93%** on per-second heart rate. On a clean signal it scores 100%. At noise 1.5 it falls to about 60%, because the slow heart-rate wave starts to split and merge breaths. `breathtalk accuracy sim --speed 0 --plain` shows one simulated run trial by trial.
+`breathtalk accuracy baseline` runs 10 simulated people per cell through the same scoring. The grid is noise 0–3 × 0% and 2% missed beats. It saves the result next to the runs, and the summary shows it. Add `--signal hr` to test the band's once-a-second heart rate. At typical noise (1, 2% missed beats) the simulator scores **94%** on beats and **90%** on per-second heart rate. On a clean signal it scores 100%. At noise 1.5 it falls to 50–66%, because the slow heart-rate wave starts to split and merge breaths. `breathtalk accuracy sim --speed 0 --plain` shows one simulated run trial by trial.
 
 ## The live band
 
@@ -106,6 +106,6 @@ No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swif
 ## Where it stands
 
 - **Synthetic data** (`sweep`, 10 seeds of "HELLO"): on a clean signal "hello" decodes every time. At typical noise it decodes exactly in 6–8 of 10 runs, and 88–96% of letters are right. At twice the typical noise, the slow 0.1 Hz heart-rate wave is as big as a dot's whole response and decoding breaks down.
-- **Accuracy test** (`accuracy baseline`, 20 prompted symbols × 10 simulated people): 95% correct at typical noise on beats, 93% on per-second heart rate, 100% on a clean signal. No live team number yet.
+- **Accuracy test** (`accuracy baseline`, 20 prompted symbols × 10 simulated people): 94% correct at typical noise on beats, 90% on per-second heart rate, 100% on a clean signal. No live team number yet.
 - **Not tested on real band data yet.** The first live session (or raw recording) sets the real thresholds: `breathtalk replay` on it, then retune `SymbolClassifier.heartRate` and `MorseDecoder.Config.heartRate`.
 - **Live link:** tested end to end on this Mac with `fake-bridge` (real sockets, real time: "HI" decodes and the band gets two buzzes). The Bridge app type-checks against the SDK 7.0.0 interface, but it hasn't been built in Xcode or run with a band yet.

@@ -99,6 +99,8 @@ enum AccuracyCommand {
         live?.stop()
         await speaker.waitUntilDone()
         display.finish()
+        // quitOnQ put the keyboard in raw mode, whichever display ran.
+        Terminal.restore()
         if let failure = live?.failure { FileHandle.standardError.write(Data("breathtalk: \(failure)\n".utf8)) }
 
         let classifier = timed ? config.timedClassifier

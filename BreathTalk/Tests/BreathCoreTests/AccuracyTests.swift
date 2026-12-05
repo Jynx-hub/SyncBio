@@ -426,3 +426,60 @@ import Testing
         #expect(text.contains("Typical noise (1.0, 2% missed beats): 90% correct."))
     }
 }
+
+/// Fixes from review: big decks, strays, names, and per-breath stats before flips.
+@Suite struct AccuracyEdgeTests {
+    @Test(arguments: [1, 2, 3, 4, 5] as [UInt64])
+    func aHundredTargetsStillNeverRepeatThree(seed: UInt64) {
+        let deck = AccuracyDeck.make(count: 100, seed: seed)
+        #expect(deck.count == 100)
+        #expect(!AccuracyDeck.hasLongRun(deck))
+    }
+
+    @Test func breathStatsCountTheClassifierNotTheFlip() {
+        // "---.-" typed, rescued to 8 ("---..") by flipping the uncertain last breath: correct letter, one breath misread.
+        let t = AccuracyTrial(index: 0, target: AccuracyTarget(letter: "8")!,
+                              breaths: [AccuracyScoringTests.breath(.dash), AccuracyScoringTests.breath(.dash),
+                                        AccuracyScoringTests.breath(.dash), AccuracyScoringTests.breath(.dot),
+                                        AccuracyScoringTests.breath(.dash, uncertain: true)],
+                              closeReason: .complete, promptedAt: 0, closedAt: 10)
+        let s = AccuracyReport.Summary.compute([t])
+        #expect(s.correct == 1 && s.flips == 1)
+        #expect(s.symbolsMatched == 4 && s.dotAsDash == 1)
+    }
+
+    @Test func aStrayCountsOnTheTrialItStartedIn() {
+        let d = AccuracySessionTests.Driver(["E", "E", "E"])
+        d.dot(at: 1)                        // trial 0 closes at 5.0
+        d.dot(at: 6)                        // trial 1: ends 7.5, closes at 10.0
+        d.tick(until: 11)
+        #expect(d.trials.count == 2)
+        // Reported now, started at 4.0: inside trial 0's window, not trial 1's.
+        d.events += d.session.handle(.breath(.direct(start: 4.0, end: 11.1)))
+        #expect(d.trials[0].strays == 1 && d.trials[1].strays == 0)
+        // Started before the first prompt: warm-up breathing, counted nowhere.
+        d.events += d.session.handle(.breath(.direct(start: -1, end: 11.2)))
+        #expect(d.trials.map(\.strays) == [1, 0])
+    }
+
+    @Test func aNameCantPassForABaseline() {
+        let name = AccuracyStore.fileName(person: "sim-baseline-joe", date: Date())
+        #expect(name.hasPrefix("run-sim-baseline-joe-"))
+    }
+
+    @Test func theBaselineTableLinesUp() {
+        var summary = AccuracyReport.Summary()
+        summary.medianSecondsPerTarget = 19.5
+        let baseline = AccuracyBaselineReport(date: Date(), signal: "auto", count: 20, seeds: 1, cells: [
+            .init(noise: 1, missed: 0.02, runs: 1, summary: summary, secondsPerRun: 400),
+            .init(noise: 2, missed: 0, runs: 1, summary: .init(), secondsPerRun: 400),
+        ])
+        let rows = AccuracySummary.baselineTable(baseline)
+        let header = rows[0]
+        let column = header.range(of: "s/target")!.upperBound.utf16Offset(in: header)
+        for row in rows.dropFirst() {
+            let cellEnd = row.index(row.startIndex, offsetBy: column)
+            #expect(row[..<cellEnd].hasSuffix("19.5") || row[..<cellEnd].hasSuffix("–"), "\(row)")
+        }
+    }
+}

@@ -57,10 +57,22 @@ public enum AccuracyDeck {
         var pool: [Character] = []
         while pool.count < pairs { pool += letters.shuffled(using: &rng) }
         deck += pool.prefix(pairs).compactMap(AccuracyTarget.init(letter:))
-        // Reshuffle until no target repeats three times running; a few tries is plenty for any real mix.
-        var shuffled = deck.shuffled(using: &rng)
-        for _ in 0..<500 where hasLongRun(shuffled) { shuffled = deck.shuffled(using: &rng) }
-        return shuffled
+        return order(deck, using: &rng)
+    }
+
+    /// A random order with no target three times running: each next target is drawn from those that don't extend a
+    /// run of two, weighted by how many of each are left (which keeps the end of the deck from being all one kind).
+    static func order(_ deck: [AccuracyTarget], using rng: inout SeededRandom) -> [AccuracyTarget] {
+        var left = deck
+        var out: [AccuracyTarget] = []
+        while !left.isEmpty {
+            let blocked = out.count >= 2 && out[out.count - 1] == out[out.count - 2] ? out.last : nil
+            var choices = left.indices.filter { left[$0] != blocked }
+            if choices.isEmpty { choices = Array(left.indices) }
+            let pick = choices[Int.random(in: 0..<choices.count, using: &rng)]
+            out.append(left.remove(at: pick))
+        }
+        return out
     }
 
     /// The deck as a simulator script: one raw code per target, `[.][-.][..]`.

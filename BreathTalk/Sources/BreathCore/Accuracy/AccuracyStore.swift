@@ -21,7 +21,9 @@ public enum AccuracyStore {
 
     /// `ryan-20261205-142233.json`: the name as letters, digits, `-` and `_`, then the local time.
     public static func fileName(person: String, date: Date) -> String {
-        "\(safeName(person))-\(stamp(date)).json"
+        let name = safeName(person)
+        // A run must never look like a baseline file, or loading would skip it.
+        return "\(name.hasPrefix(baselinePrefix) ? "run-" + name : name)-\(stamp(date)).json"
     }
 
     public static func safeName(_ person: String) -> String {
@@ -140,7 +142,7 @@ public enum AccuracySummary {
             let signal = report.activeSignal.map { $0 == report.signal ? $0 : "\(report.signal)→\($0)" } ?? report.signal
             let n = report.complete ? "\(s.total)" : "\(s.total)/\(report.count) (stopped)"
             let cells = [
-                report.person,
+                report.person.replacingOccurrences(of: "|", with: "/"),
                 formatter.string(from: report.date),
                 report.source.rawValue + (report.noise.map { String(format: " (noise %.1f)", $0) } ?? ""),
                 signal,
@@ -170,9 +172,12 @@ public enum AccuracySummary {
         var rows = ["noise  missed  % correct  symbol %  dot→dash  dash→dot  missed  extra  s/target  min/run"]
         for cell in baseline.cells {
             let s = cell.summary
-            rows.append(String(format: "%5.1f  %5.0f%%  %8.0f%%  %7.0f%%  %8d  %8d  %6d  %5d  %8@  %7.1f", cell.noise, cell.missed * 100,
-                               s.percent, s.symbolAccuracy, s.dotAsDash, s.dashAsDot, s.missedBreaths, s.extraBreaths,
-                               seconds(s.medianSecondsPerTarget) as NSString, cell.secondsPerRun / 60))
+            // `String(format:)` ignores widths on %@, so the one text column is padded by hand.
+            let perTarget = seconds(s.medianSecondsPerTarget)
+            let padded = String(repeating: " ", count: max(0, 8 - perTarget.count)) + perTarget
+            rows.append(String(format: "%5.1f  %5.0f%%  %8.0f%%  %7.0f%%  %8d  %8d  %6d  %5d  ", cell.noise, cell.missed * 100,
+                               s.percent, s.symbolAccuracy, s.dotAsDash, s.dashAsDot, s.missedBreaths, s.extraBreaths)
+                        + padded + String(format: "  %7.1f", cell.secondsPerRun / 60))
         }
         return rows
     }

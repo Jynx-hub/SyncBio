@@ -183,7 +183,7 @@ public struct AccuracyReport: Sendable, Equatable, Codable {
         public var percent = 0.0
         public var symbolsMatched = 0
         public var symbolsExpected = 0
-        /// Individual breaths read as the right kind, 0–100.
+        /// Individual breaths classified as the right kind (before any uncertain-breath flip), 0–100.
         public var symbolAccuracy = 0.0
         public var dotAsDash = 0
         public var dashAsDot = 0
@@ -214,7 +214,8 @@ public struct AccuracyReport: Sendable, Equatable, Codable {
             s.correct = trials.filter(\.correct).count
             s.percent = s.total > 0 ? 100 * Double(s.correct) / Double(s.total) : 0
             for trial in trials {
-                let tally = SymbolTally.align(expected: trial.target.code, got: trial.reading)
+                // Per-breath errors are the classifier's, before the decoder's flips rescue any: what retuning needs.
+                let tally = SymbolTally.align(expected: trial.target.code, got: trial.typed)
                 s.symbolsMatched += tally.matched
                 s.symbolsExpected += trial.target.code.count
                 s.dotAsDash += tally.dotAsDash

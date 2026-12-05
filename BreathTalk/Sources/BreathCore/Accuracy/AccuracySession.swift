@@ -36,7 +36,8 @@ public enum AccuracyCue: Sendable, Equatable {
 /// - **letter gap**: at least one breath, nothing forming, and the engine's letter gap has passed (so a missed breath
 ///   closes the trial instead of running into the next one);
 /// - **timeout**: no breath at all within `noBreathTimeout`.
-/// A breath that started before the current prompt is the previous target's late tail and is counted there as a stray.
+/// A breath that started before the current prompt is an earlier target's late tail, counted as a stray on the trial it
+/// started in.
 public final class AccuracySession {
     public struct Config: Sendable {
         /// Quiet after the last expected breath before the trial closes.
@@ -116,8 +117,9 @@ public final class AccuracySession {
         // Breaths before the first prompt or after the last target belong to no trial.
         guard case .trial(let i) = phase else { return [] }
         if breath.start < promptedAt {
-            guard !trials.isEmpty else { return [] }
-            trials[trials.count - 1].strays += 1
+            // Counted on the trial it started in; one that started before the first prompt was warm-up breathing.
+            guard let owner = trials.lastIndex(where: { $0.promptedAt <= breath.start }) else { return [] }
+            trials[owner].strays += 1
             return [.stray(symbol, breath)]
         }
         let target = deck[i]
