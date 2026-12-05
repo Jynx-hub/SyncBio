@@ -1,0 +1,149 @@
+import SwiftUI
+import SensorBioSDK
+
+/// One screen, top to bottom in the order you use it: Mac, sign-in, band, stream, buzz.
+struct BridgeView: View {
+    @Bindable var model: BridgeModel
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                macSection
+                signInSection
+                bandSection
+                streamSection
+                buzzSection
+                if !model.log.isEmpty {
+                    Section("Log") {
+                        ForEach(Array(model.log.enumerated().reversed()), id: \.offset) { _, line in
+                            Text(line).font(.footnote)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("BreathTalk Bridge")
+        }
+    }
+
+    private var macSection: some View {
+        Section {
+            Label(model.macState, systemImage: model.macConnected ? "desktopcomputer" : "wifi.exclamationmark")
+                .foregroundStyle(model.macConnected ? .primary : .secondary)
+            TextField("Link code (shown by breathtalk live)", text: $model.linkCode)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+                .onSubmit { model.connectToMac() }
+            TextField("Mac address (only if it isn't found)", text: $model.macAddress)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.numbersAndPunctuation)
+                #endif
+                .onSubmit { model.connectToMac() }
+            Button("Reconnect") { model.connectToMac() }
+        } header: {
+            Text("Mac")
+        } footer: {
+            Text("Run `breathtalk live` on a Mac on the same Wi-Fi. Its panel shows the link code, and its address in case Bonjour is blocked.")
+        }
+    }
+
+    private var signInSection: some View {
+        Section("Sensor Bio account") {
+            if model.signedIn {
+                Label("Signed in", systemImage: "checkmark.circle")
+            } else if model.signingIn {
+                Label("Signing in through the Mac…", systemImage: "hourglass")
+            } else {
+                Button("Sign in (the Mac provides the token)") { model.requestToken() }
+                    .disabled(!model.macConnected)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var bandSection: some View {
+        Section("Band") {
+            switch model.pairing {
+            case .scanning(let devices):
+                if devices.isEmpty {
+                    Label("Looking for bands nearby…", systemImage: "dot.radiowaves.left.and.right")
+                }
+                ForEach(devices, id: \.id) { device in
+                    Button(device.name) { model.select(device) }
+                }
+                Button("Cancel", role: .cancel) { model.closePairing() }
+            case .connecting(let device):
+                Label("Connecting to \(device.name)…", systemImage: "hourglass")
+            case .awaitingConfirmation(let device):
+                Label("Press the button on \(device.name) (it's blinking)", systemImage: "hand.tap")
+            case .paired(let device):
+                Label("Paired \(device.name)", systemImage: "checkmark.circle")
+                Button("Done") { model.closePairing() }
+            case .failed(let failure):
+                Label(Self.message(for: failure), systemImage: "exclamationmark.triangle")
+                Button("Retry") { model.startPairing() }
+                Button("Close") { model.closePairing() }
+            case nil:
+                LabeledContent("Status", value: model.bandDescription)
+                if let name = model.deviceName { LabeledContent("Band", value: name) }
+                if let battery = model.battery { LabeledContent("Battery", value: "\(battery)%") }
+                if model.worn == false { Label("Not on the wrist", systemImage: "exclamationmark.triangle") }
+                Button(model.haveDevice ? "Pair a different band" : "Pair a band") { model.startPairing() }
+                    .disabled(!model.signedIn)
+            @unknown default:
+                LabeledContent("Status", value: model.bandDescription)
+                Button("Close") { model.closePairing() }
+            }
+        }
+    }
+
+    private var streamSection: some View {
+        Section {
+            Picker("Recording", selection: $model.mode) {
+                Text("Activity").tag(BridgeModel.Mode.activity)
+                Text("Meditation").tag(BridgeModel.Mode.meditation)
+            }
+            .disabled(model.streaming)
+            if model.streaming {
+                Button("Stop streaming", role: .destructive) { model.stopStreaming() }
+            } else {
+                Button("Start streaming") { model.startStreaming() }
+                    .disabled(!model.connected)
+            }
+            LabeledContent("Beats", value: "\(model.stats.beats)")
+            if let interval = model.stats.lastInterval {
+                LabeledContent("Last beat", value: "\(interval) ms (\(60_000 / max(interval, 1)) bpm)")
+            }
+            if let snr = model.stats.lastSNR {
+                LabeledContent("Signal", value: String(format: "%.1f dB", snr))
+            }
+            LabeledContent("PPG samples", value: "\(model.stats.ppgSamples)")
+        } header: {
+            Text("Stream")
+        } footer: {
+            Text("Beats should climb about once a second. If they stay at 0, stop and try Meditation.")
+        }
+    }
+
+    private var buzzSection: some View {
+        Section("Letter buzz") {
+            Stepper("Strength \(model.buzzIntensity)", value: $model.buzzIntensity, in: 0...100, step: 10)
+            Button("Test buzz") { model.buzz() }
+                .disabled(!model.connected)
+        }
+    }
+
+    private static func message(for failure: SB_PairingFailure) -> String {
+        switch failure {
+        case .bluetoothOff: "Bluetooth is off. Turn it on in Control Center, then retry."
+        case .scanTimeout: "No band found. Wake it and retry."
+        case .connectTimeout: "Couldn't connect. Move closer and retry."
+        case .connectionLost: "The band disconnected before pairing finished."
+        case .notConfirmed: "The band's button wasn't pressed in time."
+        case .deviceUnavailable: "That band is gone. Retry to scan again."
+        @unknown default: "Pairing failed (\(failure))."
+        }
+    }
+}

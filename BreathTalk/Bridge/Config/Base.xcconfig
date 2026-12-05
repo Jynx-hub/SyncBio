@@ -1,0 +1,6 @@
+// Defaults for the Bridge app. Your own team and bundle id go in Signing.local.xcconfig (gitignored), which
+// overrides these when it exists.
+PRODUCT_BUNDLE_IDENTIFIER = com.syncbio.breathtalk.bridge
+DEVELOPMENT_TEAM =
+
+#include? "Signing.local.xcconfig"

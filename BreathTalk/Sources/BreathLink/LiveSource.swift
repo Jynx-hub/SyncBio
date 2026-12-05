@@ -1,0 +1,291 @@
+import Foundation
+import BreathCore
+
+/// The live band, through the iPhone bridge: listens for the phone, puts its samples on the Mac's clock, ticks the
+/// engine 20 times a second, records the session, mints sign-in tokens when the phone asks, and buzzes the band.
+///
+/// A connection counts as the phone only after its `hello` carries the link code. Until then nothing it sends is used,
+/// it can't get a token, and it can't push the current phone off.
+public final class LiveSource: SignalSource, @unchecked Sendable {
+    public struct Config: Sendable {
+        public var server = BridgeServer.Config()
+        /// The code a phone must send in `hello`; nil accepts any phone.
+        public var linkCode: String?
+        /// Where session recordings go; nil records nothing.
+        public var recordDirectory: URL?
+        /// Shown while no phone is linked, for networks where Bonjour can't find the Mac.
+        public var addressHint: String?
+        public var tickInterval = 0.05
+        /// Tokens are minted at most this often; a request inside it waits, then gets one.
+        public var tokenCooldown = 10.0
+        /// A connection that hasn't sent the link code by then is closed.
+        public var helloTimeout = 10.0
+        /// Link codes are checked at most this often, so a wrong-code guesser gets nowhere fast.
+        public var codeCheckInterval = 1.0
+
+        public init() {}
+    }
+
+    public typealias TokenProvider = @Sendable () async throws -> SensorBioToken
+
+    public let config: Config
+    private let server: BridgeServer
+    private let tokenProvider: TokenProvider?
+    private let lock = NSLock()
+    private let clock = ContinuousClock()
+    private let started: ContinuousClock.Instant
+    private var session = LiveSession()
+    private var phone: (id: BridgeServer.ConnectionID, peer: String)?
+    /// Where each connection that hasn't sent the link code yet came from.
+    private var pendingPeers: [BridgeServer.ConnectionID: String] = [:]
+    private var notices: [String] = []
+    private var recorder: SessionRecorder?
+    private var lastMint: Double?
+    private var mintPending = false
+    private var lastCodeCheck: Double?
+    private var listeningPort: UInt16?
+    private var failureReason: String?
+    private var continuation: AsyncStream<SourceEvent>.Continuation?
+
+    public init(config: Config = Config(), tokenProvider: TokenProvider?) {
+        self.config = config
+        self.tokenProvider = tokenProvider
+        server = BridgeServer(config: config.server)
+        started = clock.now
+    }
+
+    public var label: String { "live band (iPhone bridge)" }
+
+    /// Why the source stopped on its own (it couldn't listen), if it did.
+    public var failure: String? { lock.withLock { failureReason } }
+
+    /// The port it's listening on, once ready (useful with port 0).
+    public var port: UInt16? { lock.withLock { listeningPort } }
+
+    /// The session recording, once started.
+    public var recordingURL: URL? { lock.withLock { recorder?.url } }
+
+    private var now: Double {
+        let elapsed = clock.now - started
+        return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
+    }
+
+    public func events() -> AsyncStream<SourceEvent> {
+        AsyncStream { continuation in
+            lock.withLock { self.continuation = continuation }
+            if let directory = config.recordDirectory {
+                do {
+                    let recorder = try SessionRecorder(directory: directory)
+                    lock.withLock { self.recorder = recorder }
+                } catch {
+                    note("can't record this session: \(error.localizedDescription)")
+                }
+            }
+            let ticker = Task { [weak self, interval = config.tickInterval] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(interval))
+                    self?.tick()
+                }
+            }
+            continuation.onTermination = { [weak self] _ in
+                ticker.cancel()
+                self?.server.stop()
+                self?.lock.withLock {
+                    // A message the server was already handling may still arrive; with these cleared it's dropped.
+                    self?.recorder?.close()
+                    self?.recorder = nil
+                    self?.continuation = nil
+                }
+            }
+            do {
+                try server.start { [weak self] event in self?.handle(event) }
+            } catch {
+                fail("can't listen for the phone: \(error)")
+            }
+        }
+    }
+
+    /// Ends the stream (the `q` key).
+    public func stop() {
+        lock.withLock { continuation }?.finish()
+    }
+
+    /// Buzzes the band to confirm a letter.
+    public func buzz() {
+        sendToPhone(.buzz(seconds: 1))
+    }
+
+    /// Adds a line to the notices (the panel's log), for things the caller wants shown once the panel is up.
+    public func announce(_ text: String) {
+        note(text)
+    }
+
+    /// What happened since the last call: connections, the phone's notes, token minting.
+    public func takeNotices() -> [String] {
+        lock.withLock {
+            defer { notices.removeAll() }
+            return notices
+        }
+    }
+
+    /// One line on the phone and the band, for the panel.
+    public var statusLine: String {
+        lock.withLock {
+            guard let phone else {
+                var parts = ["waiting for the iPhone bridge"]
+                if let code = config.linkCode { parts.append("link code \(code)") }
+                if let hint = config.addressHint { parts.append("not found? type \(hint) into the app") }
+                return parts.joined(separator: " · ")
+            }
+            var parts = ["\(session.device ?? "phone") (\(phone.peer))"]
+            if let band = session.band {
+                parts.append(band.signedIn ? "signed in" : "not signed in")
+                parts.append("band \(band.band)\(band.streaming ? ", streaming" : "")")
+                if let battery = band.battery { parts.append("battery \(battery)%") }
+                if band.worn == false { parts.append("NOT WORN") }
+            }
+            parts.append("\(session.beats) beats")
+            if let snr = session.lastSNR { parts.append(String(format: "SNR %.1f dB", snr)) }
+            if let unit = session.beatClock.unit { parts.append("clock \(unit.rawValue)") }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    /// Ticks go out under the same lock as samples, so the engine sees time in order.
+    private func tick() {
+        lock.withLock { _ = continuation?.yield(.tick(now)) }
+    }
+
+    private func handle(_ event: BridgeServer.Event) {
+        switch event {
+        case .listening(let port):
+            lock.withLock { listeningPort = port }
+            note(config.server.loopbackOnly
+                 ? "listening on 127.0.0.1:\(port) (this Mac only)"
+                 : "listening on port \(port), advertised over Bonjour as \(BridgeServer.serviceType)")
+        case .connected(let id, let peer):
+            // Not the phone until it sends the link code.
+            DispatchQueue.global().asyncAfter(deadline: .now() + config.helloTimeout) { [weak self] in
+                guard let self, self.lock.withLock({ self.phone?.id != id }) else { return }
+                self.server.close(id)
+            }
+            lock.withLock { pendingPeers[id] = peer }
+        case .disconnected(let id, let reason):
+            let wasPhone: Bool = lock.withLock {
+                pendingPeers[id] = nil
+                guard phone?.id == id else { return false }
+                phone = nil
+                return true
+            }
+            if wasPhone { note("phone disconnected: \(reason)") }
+        case .failed(let reason):
+            fail("can't listen for the phone: \(reason)")
+        case .message(let id, let message):
+            if lock.withLock({ phone?.id == id }) {
+                receive(message)
+            } else if case .hello(let device, let sdk, let code) = message {
+                link(id, device: device, sdk: sdk, code: code, hello: message)
+            }
+            // Anything else from a connection that hasn't sent the link code is ignored.
+        }
+    }
+
+    private func link(_ id: BridgeServer.ConnectionID, device: String, sdk: String, code: String?, hello: BridgeMessage) {
+        if let expected = config.linkCode {
+            let allowed: Bool = lock.withLock {
+                let t = now
+                if let last = lastCodeCheck, t - last < config.codeCheckInterval { return false }
+                lastCodeCheck = t
+                return true
+            }
+            guard allowed else {
+                server.close(id, after: .refused("too many tries; wait a second and reconnect"))
+                return
+            }
+            guard code == expected else {
+                server.close(id, after: .refused("wrong link code; use the one breathtalk live shows"))
+                note("turned away \(device): wrong link code")
+                return
+            }
+        }
+        let replaced: BridgeServer.ConnectionID? = lock.withLock {
+            let old = phone?.id
+            phone = (id, pendingPeers.removeValue(forKey: id) ?? "?")
+            return old
+        }
+        if let replaced { server.close(replaced) }
+        receive(hello)
+        note("bridge on \(device) linked (Sensor Bio SDK \(sdk))")
+    }
+
+    private func receive(_ message: BridgeMessage) {
+        lock.withLock {
+            let arrival = now
+            recorder?.record(message, at: arrival)
+            for event in session.receive(message, at: arrival) { continuation?.yield(event) }
+        }
+        switch message {
+        case .note(let text):
+            note("phone: \(text)")
+        case .needToken:
+            requestToken()
+        default:
+            break
+        }
+    }
+
+    /// Mints a token for the phone. A request inside the cooldown waits for it instead of being refused, so a phone
+    /// that reconnects mid-sign-in still gets one, and several requests in a row share one token.
+    private func requestToken() {
+        guard let tokenProvider else {
+            sendToPhone(.tokenFailed("The Mac has no SDK key. Put SENSORBIO_SDK_KEY in BreathTalk/.env and restart breathtalk live."))
+            note("the phone asked to sign in, but there's no SDK key (SENSORBIO_SDK_KEY in BreathTalk/.env)")
+            return
+        }
+        let wait: Double? = lock.withLock {
+            guard !mintPending else { return nil }
+            mintPending = true
+            return lastMint.map { max(0, $0 + config.tokenCooldown - now) } ?? 0
+        }
+        guard let wait else { return }
+        note(wait > 0 ? "the phone asked to sign in; minting a token in \(Int(wait.rounded(.up))) s"
+                      : "the phone asked to sign in; minting a single-use token…")
+        Task {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            let result: Result<SensorBioToken, Error>
+            do { result = .success(try await tokenProvider()) } catch { result = .failure(error) }
+            lock.withLock {
+                lastMint = now
+                mintPending = false
+            }
+            switch result {
+            case .success(let token):
+                let sent = sendToPhone(.token(sdkToken: token.sdkToken, organizationId: token.organizationId))
+                note(sent ? "sent the phone a sign-in token" : "minted a token, but the phone had gone; it will ask again")
+            case .failure(let error):
+                sendToPhone(.tokenFailed("\(error)"))
+                note("couldn't mint a token: \(error)")
+            }
+        }
+    }
+
+    @discardableResult
+    private func sendToPhone(_ message: BridgeMessage) -> Bool {
+        guard let id = lock.withLock({ phone?.id }) else { return false }
+        server.send(message, to: id)
+        return true
+    }
+
+    private func note(_ text: String) {
+        lock.withLock { notices.append(text) }
+    }
+
+    private func fail(_ reason: String) {
+        let continuation = lock.withLock {
+            failureReason = reason
+            notices.append(reason)
+            return self.continuation
+        }
+        continuation?.finish()
+    }
+}

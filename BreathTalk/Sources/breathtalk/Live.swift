@@ -1,0 +1,194 @@
+import Darwin
+import Foundation
+import BreathCore
+import BreathLink
+
+extension LiveSource: StatusReporting {}
+
+/// `breathtalk live`, `fake-bridge` and `token`: the Mac's side of the live band.
+enum LiveCommands {
+    /// The SDK key, from the environment or a `.env` file. Never printed.
+    static func sdkKey(_ options: inout Options) -> (key: String?, file: URL) {
+        let file = URL(fileURLWithPath: options.string("env") ?? ".env")
+        return (SDKKey.load(envFile: file), file)
+    }
+
+    static func port(_ options: inout Options) throws -> UInt16 {
+        let value = try options.int("port") ?? Int(BridgeServer.defaultPort)
+        guard (1...65_535).contains(value) else { throw CLIError("--port must be 1–65535") }
+        return UInt16(value)
+    }
+
+    /// The link code: `--code`, or the one saved for this Mac.
+    static func linkCode(_ options: inout Options) throws -> String {
+        if let code = options.string("code") {
+            guard code.count == 6, code.allSatisfy(\.isNumber) else { throw CLIError("--code is the 6-digit link code") }
+            return code
+        }
+        return try LinkCode.loadOrCreate()
+    }
+
+    /// The source for `breathtalk live`. Its first notices say whether the phone can sign in through this Mac.
+    static func liveSource(_ options: inout Options) throws -> LiveSource {
+        var config = LiveSource.Config()
+        config.server.port = try port(&options)
+        config.server.loopbackOnly = options.flag("local")
+        config.linkCode = try linkCode(&options)
+        let recordDirectory = options.string("record-dir") ?? "sessions"
+        if !options.flag("no-record") { config.recordDirectory = URL(fileURLWithPath: recordDirectory) }
+        if !config.server.loopbackOnly, let address = localAddresses().first {
+            config.addressHint = config.server.port == BridgeServer.defaultPort ? address : "\(address):\(config.server.port)"
+        }
+
+        var intro: [String] = []
+        let (key, file) = sdkKey(&options)
+        let provider: LiveSource.TokenProvider?
+        if let key {
+            if !key.hasPrefix("sbsk_") { intro.append("warning: the SDK key doesn't start with sbsk_; is it the right value?") }
+            let minter = TokenMinter(sdkKey: key)
+            provider = { try await minter.mint() }
+            intro.append("SDK key found; the phone can sign in through this Mac")
+        } else {
+            provider = nil
+            intro.append("no SDK key (\(SDKKey.variable) in \(file.path)); a phone that's already signed in still works")
+        }
+        let source = LiveSource(config: config, tokenProvider: provider)
+        for line in intro { source.announce(line) }
+        return source
+    }
+
+    /// Reads `q` from the keyboard and calls `quit`. Only for an interactive terminal.
+    static func quitOnQ(_ quit: @escaping @Sendable () -> Void) {
+        guard Terminal.isInteractive, isatty(STDIN_FILENO) == 1 else { return }
+        Terminal.enableRawInput()
+        Thread {
+            var byte: UInt8 = 0
+            while read(STDIN_FILENO, &byte, 1) == 1 {
+                if byte == UInt8(ascii: "q") || byte == 4 { break }
+            }
+            quit()
+        }.start()
+    }
+
+    /// IPv4 addresses of this Mac's active network interfaces (not loopback).
+    static func localAddresses() -> [String] {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return [] }
+        defer { freeifaddrs(head) }
+        var addresses: [String] = []
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let flags = Int32(entry.pointee.ifa_flags)
+            guard let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET),
+                  flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                addresses.append(String(cString: host))
+            }
+        }
+        return addresses
+    }
+
+    /// `breathtalk token`: mints one token to prove the SDK key works. The token itself is never shown.
+    static func checkToken(_ options: inout Options) async throws {
+        let (key, file) = sdkKey(&options)
+        try options.checkAllUsed()
+        guard let key else { throw CLIError("no SDK key: set \(SDKKey.variable) in \(file.path) (or the environment)") }
+        let token = try await TokenMinter(sdkKey: key).mint()
+        print("SDK key works: organization \(token.organizationId), token valid for \(token.expiresInSeconds.map { "\($0) s" } ?? "a few minutes").")
+        print("(The token isn't shown. It was never used and expires on its own.)")
+    }
+}
+
+/// `breathtalk fake-bridge`: stands in for the iPhone bridge, streaming generated or recorded beats to `breathtalk live`
+/// in real time over the same link and client code the phone uses.
+enum FakeBridge {
+    final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _connected = false
+        private var _buzzes = 0
+        private var _refusal: String?
+        var connected: Bool {
+            get { lock.withLock { _connected } }
+            set { lock.withLock { _connected = newValue } }
+        }
+        var buzzes: Int { lock.withLock { _buzzes } }
+        func buzzed() { lock.withLock { _buzzes += 1 } }
+        var refusal: String? {
+            get { lock.withLock { _refusal } }
+            set { lock.withLock { _refusal = newValue } }
+        }
+    }
+
+    static func run(target: BridgeClient.Target, code: String, samples: [SensorSample], label: String) async throws {
+        guard let firstTime = samples.first?.time, let lastTime = samples.last?.time else { throw CLIError("nothing to stream") }
+        let clock = ContinuousClock()
+        let started = clock.now
+        let state = State()
+        let stamp: @Sendable () -> String = {
+            let elapsed = clock.now - started
+            return String(format: "[%6.1fs]", Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18)
+        }
+
+        let client = BridgeClient(target: target)
+        client.start { event in
+            switch event {
+            case .searching:
+                print("\(stamp()) looking for a Mac running breathtalk live (Bonjour \(BridgeServer.serviceType))…")
+            case .connected(let endpoint):
+                state.connected = true
+                print("\(stamp()) connected to \(endpoint)")
+            case .disconnected(let reason):
+                state.connected = false
+                print("\(stamp()) disconnected: \(reason); retrying")
+            case .message(.buzz):
+                state.buzzed()
+                print("\(stamp()) buzz (the Mac confirmed a letter)")
+            case .message(.refused(let reason)):
+                state.refusal = reason
+            case .message(.token), .message(.tokenFailed):
+                print("\(stamp()) got a token reply (unexpected; the fake bridge never asks)")
+            case .message:
+                break
+            }
+        }
+        defer { client.stop() }
+
+        let deadline = clock.now + .seconds(60)
+        while !state.connected {
+            guard clock.now < deadline else { throw CLIError("no Mac found in 60 s; is breathtalk live running?") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let host = ProcessInfo.processInfo.hostName
+        client.send(.hello(device: "fake-bridge on \(host)", sdk: "none", code: code))
+        client.send(.status(BandStatus(signedIn: true, band: "simulated", streaming: true)))
+        print("\(stamp()) streaming \(label): \(Int(lastTime - firstTime)) s of beats in real time")
+
+        let epochMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let streamStart = clock.now
+        var beats = 0
+        var nextReport = 10.0
+        for sample in samples {
+            let offset = sample.time - firstTime
+            let due = streamStart + .seconds(offset)
+            if due > clock.now { try await Task.sleep(until: due, clock: clock) }
+            if let refusal = state.refusal { throw CLIError("the Mac refused the link: \(refusal)") }
+            let t = epochMs + Int64((offset * 1000).rounded())
+            switch sample {
+            case .bbi(_, let ms):
+                beats += 1
+                client.send(.bbi(t: t, ms: Int(ms.rounded())))
+            case .snr(_, let db):
+                client.send(.snr(t: t, db: db))
+            case .ppg(_, let value):
+                client.send(.ppg(t: t, value: value))
+            }
+            if offset >= nextReport {
+                print("\(stamp()) streamed \(Int(offset)) s, \(beats) beats")
+                nextReport += 10
+            }
+        }
+        // The Mac speaks the last word after its word gap; stay connected long enough to see that letter's buzz.
+        try await Task.sleep(for: .seconds(3))
+        print("\(stamp()) done: sent \(beats) beats; the Mac buzzed \(state.buzzes) time\(state.buzzes == 1 ? "" : "s")")
+    }
+}

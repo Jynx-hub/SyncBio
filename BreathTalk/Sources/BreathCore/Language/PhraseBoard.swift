@@ -1,0 +1,31 @@
+import Foundation
+
+/// The phrase board from the plan (§2). Breathe the shortcut, pause for the word gap, and the phrase is spoken.
+/// E, T, A, I and S are never shortcuts: one breath is too easy to trigger by a sigh, A and I are real words,
+/// and S is part of SOS.
+public enum PhraseBoard {
+    public struct Phrase: Sendable, Equatable {
+        public var shortcut: String
+        public var text: String
+    }
+
+    public static let phrases: [Phrase] = [
+        Phrase(shortcut: "N", text: "No"),
+        Phrase(shortcut: "M", text: "Please move me"),
+        Phrase(shortcut: "W", text: "I need water"),
+        Phrase(shortcut: "U", text: "I'm uncomfortable"),
+        Phrase(shortcut: "R", text: "Can you repeat that?"),
+        Phrase(shortcut: "Y", text: "Yes"),
+        Phrase(shortcut: "P", text: "I'm in pain"),
+        Phrase(shortcut: "B", text: "I need the bathroom"),
+        Phrase(shortcut: "C", text: "Please call the nurse"),
+        Phrase(shortcut: "F", text: "Please get my family"),
+        Phrase(shortcut: "L", text: "I love you"),
+        Phrase(shortcut: "TY", text: "Thank you"),
+    ]
+
+    /// Spoken twice for SOS, breathed as one run (`...---...`) or spelled S·O·S.
+    public static let emergency = "I need help now"
+
+    public static let reservedShortcuts: Set<String> = ["E", "T", "A", "I", "S"]
+}

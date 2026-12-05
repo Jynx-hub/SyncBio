@@ -1,0 +1,231 @@
+import Foundation
+import BreathCore
+import BreathLink
+
+let usage = """
+BreathTalk: breathe Morse, hear your words.
+
+USAGE
+  breathtalk sim "<script>"   Generated heartbeat data for a script, through the real breath detector
+  breathtalk keys             Hold the spacebar to inhale (1–2 s dot, 5–6 s dash)
+  breathtalk replay <file>    Replay a raw sensor CSV (beat-to-beat intervals), or a recorded live session (.ndjson)
+  breathtalk live             The live band, through the Bridge app on an iPhone (same Wi-Fi as this Mac)
+  breathtalk fake-bridge ["<script>"]  Stand in for the iPhone: stream generated beats to breathtalk live
+  breathtalk token            Check the SDK key by minting one sign-in token (not shown, never used)
+  breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
+  breathtalk board            Phrase shortcuts, commands and the Morse table
+
+SCRIPTS (sim, sweep)
+  Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {SOS} send those codes,
+  {PAUSE 12} breathes normally for 12 s, [.-..] sends a raw code.
+  Examples: "HI"   "W"   "WA{ACCEPT}"   "I NEED{SPEAK}"
+
+OPTIONS
+  --speed N        Playback speed for sim/replay (default 1; 0 = as fast as possible)
+  --fast           Same as --speed 4
+  --mute           Don't speak; print SPEAK lines instead
+  --plain          One line per event instead of the live panel
+  --volume V       Speech volume 0–1 (default 1)
+  --noise X        sim: beat noise, 0 clean · 1 typical · 2+ hard (default 1)
+  --missed P       sim: chance of a missed beat (default 0)
+  --seed N         sim: random seed (default 1)
+  --trials N       sweep: seeds per cell (default 10)
+  --feature F      Dot/dash measure for detected breaths: inhale, climb, rise or width
+  --cutoff S       Dot/dash cutoff in seconds (detected breaths; with keys, the hold length)
+  --column NAME    replay: the beat-interval column, if it isn't named *bbi* or *ibi*
+  --toggle         keys: tap space to start an inhale and tap again to end it
+  --vocab PATH     Vocabulary file (default ~/Library/Application Support/BreathTalk/vocabulary.json)
+  --save           sim/replay: save what's learned to the vocabulary file (keys saves by default)
+  --no-save        keys, live: don't save what's learned
+
+LIVE (live, fake-bridge, token)
+  --port N         Link port (default 7468)
+  --local          live: accept only this Mac (for fake-bridge here); no Bonjour
+  --record-dir D   live: where session recordings go (default ./sessions)
+  --no-record      live: don't record the session
+  --env PATH       live, token: the .env file holding SENSORBIO_SDK_KEY (default ./.env)
+  --code NNNNNN    live, fake-bridge: the link code (default: the one saved for this Mac, shown by live)
+  --host H         fake-bridge: connect to this address instead of finding the Mac over Bonjour
+  --replay FILE    fake-bridge: stream a raw sensor CSV instead of a script
+"""
+
+@main
+struct BreathTalkCLI {
+    @MainActor
+    static func main() async {
+        // Line-buffered, so `--plain` output reaches a log or a pipe as it happens (live runs for a long time).
+        setvbuf(stdout, nil, _IOLBF, 0)
+        var args = Array(CommandLine.arguments.dropFirst())
+        guard let command = args.first, !["help", "-h", "--help"].contains(command) else {
+            print(usage)
+            return
+        }
+        args.removeFirst()
+        do {
+            var options = try Options(args)
+            try await run(command, &options)
+        } catch {
+            Terminal.restore()
+            FileHandle.standardError.write(Data("breathtalk: \(error)\n".utf8))
+            exit(2)
+        }
+    }
+
+    @MainActor
+    static func run(_ command: String, _ options: inout Options) async throws {
+        switch command {
+        case "sim":
+            guard let script = options.positional.first else { throw CLIError("sim needs a script, like: breathtalk sim \"HI\"") }
+            var physiology = SyntheticPhysiology.Config()
+            physiology.noise = try options.double("noise") ?? 1
+            physiology.missedBeatRate = try options.double("missed") ?? 0
+            let seedValue = try options.int("seed") ?? 1
+            guard seedValue >= 0 else { throw CLIError("--seed must be 0 or more") }
+            let seed = UInt64(seedValue)
+            let config = try engineConfig(&options)
+            let source = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config, speed: try speed(&options))
+            try await play(source, config: config, options: &options, saveByDefault: false)
+        case "keys":
+            let source = KeyboardSource(toggle: options.flag("toggle"))
+            guard Terminal.isInteractive else { throw CLIError("keys needs an interactive terminal") }
+            try await play(source, config: try engineConfig(&options, timed: true), options: &options, saveByDefault: true)
+        case "replay":
+            guard let path = options.positional.first else { throw CLIError("replay needs a CSV file or a recorded session") }
+            let url = URL(fileURLWithPath: path)
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let source: SignalSource
+            if url.pathExtension == "ndjson" {
+                source = SessionReplaySource(name: url.lastPathComponent, records: try SessionLog.read(text), speed: try speed(&options))
+            } else {
+                let samples = try RawExportParser.parse(text, intervalColumn: options.string("column"))
+                source = ReplaySource(name: url.lastPathComponent, samples: samples, speed: try speed(&options))
+            }
+            try await play(source, config: try engineConfig(&options), options: &options, saveByDefault: false)
+        case "live":
+            let source = try LiveCommands.liveSource(&options)
+            let config = try engineConfig(&options)
+            LiveCommands.quitOnQ { source.stop() }
+            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz)
+            Terminal.restore()
+            if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
+            if let failure = source.failure { throw CLIError(failure) }
+        case "fake-bridge":
+            let target: BridgeClient.Target
+            if let host = options.string("host") {
+                target = .host(host, port: try LiveCommands.port(&options))
+            } else if options.string("port") != nil {
+                throw CLIError("--port goes with --host; over Bonjour the port is found automatically")
+            } else {
+                target = .discover
+            }
+            let code = try LiveCommands.linkCode(&options)
+            let samples: [SensorSample]
+            let label: String
+            if let path = options.string("replay") {
+                let url = URL(fileURLWithPath: path)
+                samples = try RawExportParser.parse(try String(contentsOf: url, encoding: .utf8), intervalColumn: options.string("column"))
+                label = url.lastPathComponent
+            } else {
+                let script = options.positional.first ?? "HI"
+                var physiology = SyntheticPhysiology.Config()
+                physiology.noise = try options.double("noise") ?? 1
+                physiology.missedBeatRate = try options.double("missed") ?? 0
+                let seedValue = try options.int("seed") ?? 1
+                guard seedValue >= 0 else { throw CLIError("--seed must be 0 or more") }
+                let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: UInt64(seedValue))
+                samples = simulation.events.compactMap { if case .sample(let s) = $0 { s } else { nil } }
+                label = "\"\(script)\""
+            }
+            if options.string("speed") != nil || options.flag("fast") {
+                throw CLIError("fake-bridge streams in real time, like the band; live maps beats onto its own clock")
+            }
+            try options.checkAllUsed()
+            try await FakeBridge.run(target: target, code: code, samples: samples, label: label)
+        case "token":
+            try await LiveCommands.checkToken(&options)
+        case "sweep":
+            let script = options.positional.first ?? "HELLO"
+            let trials = try options.int("trials") ?? 10
+            let config = try engineConfig(&options)
+            try options.checkAllUsed()
+            try Sweep.run(script: script, trials: max(1, trials), config: config)
+        case "board":
+            try options.checkAllUsed()
+            printBoard()
+        default:
+            throw CLIError("unknown command \"\(command)\"; run breathtalk help")
+        }
+    }
+
+    @MainActor
+    static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws {
+        let mute = options.flag("mute")
+        let plain = options.flag("plain") || !Terminal.isInteractive
+        let volume = Float(try options.double("volume") ?? 1)
+        let save = saveByDefault ? !options.flag("no-save") : options.flag("save")
+        let vocabURL = options.string("vocab").map { URL(fileURLWithPath: $0) } ?? JSONVocabularyStore.defaultURL()
+        try options.checkAllUsed()
+
+        let fileStore = JSONVocabularyStore(url: vocabURL)
+        let store: VocabularyStore = save ? fileStore : InMemoryVocabularyStore(fileStore.load())
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: store))
+        let speaker: Speaker = mute ? RecordingSpeaker() : AVSpeaker(volume: volume)
+        let display: Display = plain ? PlainDisplay() : PanelDisplay()
+        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz).run(source)
+        if let error = engine.composer.saveError {
+            FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
+        }
+    }
+
+    static func speed(_ options: inout Options) throws -> Double? {
+        let fast = options.flag("fast")
+        let speed = try options.double("speed")
+        if fast, speed != nil { throw CLIError("use --fast or --speed, not both") }
+        let value = fast ? 4 : speed ?? 1
+        guard value.isFinite, value >= 0 else { throw CLIError("--speed must be 0 or more") }
+        return value > 0 ? value : nil
+    }
+
+    /// `timed` is for the spacebar: `--cutoff` then sets the hold length that splits dots from dashes.
+    static func engineConfig(_ options: inout Options, timed: Bool = false) throws -> BreathTalkEngine.Config {
+        var config = timed ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
+        let feature = try options.string("feature").map { name in
+            guard let feature = SymbolClassifier.Feature(rawValue: name) else { throw CLIError("--feature is inhale, climb, rise or width") }
+            guard !timed else { throw CLIError("--feature is for heart-rate input; spacebar breaths are timed directly") }
+            return feature
+        }
+        let cutoff = try options.double("cutoff")
+        if let cutoff, !(cutoff.isFinite && cutoff > 0) { throw CLIError("--cutoff must be more than 0 seconds") }
+        if timed {
+            if let cutoff { config.timedClassifier = SymbolClassifier(feature: .width, cutoff: cutoff) }
+        } else if feature != nil || cutoff != nil {
+            let current = config.heartRateClassifier
+            config.heartRateClassifier = SymbolClassifier(feature: feature ?? current.feature, cutoff: cutoff ?? current.cutoff)
+        }
+        return config
+    }
+
+    static func printBoard() {
+        print("PHRASES: breathe the shortcut, then pause until the word ends, with nothing said yet")
+        for phrase in PhraseBoard.phrases {
+            let code = phrase.shortcut.compactMap { MorseTable.code(for: $0) }.joined(separator: " ")
+            print("  \(phrase.shortcut.padding(toLength: 3, withPad: " ", startingAt: 0)) \(code.padding(toLength: 8, withPad: " ", startingAt: 0)) \(phrase.text)")
+        }
+        print("  SOS ...---...  \"\(PhraseBoard.emergency)\" (twice)\n")
+        print("COMMANDS")
+        print("  ..--  accept the highlighted suggestion (or finish the word as typed)")
+        print("  ---.  next suggestion")
+        print("  .-.-  say the whole sentence again, then start a new one\n")
+        print("TIMING: dot = deep 1–2 s inhale · dash = slow 5–6 s inhale · relax the exhale after each")
+        print("        a letter ends after a pause (7 s on heart rate, 5 s with the spacebar)")
+        print("        a word ends and is spoken after a longer pause (16 s on heart rate, 10 s with the spacebar)\n")
+        print("MORSE")
+        let letters = MorseTable.codes.keys.filter(\.isLetter).sorted()
+        for row in stride(from: 0, to: letters.count, by: 6) {
+            print("  " + letters[row..<min(row + 6, letters.count)].map {
+                "\($0) \(MorseTable.codes[$0]!)".padding(toLength: 9, withPad: " ", startingAt: 0)
+            }.joined())
+        }
+    }
+}

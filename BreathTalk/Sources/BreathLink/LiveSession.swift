@@ -1,0 +1,262 @@
+import Foundation
+import BreathCore
+
+/// Puts one SDK stream's timestamps on the Mac's session clock (seconds since `live` started).
+///
+/// The SDK documents its timestamps only as integers, not their unit or epoch, so both are learned:
+/// - the unit from how fast the stamps advance against arrival time (about 1 a second is seconds, 1,000 is
+///   milliseconds, and so on), once `learnSeconds` of arrivals have been seen. Until then `time` is nil;
+/// - the offset from the fastest delivery seen, so band time plus offset is never later than arrival.
+///
+/// Stamps that still haven't advanced after `giveUpSeconds` are ignored and samples go at their arrival. A jump of
+/// more than `resetSeconds` (the band's clock reset, or a stream restarted) relearns the offset.
+public struct BandClock: Sendable {
+    public enum Unit: String, Sendable, CaseIterable {
+        case seconds, milliseconds, microseconds, nanoseconds
+
+        public var perSecond: Double {
+            switch self {
+            case .seconds: 1
+            case .milliseconds: 1e3
+            case .microseconds: 1e6
+            case .nanoseconds: 1e9
+            }
+        }
+    }
+
+    public var learnSeconds = 5.0
+    public var giveUpSeconds = 15.0
+    public var resetSeconds = 30.0
+    public private(set) var unit: Unit?
+    /// The stamps never advanced, so samples are placed at their arrival.
+    public private(set) var ignoringStamps = false
+    private var first: (raw: Int64, arrival: Double)?
+    private var offset = Double.infinity
+
+    public init() {}
+
+    /// Learns from this sample and returns its time, or nil while the unit is still being learned.
+    public mutating func time(of raw: Int64, arrivedAt arrival: Double) -> Double? {
+        if ignoringStamps { return arrival }
+        guard let first else {
+            self.first = (raw, arrival)
+            return nil
+        }
+        if unit == nil {
+            let span = arrival - first.arrival
+            guard span >= learnSeconds, raw > first.raw else {
+                if span >= giveUpSeconds { ignoringStamps = true }
+                return ignoringStamps ? arrival : nil
+            }
+            let rate = log10(Double(raw - first.raw) / span)
+            unit = Unit.allCases.min { abs(rate - log10($0.perSecond)) < abs(rate - log10($1.perSecond)) }
+        }
+        let band = self.band(raw)
+        offset = min(offset, arrival - band)
+        guard arrival - (band + offset) <= resetSeconds else {
+            self.first = (raw, arrival)
+            offset = arrival
+            return arrival
+        }
+        return band + offset
+    }
+
+    /// Lets a sample held while the unit was learned count toward the fastest delivery.
+    public mutating func learnOffset(from raw: Int64, arrivedAt arrival: Double) {
+        guard !ignoringStamps, unit != nil else { return }
+        offset = min(offset, arrival - band(raw))
+    }
+
+    /// The time of a sample already passed to `time` (one held while the unit was learned), without learning from it
+    /// again. Never later than its arrival.
+    public func time(ofEarlier raw: Int64, arrivedAt arrival: Double) -> Double {
+        guard !ignoringStamps, unit != nil, offset.isFinite else { return arrival }
+        return min(band(raw) + offset, arrival)
+    }
+
+    private func band(_ raw: Int64) -> Double {
+        Double(raw - (first?.raw ?? raw)) / (unit?.perSecond ?? 1)
+    }
+}
+
+/// Turns what the bridge sends into engine events on the Mac's clock, and keeps the numbers the status line shows.
+///
+/// Beats are held for the first few seconds, while the clock learns the stamps' unit, then released together on
+/// their real times; that falls inside the detector's settling period, so nothing is lost.
+public struct LiveSession: Sendable {
+    public private(set) var device: String?
+    public private(set) var sdk: String?
+    public private(set) var band: BandStatus?
+    public private(set) var beats = 0
+    public private(set) var lastInterval: Int?
+    public private(set) var lastSNR: Double?
+    public private(set) var beatClock = BandClock()
+    private var ppgClock = BandClock()
+    private var snrClock = BandClock()
+    private var held: [(t: Int64, ms: Int, arrival: Double)] = []
+    private var lastBeat: Double?
+    private var lastStamp: Int64?
+    /// How far ahead of its arrival a beat spaced by intervals may be placed.
+    public var maxLead = 4.0
+
+    public init() {}
+
+    public mutating func receive(_ message: BridgeMessage, at arrival: Double) -> [SourceEvent] {
+        switch message {
+        case .hello(let device, let sdk, _):
+            self.device = device
+            self.sdk = sdk
+        case .status(let status):
+            band = status
+        case .bbi(let t, let ms):
+            guard ms > 0 else { return [] }
+            beats += 1
+            lastInterval = ms
+            held.append((t, ms, arrival))
+            guard beatClock.time(of: t, arrivedAt: arrival) != nil else { return [] }
+            // Every held beat helps pin the offset before any of them is placed, so the first ones aren't late.
+            for beat in held { beatClock.learnOffset(from: beat.t, arrivedAt: beat.arrival) }
+            let events = held.compactMap { beat in
+                place(stamp: beat.t, ms: beat.ms, mapped: beatClock.time(ofEarlier: beat.t, arrivedAt: beat.arrival),
+                      arrival: beat.arrival)
+            }
+            held.removeAll()
+            return events
+        case .ppg(let t, let value):
+            return [.sample(.ppg(time: ppgClock.time(of: t, arrivedAt: arrival) ?? arrival, value: value))]
+        case .snr(let t, let db):
+            lastSNR = db
+            return [.sample(.snr(time: snrClock.time(of: t, arrivedAt: arrival) ?? arrival, db: db))]
+        case .needToken, .note, .token, .tokenFailed, .buzz, .refused, .unknown:
+            break
+        }
+        return []
+    }
+
+    private mutating func place(stamp t: Int64, ms: Int, mapped: Double, arrival: Double) -> SourceEvent? {
+        var time = mapped
+        if let previous = lastBeat, let previousStamp = lastStamp, !beatClock.ignoringStamps {
+            if t < previousStamp {
+                // Older than a beat already placed: out of order, so it can't be placed truthfully.
+                return nil
+            } else if t == previousStamp {
+                // The same stamp as the last beat (one packet): space by the intervals instead of stacking them. That
+                // can run ahead of arrival by up to a packet; more than `maxLead` means the stamps aren't telling us
+                // anything, so the beat is dropped.
+                time = previous + Double(ms) / 1000
+                guard time <= arrival + maxLead else { return nil }
+            } else if mapped <= previous + 0.25 {
+                // The clock's offset just tightened (a faster delivery than any before), so this beat lands on top of
+                // the last one. Skip it; the next one is back in step.
+                lastStamp = t
+                return nil
+            }
+        } else if let previous = lastBeat {
+            time = max(mapped, previous + 0.01)
+        }
+        lastBeat = time
+        lastStamp = max(lastStamp ?? t, t)
+        return .sample(.bbi(time: time, ms: Double(ms)))
+    }
+}
+
+/// Everything the bridge sent during a `live` run, one JSON line each with its arrival time, so the run can be
+/// replayed exactly as the model saw it (`breathtalk replay sessions/live-….ndjson`).
+public final class SessionRecorder {
+    public let url: URL
+    private let handle: FileHandle
+
+    public init(directory: URL, started: Date = Date()) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        url = directory.appendingPathComponent("live-\(formatter.string(from: started)).ndjson")
+        guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
+        }
+        handle = try FileHandle(forWritingTo: url)
+    }
+
+    public func record(_ message: BridgeMessage, at arrival: Double) {
+        handle.write(SessionLog.line(message, at: arrival))
+    }
+
+    public func close() {
+        try? handle.close()
+    }
+}
+
+public enum SessionLog {
+    struct Line: Codable {
+        var at: Double
+        var m: Wire
+    }
+
+    public struct Record: Sendable, Equatable {
+        public var at: Double
+        public var message: BridgeMessage
+
+        public init(at: Double, message: BridgeMessage) {
+            self.at = at
+            self.message = message
+        }
+    }
+
+    static func line(_ message: BridgeMessage, at arrival: Double) -> Data {
+        var data = (try? JSONEncoder().encode(Line(at: (arrival * 1000).rounded() / 1000, m: Wire(message)))) ?? Data()
+        data.append(0x0A)
+        return data
+    }
+
+    public static func read(_ text: String) throws -> [Record] {
+        let decoder = JSONDecoder()
+        return try text.split(whereSeparator: \.isNewline).map { line in
+            let decoded = try decoder.decode(Line.self, from: Data(line.utf8))
+            return Record(at: decoded.at, message: try decoded.m.message)
+        }
+    }
+
+    /// The engine events a live run produced: the same session mapping, with ticks merged in as the live clock sent
+    /// them, and `tail` seconds of ticks after the last message so a final word gap can pass.
+    public static func events(_ records: [Record], tickInterval: Double = 0.05, tail: Double = 20) -> [SourceEvent] {
+        guard let first = records.first?.at, let last = records.last?.at else { return [] }
+        var session = LiveSession()
+        var out: [SourceEvent] = []
+        var tick = (first / tickInterval).rounded(.up) * tickInterval
+        for record in records {
+            while tick <= record.at {
+                out.append(.tick(tick))
+                tick += tickInterval
+            }
+            out += session.receive(record.message, at: record.at)
+        }
+        while tick <= last + tail {
+            out.append(.tick(tick))
+            tick += tickInterval
+        }
+        return out
+    }
+}
+
+/// Replays a recorded live session through the same mapping the live run used.
+public struct SessionReplaySource: SignalSource {
+    public let name: String
+    public let records: [SessionLog.Record]
+    /// Playback speed; nil replays as fast as possible.
+    public var speed: Double?
+
+    public init(name: String, records: [SessionLog.Record], speed: Double? = nil) {
+        self.name = name
+        self.records = records
+        self.speed = speed
+    }
+
+    public var label: String { "replay \(name)" }
+
+    public func allEvents() -> [SourceEvent] { SessionLog.events(records) }
+
+    public func events() -> AsyncStream<SourceEvent> {
+        Playback.stream(allEvents(), speed: speed)
+    }
+}

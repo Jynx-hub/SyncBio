@@ -1,0 +1,384 @@
+import Combine
+import Foundation
+import Observation
+import BreathLink
+import SensorBioSDK
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// Everything the bridge does: find the Mac, sign in to the SDK with a token the Mac mints, pair the band, run a
+/// recording so the band streams, forward `bbi`/`ppg`/`snr` to the Mac, and buzz the band when the Mac asks.
+@MainActor @Observable
+final class BridgeModel {
+    enum Mode: String, CaseIterable, Identifiable {
+        /// Open-ended `recordActivity`. Tried first.
+        case activity
+        /// `recordMeditation` for up to an hour, in case the band only streams beats in a meditation.
+        case meditation
+        var id: String { rawValue }
+    }
+
+    // The Mac
+    private(set) var macState = "Looking for the Mac…"
+    private(set) var macConnected = false
+    /// Optional fixed address ("192.168.1.20" or "192.168.1.20:7468") for networks that block Bonjour.
+    var macAddress: String {
+        didSet { UserDefaults.standard.set(macAddress, forKey: "macAddress") }
+    }
+    /// The 6-digit code `breathtalk live` shows. The Mac ignores a phone without it.
+    var linkCode: String {
+        didSet { UserDefaults.standard.set(linkCode, forKey: "linkCode") }
+    }
+
+    // The SDK session
+    private(set) var signedIn = false
+    private(set) var signingIn = false
+
+    // The band
+    private(set) var pairing: SB_PairingState?
+    private(set) var haveDevice = false
+    private(set) var connected = false
+    private(set) var deviceName: String?
+    private(set) var battery: Int?
+    private(set) var worn: Bool?
+
+    // Streaming
+    var mode: Mode = .activity
+    private(set) var streaming = false
+    private(set) var stats = StreamStats()
+    var buzzIntensity: Int {
+        didSet { UserDefaults.standard.set(buzzIntensity, forKey: "buzzIntensity") }
+    }
+    private(set) var log: [String] = []
+
+    @ObservationIgnored private let forwarder = Forwarder()
+    @ObservationIgnored private var link: BridgeClient?
+    @ObservationIgnored private var recording: Task<Void, Never>?
+    @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
+    @ObservationIgnored private var wantsToken = false
+    @ObservationIgnored private var started = false
+    /// Stable, random and opaque, as the SDK asks: the first registration creates the account, later ones sign the
+    /// same user back in.
+    @ObservationIgnored private let userId: String
+
+    init() {
+        let defaults = UserDefaults.standard
+        if let id = defaults.string(forKey: "sdkUserId") {
+            userId = id
+        } else {
+            userId = "breathtalk-" + UUID().uuidString.lowercased()
+            defaults.set(userId, forKey: "sdkUserId")
+        }
+        macAddress = defaults.string(forKey: "macAddress") ?? ""
+        linkCode = defaults.string(forKey: "linkCode") ?? ""
+        buzzIntensity = defaults.object(forKey: "buzzIntensity") as? Int ?? 50
+    }
+
+    /// Launch and every return to the foreground.
+    func becameActive() {
+        if !started {
+            started = true
+            subscribe()
+            connectToMac()
+        }
+        Task { await refreshSession() }
+    }
+
+    // MARK: The Mac
+
+    func connectToMac() {
+        link?.stop()
+        link = nil
+        forwarder.client = nil
+        macConnected = false
+        guard let target = Self.target(from: macAddress) else {
+            macState = "That Mac address isn't valid. Use 192.168.1.20 or 192.168.1.20:7468."
+            return
+        }
+        let client = BridgeClient(target: target)
+        link = client
+        forwarder.client = client
+        client.start { [weak self] event in
+            Task { @MainActor in self?.handle(event) }
+        }
+    }
+
+    /// "" finds the Mac over Bonjour; otherwise "host", "host:port", or "[IPv6]:port". Nil if the port is invalid.
+    static func target(from text: String) -> BridgeClient.Target? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return .discover }
+        var host = trimmed
+        var portText: Substring?
+        if trimmed.hasPrefix("["), let close = trimmed.firstIndex(of: "]") {
+            host = String(trimmed[trimmed.index(after: trimmed.startIndex)..<close])
+            let rest = trimmed[trimmed.index(after: close)...]
+            if !rest.isEmpty {
+                guard rest.hasPrefix(":") else { return nil }
+                portText = rest.dropFirst()
+            }
+        } else if trimmed.filter({ $0 == ":" }).count == 1, let colon = trimmed.firstIndex(of: ":") {
+            host = String(trimmed[..<colon])
+            portText = trimmed[trimmed.index(after: colon)...]
+        }
+        guard !host.isEmpty else { return nil }
+        guard let portText else { return .host(host, port: BridgeServer.defaultPort) }
+        guard let port = UInt16(portText), port > 0 else { return nil }
+        return .host(host, port: port)
+    }
+
+    private func handle(_ event: BridgeClient.Event) {
+        switch event {
+        case .searching:
+            macState = macAddress.isEmpty ? "Looking for the Mac…" : "Connecting to \(macAddress)…"
+        case .connected(let endpoint):
+            macConnected = true
+            macState = "Connected to \(endpoint)"
+            link?.send(.hello(device: Self.deviceDescription, sdk: SB_SDK.version, code: linkCode))
+            sendStatus()
+            if wantsToken { requestToken() }
+        case .disconnected(let reason):
+            macConnected = false
+            macState = "Lost the Mac (\(reason)); retrying…"
+            if signingIn {
+                signingIn = false
+                wantsToken = true
+            }
+        case .message(let message):
+            switch message {
+            case .token(let sdkToken, let organizationId):
+                register(sdkToken: sdkToken, organizationId: organizationId)
+            case .tokenFailed(let reason):
+                signingIn = false
+                note("The Mac couldn't get a sign-in token: \(reason)")
+            case .buzz(let seconds):
+                buzz(seconds: seconds)
+            case .refused(let reason):
+                // Stop retrying with the same code; editing it (or tapping Reconnect) starts again.
+                link?.stop()
+                link = nil
+                forwarder.client = nil
+                macConnected = false
+                macState = "The Mac turned the phone away: \(reason)"
+            default:
+                break
+            }
+        }
+    }
+
+    private static var deviceDescription: String {
+        #if canImport(UIKit)
+        "\(UIDevice.current.model) (iOS \(UIDevice.current.systemVersion))"
+        #else
+        "iPhone"
+        #endif
+    }
+
+    // MARK: Sign-in
+
+    private func refreshSession() async {
+        if case .needsRegistration = await sensorBio.hydrateSession() { requestToken() }
+    }
+
+    /// Asks the Mac for a single-use token; the SDK key never comes to the phone.
+    func requestToken() {
+        guard !signingIn else { return }
+        guard macConnected else {
+            wantsToken = true
+            note("Sign-in waits for the Mac")
+            return
+        }
+        wantsToken = false
+        signingIn = true
+        link?.send(.needToken)
+    }
+
+    private func register(sdkToken: String, organizationId: String) {
+        Task {
+            SB_SDK.sdkCredentials = SB_SDKCredentials(organizationId: organizationId, sdkToken: sdkToken)
+            do {
+                switch try await sensorBio.registerUser(userId: userId) {
+                case .success: note("Signed in")
+                case .failure(let errorCode): note("Sign-in failed: \(errorCode)")
+                @unknown default: note("Sign-in finished with an outcome this build doesn't know")
+                }
+            } catch {
+                note("Sign-in failed: \(error.localizedDescription)")
+            }
+            signingIn = false
+            sendStatus()
+        }
+    }
+
+    // MARK: Pairing
+
+    func startPairing() { sensorBio.beginPairing() }
+    func select(_ device: SB_DiscoveredDevice) { sensorBio.selectDevice(device.id) }
+    func closePairing() { sensorBio.endPairing() }
+
+    var bandDescription: String {
+        switch pairing {
+        case .scanning: "scanning"
+        case .connecting(let device): "connecting to \(device.name)"
+        case .awaitingConfirmation: "press the band's button"
+        case .paired(let device): "paired \(device.name)"
+        case .failed(let failure): "pairing failed: \(failure)"
+        case nil: connected ? "connected" : haveDevice ? "paired, not connected" : "no band"
+        @unknown default: "pairing"
+        }
+    }
+
+    // MARK: Streaming
+
+    func startStreaming() {
+        guard recording == nil else { return }
+        streaming = true
+        forwarder.reset()
+        setScreenAwake(true)
+        sendStatus()
+        let mode = self.mode
+        recording = Task { [weak self] in
+            do {
+                switch mode {
+                case .activity:
+                    try await sensorBio.recordActivity(activityName: "BreathTalk", minDuration: 0)
+                case .meditation:
+                    try await sensorBio.recordMeditation(duration: 3600, minDuration: 0, sessionName: "BreathTalk")
+                }
+            } catch is CancellationError {
+            } catch {
+                self?.note("Recording stopped: \(error.localizedDescription)")
+            }
+            self?.recordingEnded()
+        }
+    }
+
+    /// Cancelling the recording task stops the band's stream without finishing (and uploading) a workout.
+    func stopStreaming() {
+        recording?.cancel()
+    }
+
+    private func recordingEnded() {
+        recording = nil
+        streaming = false
+        setScreenAwake(false)
+        sendStatus()
+    }
+
+    /// Keeps the screen on while streaming, so iOS doesn't suspend the Wi-Fi link to the Mac.
+    private func setScreenAwake(_ awake: Bool) {
+        #if canImport(UIKit)
+        UIApplication.shared.isIdleTimerDisabled = awake
+        #endif
+    }
+
+    func buzz(seconds: Int = 1) {
+        let intensity = buzzIntensity
+        Task {
+            do {
+                try await sensorBio.hapticMotor(pulse: false, intensity: intensity, for: max(1, seconds))
+            } catch {
+                note("Buzz failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    // MARK: SDK state
+
+    private func subscribe() {
+        // Live streams go straight to the Mac from whatever queue the SDK uses; only the counters touch the UI.
+        let forwarder = forwarder
+        sensorBio.bbi.sink { sample in forwarder.beat(t: sample.0, ms: sample.1) }.store(in: &subscriptions)
+        sensorBio.ppg.sink { sample in forwarder.ppg(t: sample.0, value: sample.1) }.store(in: &subscriptions)
+        sensorBio.snr.sink { sample in forwarder.snr(t: sample.0, db: sample.1) }.store(in: &subscriptions)
+        Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+            .sink { [weak self] _ in self?.stats = forwarder.stats }
+            .store(in: &subscriptions)
+
+        let main = DispatchQueue.main
+        sensorBio.$session.receive(on: main)
+            .sink { [weak self] session in self?.signedIn = session != nil; self?.sendStatus() }
+            .store(in: &subscriptions)
+        sensorBio.reauthenticationRequired.receive(on: main)
+            .sink { [weak self] in self?.note("The SDK session ended; signing in again"); self?.requestToken() }
+            .store(in: &subscriptions)
+        sensorBio.$pairingState.receive(on: main)
+            .sink { [weak self] state in self?.pairing = state; self?.sendStatus() }
+            .store(in: &subscriptions)
+        sensorBio.$haveDevice.receive(on: main)
+            .sink { [weak self] value in self?.haveDevice = value; self?.sendStatus() }
+            .store(in: &subscriptions)
+        sensorBio.$connected.receive(on: main)
+            .sink { [weak self] value in self?.connected = value; self?.sendStatus() }
+            .store(in: &subscriptions)
+        sensorBio.$pairedDevice.receive(on: main)
+            .sink { [weak self] device in self?.deviceName = device?.name }
+            .store(in: &subscriptions)
+        sensorBio.$batteryLevel.receive(on: main)
+            .sink { [weak self] value in self?.battery = value; self?.sendStatus() }
+            .store(in: &subscriptions)
+        sensorBio.$worn.receive(on: main)
+            .sink { [weak self] value in self?.worn = value; self?.sendStatus() }
+            .store(in: &subscriptions)
+    }
+
+    private func sendStatus() {
+        link?.send(.status(BandStatus(signedIn: signedIn, band: bandDescription, streaming: streaming,
+                                      battery: battery, worn: worn)))
+    }
+
+    private func note(_ text: String) {
+        log.append(text)
+        if log.count > 20 { log.removeFirst(log.count - 20) }
+        link?.send(.note(text))
+    }
+}
+
+/// What the band has streamed since Start, for the screen.
+struct StreamStats: Sendable, Equatable {
+    var beats = 0
+    var lastInterval: Int?
+    var lastSNR: Float?
+    var ppgSamples = 0
+}
+
+/// Forwards the SDK's live streams to the Mac from any thread, and counts them.
+final class Forwarder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _client: BridgeClient?
+    private var _stats = StreamStats()
+
+    var client: BridgeClient? {
+        get { lock.withLock { _client } }
+        set { lock.withLock { _client = newValue } }
+    }
+
+    var stats: StreamStats { lock.withLock { _stats } }
+
+    func reset() { lock.withLock { _stats = StreamStats() } }
+
+    func beat(t: Int64, ms: Int) {
+        let client = lock.withLock {
+            _stats.beats += 1
+            _stats.lastInterval = ms
+            return _client
+        }
+        client?.send(.bbi(t: t, ms: ms))
+    }
+
+    func ppg(t: Int64, value: Float) {
+        let client = lock.withLock {
+            _stats.ppgSamples += 1
+            return _client
+        }
+        client?.send(.ppg(t: t, value: Double(value)))
+    }
+
+    func snr(t: Int, db: Float) {
+        let client = lock.withLock {
+            _stats.lastSNR = db
+            return _client
+        }
+        client?.send(.snr(t: Int64(t), db: Double(db)))
+    }
+}

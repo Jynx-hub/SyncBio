@@ -1,0 +1,308 @@
+import Foundation
+
+/// The text a simulated user breathes.
+///
+/// Syntax: letters and digits are spelled; a space is a word gap; `{ACCEPT}`, `{NEXT}`, `{SPEAK}`, `{SOS}` send those
+/// codes; `{PAUSE 12}` breathes normally for 12 s; `[.-..]` sends a raw code.
+public enum BreathScript {
+    public enum Token: Sendable, Equatable {
+        case code(String, label: String)
+        case wordGap
+        case pause(Double)
+    }
+
+    public enum ParseError: Error, Equatable, CustomStringConvertible {
+        case unknownCharacter(Character)
+        case unknownCommand(String)
+        case badCode(String)
+
+        public var description: String {
+            switch self {
+            case .unknownCharacter(let c): "no Morse code for \"\(c)\""
+            case .unknownCommand(let s): "unknown command {\(s)}; use ACCEPT, NEXT, SPEAK, SOS or PAUSE n"
+            case .badCode(let s): "raw code [\(s)] must be dots and dashes"
+            }
+        }
+    }
+
+    public static func parse(_ text: String) throws -> [Token] {
+        var tokens: [Token] = []
+        let chars = Array(text)
+        var i = 0
+        func read(until end: Character) -> String {
+            var s = ""
+            i += 1
+            while i < chars.count, chars[i] != end { s.append(chars[i]); i += 1 }
+            return s
+        }
+        while i < chars.count {
+            let c = chars[i]
+            switch c {
+            case " ":
+                if tokens.last != .wordGap { tokens.append(.wordGap) }
+            case "{":
+                let body = read(until: "}").trimmingCharacters(in: .whitespaces).uppercased()
+                let parts = body.split(separator: " ")
+                switch parts.first.map(String.init) ?? "" {
+                case "ACCEPT": tokens.append(.code(Command.accept.code, label: "{ACCEPT}"))
+                case "NEXT": tokens.append(.code(Command.next.code, label: "{NEXT}"))
+                case "SPEAK": tokens.append(.code(Command.speak.code, label: "{SPEAK}"))
+                case "SOS": tokens.append(.code(MorseTable.sos, label: "{SOS}"))
+                case "PAUSE":
+                    guard parts.count == 2, let seconds = Double(parts[1]) else { throw ParseError.unknownCommand(body) }
+                    tokens.append(.pause(seconds))
+                default: throw ParseError.unknownCommand(body)
+                }
+            case "[":
+                let code = read(until: "]")
+                guard !code.isEmpty, code.allSatisfy({ $0 == "." || $0 == "-" }) else { throw ParseError.badCode(code) }
+                tokens.append(.code(code, label: "[\(code)]"))
+            default:
+                guard let code = MorseTable.code(for: c) else { throw ParseError.unknownCharacter(c) }
+                tokens.append(.code(code, label: String(c).uppercased()))
+            }
+            i += 1
+        }
+        return tokens
+    }
+
+    /// The letters and spaces a script spells (commands not included).
+    public static func expectedText(_ tokens: [Token]) -> String {
+        tokens.reduce(into: "") { text, token in
+            switch token {
+            case .code(_, let label) where label.count == 1: text += label
+            case .wordGap: text += " "
+            default: break
+            }
+        }.trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// A simulated user breathing a script into the real engine, reacting to it the way the plan's workflow asks:
+/// after each breath, wait for "ready" (the breath shows up); after a letter's last breath, breathe normally until the
+/// letter appears; after a word, until it is spoken. Timing feedback is what keeps letters and words apart, so an
+/// open-loop timer would test the wrong thing.
+public final class BreathSimulation {
+    /// Breath timing, defaults from the plan (§2): dot 1–2 s, dash 5–6 s, relaxed exhale, then wait for "ready".
+    public struct Timing: Sendable {
+        /// Normal breathing first, so the detector can measure the resting noise level.
+        public var leadIn = 35.0
+        public var dotInhale = 1.5
+        public var dashInhale = 5.5
+        public var dotDepth = 2.5
+        public var dashDepth = 3.0
+        /// The relaxed exhale after each deliberate inhale, before checking for "ready".
+        public var exhale = 3.0
+        /// Time between a cue (ready, letter shown, word spoken) and acting on it.
+        public var reaction = 0.8
+        public var readyTimeout = 8.0
+        public var letterTimeout = 15.0
+        public var wordTimeout = 20.0
+        /// Normal breathing after the script, so the last word gap passes.
+        public var tail = 20.0
+        public var normalPeriod = 4.0
+        public var normalDepth = 0.5
+        /// Random variation in durations and depths, as a fraction.
+        public var jitter = 0.08
+
+        public init() {}
+    }
+
+    public struct Result: Sendable {
+        public var events: [SourceEvent]
+        public var breaths: [ScheduledBreath]
+        public var expectedText: String
+        public var duration: Double
+    }
+
+    private let timing: Timing
+    private var body: SyntheticPhysiology
+    private var rng: SeededRandom
+    private let engine: BreathTalkEngine
+    private var events: [SourceEvent] = []
+    private var breaths: [ScheduledBreath] = []
+    private var nextNormalBreath = 0.0
+    private var steps = 0
+    private var symbolsSeen = 0
+    private var lettersSeen = 0
+    private var wordGapsSeen = 0
+
+    public static func run(script: String, physiology: SyntheticPhysiology.Config = .init(), timing: Timing = .init(),
+                           seed: UInt64 = 1, engine: BreathTalkEngine.Config = .init()) throws -> Result {
+        let tokens = try BreathScript.parse(script)
+        let simulation = BreathSimulation(physiology: physiology, timing: timing, seed: seed, engine: engine)
+        simulation.perform(tokens)
+        return Result(events: simulation.events, breaths: simulation.breaths,
+                      expectedText: BreathScript.expectedText(tokens), duration: simulation.body.time)
+    }
+
+    private init(physiology: SyntheticPhysiology.Config, timing: Timing, seed: UInt64, engine: BreathTalkEngine.Config) {
+        self.timing = timing
+        var rng = SeededRandom(seed: seed)
+        body = SyntheticPhysiology(config: physiology, rng: &rng)
+        self.rng = rng
+        self.engine = BreathTalkEngine(config: engine)
+    }
+
+    private var time: Double { body.time }
+
+    private func perform(_ tokens: [BreathScript.Token]) {
+        breatheNormally(for: timing.leadIn)
+        breatheNormally(until: { self.engine.pipeline.detector.sigma != nil }, timeout: 30)
+        for token in tokens {
+            switch token {
+            case .code(let code, _):
+                let lettersBefore = lettersSeen
+                for (k, symbol) in code.enumerated() {
+                    let symbolsBefore = symbolsSeen
+                    breatheDeliberately(dash: symbol == "-")
+                    if k < code.count - 1 {
+                        rest(until: { self.symbolsSeen > symbolsBefore && !self.engine.isPending }, timeout: timing.readyTimeout)
+                        rest(for: timing.reaction)
+                    }
+                }
+                breatheNormally(until: { self.lettersSeen > lettersBefore }, timeout: timing.letterTimeout)
+                breatheNormally(for: timing.reaction)
+            case .wordGap:
+                let gapsBefore = wordGapsSeen
+                breatheNormally(until: { self.wordGapsSeen > gapsBefore }, timeout: timing.wordTimeout)
+                breatheNormally(for: timing.reaction)
+            case .pause(let seconds):
+                breatheNormally(for: seconds)
+            }
+        }
+        breatheNormally(for: timing.tail)
+    }
+
+    private func vary(_ x: Double) -> Double { x * (1 + timing.jitter * rng.gaussian()) }
+
+    private func breatheDeliberately(dash: Bool) {
+        // Finish the exhale first, as the coaching says, instead of stacking the deep breath on a normal one.
+        while body.isInhaling || body.volume > 0.15 { step(breathing: false) }
+        let inhale = vary(dash ? timing.dashInhale : timing.dotInhale)
+        body.startBreath(inhale: inhale, depth: vary(dash ? timing.dashDepth : timing.dotDepth), deliberate: true)
+        breaths.append(body.current!)
+        let end = time + inhale + timing.exhale
+        while time < end { step(breathing: false) }
+        nextNormalBreath = time
+    }
+
+    private func breatheNormally(for seconds: Double) {
+        let end = time + seconds
+        while time < end { step(breathing: true) }
+    }
+
+    private func breatheNormally(until done: () -> Bool, timeout: Double) {
+        let end = time + timeout
+        while time < end, !done() { step(breathing: true) }
+    }
+
+    private func rest(for seconds: Double) {
+        let end = time + seconds
+        while time < end { step(breathing: false) }
+    }
+
+    private func rest(until done: () -> Bool, timeout: Double) {
+        let end = time + timeout
+        while time < end, !done() { step(breathing: false) }
+    }
+
+    private func step(breathing: Bool) {
+        if breathing, !body.isInhaling, time >= nextNormalBreath {
+            let period = vary(timing.normalPeriod)
+            body.startBreath(inhale: period * 0.4, depth: vary(timing.normalDepth), deliberate: false)
+            breaths.append(body.current!)
+            nextNormalBreath = time + period
+        }
+        for sample in body.advance(rng: &rng) { record(.sample(sample)) }
+        steps += 1
+        if steps % 2 == 0 { record(.tick(time)) }
+    }
+
+    private func record(_ event: SourceEvent) {
+        events.append(event)
+        for output in engine.handle(event) {
+            switch output {
+            case .symbol: symbolsSeen += 1
+            case .decoded(.wordGap): wordGapsSeen += 1
+            case .decoded(.idle): break
+            case .decoded: lettersSeen += 1
+            case .effect: break
+            }
+        }
+    }
+}
+
+/// Synthetic heartbeats for a script, played through the real detector.
+public struct ScriptedSource: SignalSource {
+    public let script: String
+    public let simulation: BreathSimulation.Result
+    /// Playback speed; nil replays as fast as possible.
+    public var speed: Double?
+
+    public init(script: String, physiology: SyntheticPhysiology.Config = .init(), timing: BreathSimulation.Timing = .init(),
+                seed: UInt64 = 1, engine: BreathTalkEngine.Config = .init(), speed: Double? = nil) throws {
+        self.script = script
+        simulation = try BreathSimulation.run(script: script, physiology: physiology, timing: timing, seed: seed, engine: engine)
+        self.speed = speed
+    }
+
+    public var label: String { "sim \"\(script)\"" }
+
+    public func allEvents() -> [SourceEvent] { simulation.events }
+
+    public func events() -> AsyncStream<SourceEvent> {
+        Playback.stream(simulation.events, speed: speed)
+    }
+}
+
+/// Shared by the scripted and replay sources: merge ticks in, and pace events in real time.
+public enum Playback {
+    public static func merge(_ samples: [SensorSample], tickInterval: Double, until end: Double) -> [SourceEvent] {
+        guard let first = samples.first?.time else { return [] }
+        var out: [SourceEvent] = []
+        out.reserveCapacity(samples.count + Int((end - first) / tickInterval) + 1)
+        var tick = (first / tickInterval).rounded(.up) * tickInterval
+        for sample in samples {
+            while tick < sample.time {
+                out.append(.tick(tick))
+                tick += tickInterval
+            }
+            out.append(.sample(sample))
+        }
+        while tick <= end {
+            out.append(.tick(tick))
+            tick += tickInterval
+        }
+        return out
+    }
+
+    public static func stream(_ events: [SourceEvent], speed: Double?) -> AsyncStream<SourceEvent> {
+        AsyncStream { continuation in
+            let task = Task {
+                let clock = ContinuousClock()
+                let started = clock.now
+                let firstTime = events.first.map(time(of:)) ?? 0
+                for event in events {
+                    if Task.isCancelled { break }
+                    if let speed, speed > 0 {
+                        let due = started + .seconds((time(of: event) - firstTime) / speed)
+                        if due > clock.now { try? await Task.sleep(until: due, clock: clock) }
+                    }
+                    continuation.yield(event)
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    static func time(of event: SourceEvent) -> Double {
+        switch event {
+        case .sample(let s): s.time
+        case .breath(let b): b.end
+        case .activity(_, let t): t
+        case .tick(let t): t
+        }
+    }
+}

@@ -1,0 +1,57 @@
+import Foundation
+import BreathCore
+
+/// A source with more to say than engine events: the live band reports the phone's connection and notes.
+protocol StatusReporting: AnyObject {
+    var statusLine: String { get }
+    func takeNotices() -> [String]
+}
+
+/// Feeds a source through the engine, shows what happens, speaks, and buzzes the band.
+@MainActor
+final class Runner {
+    let engine: BreathTalkEngine
+    let speaker: Speaker
+    let display: Display
+    /// Buzzes the band (live only).
+    let buzz: (() -> Void)?
+
+    init(engine: BreathTalkEngine, speaker: Speaker, display: Display, buzz: (() -> Void)? = nil) {
+        self.engine = engine
+        self.speaker = speaker
+        self.display = display
+        self.buzz = buzz
+    }
+
+    /// Runs until the source ends. Returns everything spoken.
+    func run(_ source: SignalSource) async -> [String] {
+        var spoken: [String] = []
+        let reporter = source as? StatusReporting
+        display.start(label: source.label)
+        for await event in source.events() {
+            for output in engine.handle(event) {
+                display.show(output, engine: engine)
+                switch output {
+                case .effect(.speak(let text)):
+                    spoken.append(text)
+                    speaker.speak(text)
+                case .effect(.buzz):
+                    buzz?()
+                default:
+                    break
+                }
+            }
+            if let reporter {
+                for notice in reporter.takeNotices() { display.note(notice, engine: engine) }
+                display.status = reporter.statusLine
+            }
+            display.frame(engine)
+        }
+        if let reporter {
+            for notice in reporter.takeNotices() { display.note(notice, engine: engine) }
+        }
+        await speaker.waitUntilDone()
+        display.finish(spoken: spoken)
+        return spoken
+    }
+}

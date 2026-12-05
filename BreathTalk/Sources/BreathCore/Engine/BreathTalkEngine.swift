@@ -1,0 +1,87 @@
+import Foundation
+
+/// What the engine reports for each source event, in order.
+public enum EngineOutput: Sendable, Equatable {
+    case symbol(Symbol, BreathEvent)
+    case decoded(DecoderOutput)
+    case effect(Effect)
+}
+
+/// The whole speaking model: samples or breaths in, dots and dashes, letters, words and speech out.
+/// The same engine runs on synthetic heartbeats, replays, the spacebar, and (phase 2) the live band.
+public final class BreathTalkEngine {
+    public struct Config: Sendable {
+        public var detector = BreathEventDetector.Config()
+        public var cleaner = BBICleaner.Config()
+        public var decoder = MorseDecoder.Config.heartRate
+        /// For breaths found in heart rate.
+        public var heartRateClassifier = SymbolClassifier.heartRate
+        /// For breaths timed directly (spacebar).
+        public var timedClassifier = SymbolClassifier.timedInhale
+
+        public init() {}
+
+        /// For sources that time each inhale themselves (spacebar): no detection lag, so shorter gaps.
+        public static var directInput: Config {
+            var config = Config()
+            config.decoder = .direct
+            return config
+        }
+    }
+
+    public let config: Config
+    public private(set) var pipeline: BreathPipeline
+    public private(set) var decoder: MorseDecoder
+    public let composer: Composer
+    /// Latest time seen on the source's clock.
+    public private(set) var now = 0.0
+    /// When the current direct inhale started (key held), if one is in progress.
+    public private(set) var inhaleStartedAt: Double?
+
+    public init(config: Config = Config(), composer: Composer = Composer()) {
+        self.config = config
+        self.composer = composer
+        pipeline = BreathPipeline(detector: config.detector, cleaner: config.cleaner)
+        decoder = MorseDecoder(config: config.decoder)
+    }
+
+    public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
+
+    public func handle(_ event: SourceEvent) -> [EngineOutput] {
+        var out: [EngineOutput] = []
+        switch event {
+        case .sample(let sample):
+            now = max(now, sample.time)
+            for breath in pipeline.ingest(sample) { out += accept(breath) }
+        case .breath(let breath):
+            now = max(now, breath.end)
+            // A timed breath ends the inhale itself; clearing it first would let a gap fire before the breath counts.
+            if breath.origin == .direct { inhaleStartedAt = nil }
+            out += accept(breath)
+        case .activity(let active, let time):
+            now = max(now, time)
+            inhaleStartedAt = active ? time : nil
+        case .tick(let time):
+            now = max(now, time)
+        }
+        out += advance()
+        return out
+    }
+
+    private func accept(_ breath: BreathEvent) -> [EngineOutput] {
+        let classifier = breath.origin == .direct ? config.timedClassifier : config.heartRateClassifier
+        let symbol = classifier.classify(breath)
+        decoder.receive(symbol, at: breath.end)
+        return [.symbol(symbol, breath)]
+    }
+
+    private func advance() -> [EngineOutput] {
+        var out: [EngineOutput] = []
+        for decoded in decoder.tick(now: now, pending: isPending) {
+            out.append(.decoded(decoded))
+            if case .letter = decoded { out.append(.effect(.buzz)) }
+            out += composer.handle(decoded).map(EngineOutput.effect)
+        }
+        return out
+    }
+}

@@ -1,0 +1,148 @@
+import Foundation
+
+/// Something the engine wants done in the outside world.
+public enum Effect: Sendable, Equatable {
+    case speak(String)
+    /// Buzz the band to confirm (a letter, or SOS).
+    case buzz
+}
+
+/// Builds words from decoded letters, speaks each one as soon as it finishes, and handles phrase shortcuts and
+/// suggestions.
+///
+/// - A word finishes at the word gap, or on ACCEPT, and is spoken right away.
+/// - With nothing said yet, a phrase shortcut ("W") followed by the word gap speaks its phrase ("I need water").
+/// - ACCEPT takes the highlighted suggestion, NEXT moves the highlight, SPEAK says the whole sentence again.
+public final class Composer {
+    public private(set) var vocabulary: Vocabulary
+    /// What has been said so far in this sentence (words and phrases).
+    public private(set) var sentence: [String] = []
+    public private(set) var currentWord = ""
+    public private(set) var suggestions: [Suggestion] = []
+    public private(set) var selected = 0
+    /// The letter last added, after choosing between an uncertain letter's readings.
+    public private(set) var lastLetter: Character?
+    public private(set) var saveError: String?
+    private let store: VocabularyStore?
+    private let clock: () -> Date
+
+    public init(vocabulary: Vocabulary = Vocabulary(), store: VocabularyStore? = nil, clock: @escaping () -> Date = Date.init) {
+        self.vocabulary = vocabulary
+        self.store = store
+        self.clock = clock
+    }
+
+    /// Loads the vocabulary from `store`, falling back to the seed list.
+    public convenience init(store: VocabularyStore, clock: @escaping () -> Date = Date.init) {
+        self.init(vocabulary: Vocabulary(data: store.load() ?? .seed()), store: store, clock: clock)
+    }
+
+    /// The phrase that will be spoken at the word gap if no other breath comes first.
+    public var phraseCandidate: VocabEntry? {
+        sentence.isEmpty ? vocabulary.phrase(forShortcut: currentWord) : nil
+    }
+
+    public func handle(_ output: DecoderOutput) -> [Effect] {
+        switch output {
+        case .letter(let letter, let alternates):
+            // An uncertain breath could have been another letter; take the first reading that still spells a known
+            // word or shortcut.
+            let chosen = ([letter] + alternates).first { vocabulary.continues(currentWord + String($0)) } ?? letter
+            currentWord.append(chosen)
+            lastLetter = chosen
+            refreshSuggestions()
+            return []
+        case .command(.accept):
+            return accept()
+        case .command(.next):
+            if !suggestions.isEmpty { selected = (selected + 1) % suggestions.count }
+            return []
+        case .command(.speak):
+            var effects = finishWord()
+            if !sentence.isEmpty { effects.append(.speak(sentence.joined(separator: " "))) }
+            endSentence()
+            return effects
+        case .sos:
+            return emergency()
+        case .invalid:
+            return []
+        case .wordGap:
+            return finishWord()
+        case .idle:
+            endSentence()
+            return []
+        }
+    }
+
+    private func accept() -> [Effect] {
+        guard suggestions.indices.contains(selected) else { return finishWord() }
+        let choice = suggestions[selected]
+        currentWord = ""
+        defer { refreshSuggestions() }
+        if choice.isPhrase { return say(phrase: choice.text) }
+        return say(word: choice.text)
+    }
+
+    private func finishWord() -> [Effect] {
+        guard !currentWord.isEmpty else { return [] }
+        let typed = currentWord
+        let phrase = phraseCandidate
+        currentWord = ""
+        defer { refreshSuggestions() }
+        if typed == "SOS" { return emergency() }
+        if let phrase { return say(phrase: phrase.text) }
+        return say(word: typed.lowercased())
+    }
+
+    private func say(word: String) -> [Effect] {
+        vocabulary.learnWord(word, previous: lastWord, now: clock())
+        sentence.append(word)
+        save()
+        return [.speak(word)]
+    }
+
+    private func say(phrase: String) -> [Effect] {
+        vocabulary.learnPhraseUse(phrase, now: clock())
+        sentence.append(phrase)
+        save()
+        return [.speak(phrase)]
+    }
+
+    private func emergency() -> [Effect] {
+        currentWord = ""
+        refreshSuggestions()
+        return [.speak(PhraseBoard.emergency), .speak(PhraseBoard.emergency), .buzz]
+    }
+
+    private func endSentence() {
+        guard !sentence.isEmpty else { return }
+        let words = sentence.flatMap { $0.split(separator: " ").map(String.init) }
+        if sentence.count >= 2 { vocabulary.learnSentence(words, now: clock()) }
+        sentence = []
+        save()
+        refreshSuggestions()
+    }
+
+    private var lastWord: String? {
+        sentence.last?.split(separator: " ").last.map { Vocabulary.letters($0).lowercased() }
+    }
+
+    private func refreshSuggestions() {
+        selected = 0
+        if currentWord.isEmpty {
+            suggestions = lastWord.map { vocabulary.nextWords(after: $0) } ?? []
+        } else {
+            suggestions = vocabulary.suggestions(prefix: currentWord, previousWord: lastWord, now: clock())
+        }
+    }
+
+    private func save() {
+        guard let store else { return }
+        do {
+            try store.save(vocabulary.data)
+            saveError = nil
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+}

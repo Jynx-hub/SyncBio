@@ -1,0 +1,64 @@
+# BreathTalk Bridge (iPhone)
+
+The Sensor Bio SDK only runs on iOS, so this small iPhone app holds the band and streams its heartbeat timing to `breathtalk live` on a Mac over Wi-Fi. The Mac does everything else: detection, decoding, the screen and speech. The Mac also keeps the SDK key and mints the single-use sign-in token the phone needs, so the key never goes on the phone.
+
+```
+band ──Bluetooth──▶ iPhone (this app) ──Wi-Fi, one JSON line per beat──▶ Mac (breathtalk live)
+     ◀── buzz ──────                   ◀── sign-in token, buzz ──────────
+```
+
+## One-time setup
+
+1. **Xcode 16.3 or later** from the App Store, then:
+   ```bash
+   sudo xcode-select -s /Applications/Xcode.app
+   brew install xcodegen
+   ```
+2. **Signing:** copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and put your team id in it. A free Personal Team works for your own phone.
+3. **Generate and open the project:**
+   ```bash
+   cd BreathTalk/Bridge
+   xcodegen generate
+   open BreathTalkBridge.xcodeproj
+   ```
+   The first package resolve downloads the SDK from its GitHub release (about 100 MB per slice).
+4. **Run it on the iPhone** (iOS 18 or later, Developer Mode on). The simulator has no Bluetooth, so it can't reach a band.
+5. **SDK key on the Mac:** create a key on the portal's SDK Keys page and put it in `BreathTalk/.env`:
+   ```
+   SENSORBIO_SDK_KEY=sbsk_...
+   ```
+   `swift run breathtalk token` checks it by minting one token (free; the token isn't shown or used).
+6. **A band you're allowed to pair.** Pairing it to this app's SDK user may unlink it from the hackathon study account, so use a spare or one staff approve.
+
+## Every session
+
+1. On the Mac: `cd BreathTalk && swift run breathtalk live`.
+2. On the phone, open the app and allow Bluetooth and Local Network. It finds the Mac over Bonjour.
+3. The first time only:
+   1. Type the **link code** from the Mac's panel. Until it matches, the Mac ignores the phone.
+   2. Tap **Sign in**. The Mac mints the token.
+   3. Tap **Pair a band**, and press the band's button when it blinks.
+4. Tap **Start streaming**. Beats should climb about once a second, on the phone and on the Mac's `phone` line.
+5. Breathe. Each letter buzzes the band, and each word is spoken on the Mac.
+
+Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathtalk replay` on that file replays it exactly as the model saw it, which is how we retune on real data.
+
+## If something's off
+
+- **"The Mac turned the phone away."** The link code doesn't match. Type the one on the Mac's panel and tap Reconnect.
+- **The Mac isn't found.** Check the phone and Mac are on the same Wi-Fi. Venue Wi-Fi often stops devices from seeing each other. If so, turn on the iPhone's hotspot, join it from the Mac, and type the address `live` prints into the app's Mac field.
+- **Beats stay at 0 while streaming.** Stop, pick **Meditation**, and start again. Whether the band streams beats during an activity recording is the first thing to learn on a real band.
+- **The buzz is too weak or too strong.** Use **Test buzz** and change the strength. The SDK doesn't document the range; the app assumes 0–100.
+- **Sign-in fails with a 401.** The SDK key on the Mac is wrong, revoked or expired. Run `breathtalk token` to see the exact error.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `project.yml` | xcodegen spec: SDK pinned at exactly 7.0.0, plus this repo's `BreathLink` package |
+| `Sources/BridgeModel.swift` | Mac link, SDK sign-in, pairing, recording, stream forwarding, buzz |
+| `Sources/BridgeView.swift` | The one screen |
+| `Config/` | Signing (your team goes in the gitignored `Signing.local.xcconfig`) |
+| `Typecheck/` | A stand-in for the SDK's published interface, so `typecheck.sh` can check the sources on a Mac without Xcode |
+
+**Status:** the sources type-check against the SDK 7.0.0 interface (`Typecheck/typecheck.sh`). The app hasn't been built in Xcode or run on a phone yet.

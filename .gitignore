@@ -5,3 +5,15 @@
 raw/
 docs/company/_sources/
 *.tgz
+
+# BreathTalk
+BreathTalk/.build/
+BreathTalk/.swiftpm/
+sessions/
+# Bridge app: xcodegen generates the project and Info.plist; signing is per person
+BreathTalk/Bridge/*.xcodeproj/
+BreathTalk/Bridge/Sources/Info.plist
+BreathTalk/Bridge/Config/Signing.local.xcconfig
+
+# Local worktrees (each is its own checkout)
+.claude/worktrees/
