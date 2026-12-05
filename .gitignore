@@ -17,3 +17,4 @@ BreathTalk/Bridge/Config/Signing.local.xcconfig
 
 # Local worktrees (each is its own checkout)
 .claude/worktrees/
+.claude/runs/
