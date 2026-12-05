@@ -289,7 +289,9 @@ function renderMorse() {
 
   $("word").textContent = S.word;
   $("sentence").textContent = S.sentence.join(" ");
-  $("phrase").textContent = S.phrase ? (S.phrase.shortcut || "") + " → “" + S.phrase.text + "” in " + Math.ceil(S.phrase.remaining) + " s" : "";
+  const within = S.phrase ? Math.floor(S.phrase.breatheWithin) : 0;
+  $("phrase").textContent = S.phrase ? (S.phrase.shortcut || "") + " → “" + S.phrase.text + "” in " + Math.ceil(S.phrase.remaining) + " s · "
+    + (within > 0 ? "breathe within " + within + " s to keep spelling" : "stay still") : "";
 
   const row = $("suggestRow"); row.replaceChildren(el("span", "caption", "Next"));
   S.suggestions.forEach((s, i) => {

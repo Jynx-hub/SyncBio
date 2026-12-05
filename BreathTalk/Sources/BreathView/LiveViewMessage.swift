@@ -63,7 +63,10 @@ public struct ViewSuggestion: Codable, Sendable, Equatable {
 public struct ViewPhrase: Codable, Sendable, Equatable {
     public var shortcut: String?
     public var text: String
+    /// Seconds of stillness left before the phrase is spoken.
     public var remaining: Double
+    /// Seconds left to start a breath that keeps spelling instead.
+    public var breatheWithin: Double
 }
 
 public struct ViewQuality: Codable, Sendable, Equatable {

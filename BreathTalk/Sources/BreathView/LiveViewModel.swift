@@ -121,9 +121,11 @@ public final class LiveViewModel {
         let quality = ViewQuality(level: level.rawValue, bad: level == .bad, snrDb: snr, beatAgeSeconds: beatAge,
                                   score: QualityScore.score(level: level, snrDb: snr, beatAge: beatAge,
                                                             staleSeconds: gate.staleSeconds))
-        let wordGap = engine.decoder.wordGapRemaining(now: now)
-        let phrase = composer.phraseCandidate.flatMap { entry in
-            wordGap.map { ViewPhrase(shortcut: entry.shortcut, text: entry.text, remaining: $0) }
+        // A shortcut word waits out the longer phrase gap, as the terminal and the phone count it.
+        let wordGap = engine.decoder.wordGapRemaining(now: now, holdForPhrase: composer.phraseCandidate != nil)
+        let phrase = engine.phraseCountdown.map {
+            ViewPhrase(shortcut: $0.entry.shortcut, text: $0.entry.text, remaining: $0.speaksIn,
+                       breatheWithin: $0.startBreathWithin)
         }
         return LiveViewState(
             t: now, mode: engine.config.mode == .game ? "game" : "morse",

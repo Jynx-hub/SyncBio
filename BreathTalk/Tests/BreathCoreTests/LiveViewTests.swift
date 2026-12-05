@@ -56,6 +56,27 @@ import BreathLink
         #expect(snapshot.log.contains { $0.kind == "speak" && $0.text == "SPEAK \"hi\"" })
     }
 
+    @Test func thePhraseCountdownWaitsOutThePhraseGapLikeTheTerminal() throws {
+        let engine = BreathTalkEngine(composer: Composer(store: InMemoryVocabularyStore()))
+        let model = LiveViewModel(label: "sim", source: .sim)
+        var longest = 0.0
+        var spoken: [String] = []
+        for event in try ScriptedSource(script: "W{PAUSE 12}", physiology: .init(), seed: 1).allEvents() {
+            for case .effect(.speak(let text)) in engine.handle(event) { spoken.append(text) }
+            let phrase = model.state(engine).phrase
+            let countdown = engine.phraseCountdown
+            #expect(phrase?.remaining == countdown?.speaksIn)
+            #expect(phrase?.breatheWithin == countdown?.startBreathWithin)
+            if engine.isPending { #expect(phrase == nil) }
+            longest = max(longest, phrase?.remaining ?? 0)
+        }
+        #expect(spoken == ["I need water"])
+        // The countdown starts when the letter shows, so it runs the phrase gap minus the letter gap, not the word gap's.
+        let config = engine.decoder.config
+        #expect(config.phraseGap > config.wordGap)
+        #expect(longest > config.wordGap - config.letterGap + 1)
+    }
+
     @Test func theGameModeCarriesItsBoard() throws {
         var config = BreathTalkEngine.Config()
         config.mode = .game
