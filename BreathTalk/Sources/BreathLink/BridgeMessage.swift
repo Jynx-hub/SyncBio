@@ -40,6 +40,10 @@ public enum BridgeMessage: Sendable, Equatable {
     case buzz(seconds: Int)
     /// The Mac turned the connection away (a wrong link code) and is closing it.
     case refused(String)
+    /// The phrase board, sent when the phone links: each shortcut, and the phrase SOS speaks.
+    case board(phrases: [BoardPhrase], emergency: String)
+    /// What the Mac is spelling and any phrase countdown, sent whenever it changes.
+    case screen(ScreenState)
 
     /// A type this build doesn't know. Ignored.
     case unknown(String)
@@ -105,6 +109,8 @@ struct Wire: Codable {
     var sdkToken: String?
     var organizationId: String?
     var seconds: Int?
+    var phrases: [BoardPhrase]?
+    var screen: ScreenState?
 
     init(type: String) { self.type = type }
 
@@ -156,6 +162,13 @@ struct Wire: Codable {
         case .refused(let text):
             self.init(type: "refused")
             self.text = text
+        case .board(let phrases, let emergency):
+            self.init(type: "board")
+            self.phrases = phrases
+            text = emergency
+        case .screen(let screen):
+            self.init(type: "screen")
+            self.screen = screen
         case .unknown(let type):
             self.init(type: type)
         }
@@ -187,6 +200,8 @@ struct Wire: Codable {
             case "tokenFailed": return .tokenFailed(text ?? "")
             case "buzz": return .buzz(seconds: seconds ?? 1)
             case "refused": return .refused(text ?? "")
+            case "board": return .board(phrases: try need(phrases, "phrases"), emergency: text ?? "")
+            case "screen": return .screen(try need(screen, "screen"))
             default: return .unknown(type)
             }
         }

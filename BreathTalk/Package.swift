@@ -9,6 +9,7 @@ let package = Package(
     products: [
         .library(name: "BreathCore", targets: ["BreathCore"]),
         .library(name: "BreathLink", targets: ["BreathLink"]),
+        .library(name: "BreathView", targets: ["BreathView"]),
         .executable(name: "breathtalk", targets: ["breathtalk"]),
     ],
     targets: [
@@ -17,8 +18,10 @@ let package = Package(
         // The link between the iPhone bridge (which holds the band) and the Mac: wire protocol, band clock, the Mac's
         // server, the phone's client, and SDK token minting. Shared by the terminal program and the Bridge app.
         .target(name: "BreathLink", dependencies: ["BreathCore"], swiftSettings: swift5),
+        // The `--web` live screen: view model, SSE messages, the loopback HTTP server and the page.
+        .target(name: "BreathView", dependencies: ["BreathCore", "BreathLink"], swiftSettings: swift5),
         // macOS terminal front end: sim, keys, replay, sweep, live, fake-bridge, token.
-        .executableTarget(name: "breathtalk", dependencies: ["BreathCore", "BreathLink"], swiftSettings: swift5),
-        .testTarget(name: "BreathCoreTests", dependencies: ["BreathCore", "BreathLink"], swiftSettings: swift5),
+        .executableTarget(name: "breathtalk", dependencies: ["BreathCore", "BreathLink", "BreathView"], swiftSettings: swift5),
+        .testTarget(name: "BreathCoreTests", dependencies: ["BreathCore", "BreathLink", "BreathView"], swiftSettings: swift5),
     ]
 )

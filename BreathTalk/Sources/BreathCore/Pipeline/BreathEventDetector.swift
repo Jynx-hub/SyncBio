@@ -29,6 +29,17 @@ public struct BreathEventDetector: Sendable {
         /// Skips settling when the noise level is already known (bpm).
         public var fixedSigma: Double?
         public var traceSeconds = 40.0
+        /// Report each breath as soon as its peak is confirmed, instead of waiting for heart rate to fall back under the
+        /// low threshold (2.5–4.5 s later). Short or long is already decidable at the peak. A peak is confirmed once the
+        /// trace falls below `splitDipRatio` of it: from there a new rise splits off as a breath of its own, so a small
+        /// bump just before a deep breath can't stand in for it. The engine turns this on in game mode; Morse's letter
+        /// gap counts from the breath's end, so an earlier end would shorten it.
+        public var reportAtPeak = false
+        /// A peak still unconfirmed this long after it looks more like heart rate settling at a new level (an overshoot
+        /// that levels off, as on sitting up) than a breath, so it waits for the trace to fall under the low threshold
+        /// after all, and a lasting rise drops out as it does without `reportAtPeak`. Synthetic breaths confirm 1.5 s
+        /// after their peak (median), 3 s at the 99th percentile.
+        public var peakConfirmSeconds = 6.0
 
         public init() {}
     }
@@ -52,6 +63,18 @@ public struct BreathEventDetector: Sendable {
     /// Raw heart rate behind `candidate`, held back from the baseline unless the candidate turns out not to be a breath.
     private var candidateBPM: [Double] = []
     private var crossedHigh = false
+    // Reporting at peaks (`reportAtPeak`): one candidate can hold several breaths, each a segment of it.
+    /// Where the breath forming now starts in `candidate`: 0, or the dip after a breath already reported.
+    private var segmentStart = 0
+    private var segmentPeak: TracePoint?
+    /// The breath forming now wasn't confirmed in time (`peakConfirmSeconds`): the rest of the candidate is measured
+    /// when it closes.
+    private var segmentLate = false
+    /// The peak of the last breath reported from this candidate, while the trace falls back from it.
+    private var reportedPeak: Double?
+    /// The lowest point since that peak, and the highest since that low: a second breath has to dip and rise again.
+    private var dipIndex = 0
+    private var peakSinceDip: TracePoint?
 
     public init(config: Config = Config()) {
         self.config = config
@@ -70,6 +93,17 @@ public struct BreathEventDetector: Sendable {
     /// True while the signal sits above the low threshold: a breath may be forming, so gap timers should wait.
     public var isPending: Bool { !candidate.isEmpty }
 
+    /// True while the trace falls back after a breath that already counted at its peak (`reportAtPeak`): still
+    /// pending, but nothing new is forming.
+    public var isRelaxing: Bool { !candidate.isEmpty && reportedPeak != nil }
+
+    /// When the breath that may be forming started (the low threshold crossing, or the dip after a breath that already
+    /// counted), while one is.
+    public var pendingSince: Double? {
+        guard !candidate.isEmpty, reportedPeak == nil else { return nil }
+        return candidate[segmentStart].time
+    }
+
     /// 0…1 through the quiet start; 1 once the noise level is set.
     public var settleProgress: Double {
         if sigma != nil { return 1 }
@@ -77,7 +111,8 @@ public struct BreathEventDetector: Sendable {
         return min(1, (last - first) / config.settleSeconds)
     }
 
-    /// Feeds one grid sample of heart rate (bpm). Returns breaths that just finished.
+    /// Feeds one grid sample of heart rate (bpm). Returns breaths that just finished, or with `reportAtPeak`, breaths
+    /// whose peak was just confirmed.
     public mutating func push(time: Double, bpm: Double) -> [BreathEvent] {
         if firstTime == nil { firstTime = time }
         lastTime = time
@@ -106,15 +141,20 @@ public struct BreathEventDetector: Sendable {
                 candidate = [point]
                 candidateBPM = [bpm]
                 crossedHigh = value >= high
+                segmentPeak = point
             }
             return []
         }
         candidate.append(point)
         candidateBPM.append(bpm)
         if value >= high { crossedHigh = true }
+        let atPeak = config.reportAtPeak ? reportPeak(high: high) : []
         let tooLong = time - candidate[0].time > config.maxEventSeconds
-        guard value < low || tooLong else { return [] }
-        let finished = candidate
+        guard value < low || tooLong else { return atPeak }
+        // At peaks, a breath that reached the high threshold is confirmed by the time the trace falls under the low one
+        // (at most half its peak), unless it fell too slowly: what's left of the candidate is then measured as a whole,
+        // as without `reportAtPeak`. A breath already reported stands even if the candidate then runs too long.
+        let rest = config.reportAtPeak ? (segmentLate ? Array(candidate[segmentStart...]) : []) : candidate
         let real = crossedHigh && !tooLong
         if tooLong {
             // Learn the new level, and restart the filter there so its memory of the old level can't fake a breath.
@@ -124,7 +164,43 @@ public struct BreathEventDetector: Sendable {
         candidate = []
         candidateBPM = []
         crossedHigh = false
-        return real ? measure(finished, high: high) : []
+        segmentStart = 0
+        segmentPeak = nil
+        segmentLate = false
+        reportedPeak = nil
+        return atPeak + (real && !rest.isEmpty ? measure(rest, high: high) : [])
+    }
+
+    /// Reports the breath forming in the open candidate once its peak is confirmed. After one counted, a second breath
+    /// counts only if the trace dips and rises again by the rule `split` uses, so the same breath is never reported twice.
+    private mutating func reportPeak(high: Double) -> [BreathEvent] {
+        guard !segmentLate else { return [] }
+        let last = candidate.count - 1
+        let point = candidate[last]
+        if let reported = reportedPeak {
+            if point.value < candidate[dipIndex].value {
+                dipIndex = last
+                peakSinceDip = point
+            } else if point.value > peakSinceDip?.value ?? -.infinity {
+                peakSinceDip = point
+            }
+            guard let rise = peakSinceDip, rise.value >= high,
+                  candidate[dipIndex].value < config.splitDipRatio * min(reported, rise.value) else { return [] }
+            segmentStart = dipIndex
+            segmentPeak = rise
+            reportedPeak = nil
+        } else if point.value > segmentPeak?.value ?? -.infinity {
+            segmentPeak = point
+        }
+        guard let peak = segmentPeak, peak.value >= high else { return [] }
+        guard point.value < config.splitDipRatio * peak.value else {
+            if point.time - peak.time > config.peakConfirmSeconds { segmentLate = true }
+            return []
+        }
+        reportedPeak = peak.value
+        dipIndex = last
+        peakSinceDip = point
+        return event(Array(candidate[segmentStart...]), high: high).map { [$0] } ?? []
     }
 
     private mutating func settle(_ point: TracePoint) {
@@ -137,29 +213,32 @@ public struct BreathEventDetector: Sendable {
     }
 
     private func measure(_ samples: [TracePoint], high: Double) -> [BreathEvent] {
-        guard let sigma else { return [] }
-        return split(samples, high: high).compactMap { seg -> BreathEvent? in
-            guard let peakIndex = seg.indices.max(by: { seg[$0].value < seg[$1].value }),
-                  seg[peakIndex].value >= high else { return nil }
-            let peak = seg[peakIndex].value
-            let half = peak / 2
-            var l = peakIndex
-            while l > 0, seg[l - 1].value >= half { l -= 1 }
-            let leftTime = l > 0 ? Self.crossing(seg[l - 1], seg[l], level: half) : seg[0].time
-            var r = peakIndex
-            while r < seg.count - 1, seg[r + 1].value >= half { r += 1 }
-            let rightTime = r < seg.count - 1 ? Self.crossing(seg[r], seg[r + 1], level: half) : seg[seg.count - 1].time
-            let peakTime = seg[peakIndex].time
-            return BreathEvent(
-                start: seg[0].time,
-                end: seg[seg.count - 1].time,
-                width: rightTime - leftTime,
-                rise: peakTime - leftTime,
-                climb: peakTime - onset(beforePeakAt: peakTime, peak: peak),
-                peak: peak / sigma,
-                origin: .detected
-            )
-        }
+        split(samples, high: high).compactMap { event($0, high: high) }
+    }
+
+    /// One breath from its stretch of the trace. Reported at the peak, the stretch ends where the peak was confirmed,
+    /// so the width is only measured that far.
+    private func event(_ seg: [TracePoint], high: Double) -> BreathEvent? {
+        guard let sigma, let peakIndex = seg.indices.max(by: { seg[$0].value < seg[$1].value }),
+              seg[peakIndex].value >= high else { return nil }
+        let peak = seg[peakIndex].value
+        let half = peak / 2
+        var l = peakIndex
+        while l > 0, seg[l - 1].value >= half { l -= 1 }
+        let leftTime = l > 0 ? Self.crossing(seg[l - 1], seg[l], level: half) : seg[0].time
+        var r = peakIndex
+        while r < seg.count - 1, seg[r + 1].value >= half { r += 1 }
+        let rightTime = r < seg.count - 1 ? Self.crossing(seg[r], seg[r + 1], level: half) : seg[seg.count - 1].time
+        let peakTime = seg[peakIndex].time
+        return BreathEvent(
+            start: seg[0].time,
+            end: seg[seg.count - 1].time,
+            width: rightTime - leftTime,
+            rise: peakTime - leftTime,
+            climb: peakTime - onset(beforePeakAt: peakTime, peak: peak),
+            peak: peak / sigma,
+            origin: .detected
+        )
     }
 
     /// Where the final rise to a peak began: the last crossing of 20% of the peak before it, or an earlier trough,

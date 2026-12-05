@@ -153,10 +153,44 @@ public struct LiveSession: Sendable {
         case .rr(_, let perMinute):
             rrSamples += 1
             lastRR = perMinute
-        case .needToken, .note, .token, .tokenFailed, .buzz, .refused, .unknown:
+        case .needToken, .note, .token, .tokenFailed, .buzz, .refused, .board, .screen, .unknown:
             break
         }
         return []
+    }
+
+    /// The phone's line on the panel once it's linked: the device and where it connected from, the band, and the
+    /// streams' counts. `breathtalk live` and `demo` both show this.
+    public func statusLine(peer: String) -> String {
+        var parts = ["\(device ?? "phone") (\(peer))"]
+        if let band {
+            parts.append(band.signedIn ? "signed in" : "not signed in")
+            parts.append("band \(band.band)\(band.streaming ? ", streaming" : "")")
+            if let battery = band.battery { parts.append("battery \(battery)%") }
+            if band.worn == false { parts.append("NOT WORN") }
+        }
+        parts.append("\(beats) beats")
+        parts.append("\(hrSamples) HR")
+        if let hr = lastHR { parts.append("HR \(hr) bpm") }
+        if let snr = lastSNR { parts.append(String(format: "SNR %.1f dB", snr)) }
+        if let unit = beatClock.unit { parts.append("clock \(unit.rawValue)") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The phone and the band as fields, for screens that draw their own status (the `--web` page): the same state as
+    /// `statusLine`. `peer` is nil while no phone is linked. `live` and `demo` both report this.
+    public func linkStatus(peer: String?, linkCode: String? = nil, addressHint: String? = nil) -> LinkStatus {
+        LinkStatus(phoneConnected: peer != nil, device: peer == nil ? nil : device, peer: peer, linkCode: linkCode,
+                   addressHint: addressHint, band: peer == nil ? nil : band, beats: beats, hrSamples: hrSamples,
+                   lastHR: lastHR, lastSNR: lastSNR)
+    }
+
+    /// The phone's line while no phone is linked.
+    public static func waitingLine(linkCode: String?, addressHint: String?) -> String {
+        var parts = ["waiting for the iPhone bridge"]
+        if let linkCode { parts.append("link code \(linkCode)") }
+        if let addressHint { parts.append("not found? type \(addressHint) into the app") }
+        return parts.joined(separator: " · ")
     }
 
     private mutating func place(stamp t: Int64, ms: Int, mapped: Double, arrival: Double) -> SourceEvent? {
@@ -183,6 +217,21 @@ public struct LiveSession: Sendable {
         lastBeat = time
         lastStamp = max(lastStamp ?? t, t)
         return .sample(.bbi(time: time, ms: Double(ms)))
+    }
+}
+
+/// What the panel's log says when the link changes or the phone sends a note, in `live` and `demo` alike.
+public enum LinkNotice: Sendable, Equatable {
+    case linked(device: String, sdk: String)
+    case phone(String)
+    case disconnected(String)
+
+    public var text: String {
+        switch self {
+        case .linked(let device, let sdk): "bridge on \(device) linked (Sensor Bio SDK \(sdk))"
+        case .phone(let text): "phone: \(text)"
+        case .disconnected(let reason): "phone disconnected: \(reason)"
+        }
     }
 }
 
@@ -246,21 +295,69 @@ public enum SessionLog {
     /// The engine events a live run produced: the same session mapping, with ticks merged in as the live clock sent
     /// them, and `tail` seconds of ticks after the last message so a final word gap can pass.
     public static func events(_ records: [Record], tickInterval: Double = 0.05, tail: Double = 20) -> [SourceEvent] {
+        frames(records, tickInterval: tickInterval, tail: tail).flatMap { $0.ticks + $0.events }
+    }
+
+    /// One recorded message as the live panel saw it: the ticks since the message before, what the message gave the
+    /// engine, and the phone's line and the log notices right after it.
+    public struct Frame: Sendable {
+        public var at: Double
+        public var ticks: [SourceEvent]
+        public var events: [SourceEvent]
+        /// The phone's line; nil while no phone is linked (the panel shows the waiting line).
+        public var status: String?
+        public var notices: [String]
+        /// The same as fields, for the `--web` page.
+        public var link: LinkStatus
+    }
+
+    /// The run message by message, with what `live` showed for each: the last frame holds the `tail` ticks.
+    ///
+    /// The phone's address comes from the Mac's `link.connected` note (recordings before it say "Wi-Fi"); a
+    /// `link.disconnected` note unlinks it until the next `hello`.
+    public static func frames(_ records: [Record], tickInterval: Double = 0.05, tail: Double = 20) -> [Frame] {
         guard let first = records.first?.at, let last = records.last?.at else { return [] }
         var session = LiveSession()
-        var out: [SourceEvent] = []
+        var linked = false
+        var peer = "Wi-Fi"
+        var out: [Frame] = []
         var tick = (first / tickInterval).rounded(.up) * tickInterval
         for record in records {
+            var ticks: [SourceEvent] = []
             while tick <= record.at {
-                out.append(.tick(tick))
+                ticks.append(.tick(tick))
                 tick += tickInterval
             }
-            out += session.receive(record.message, at: record.at)
+            let events = session.receive(record.message, at: record.at)
+            var notices: [String] = []
+            switch record.message {
+            case .hello(let device, let sdk, _):
+                linked = true
+                notices.append(LinkNotice.linked(device: device, sdk: sdk).text)
+            case .note(let text):
+                let event = EventNote(text)
+                if event?.name == "link.connected" {
+                    peer = event?.detail ?? peer
+                } else if event?.name == "link.disconnected" {
+                    linked = false
+                    notices.append(LinkNotice.disconnected(event?.detail ?? "?").text)
+                } else {
+                    notices.append(LinkNotice.phone(text).text)
+                }
+            default:
+                break
+            }
+            out.append(Frame(at: record.at, ticks: ticks, events: events,
+                             status: linked ? session.statusLine(peer: peer) : nil, notices: notices,
+                             link: session.linkStatus(peer: linked ? peer : nil)))
         }
+        var ticks: [SourceEvent] = []
         while tick <= last + tail {
-            out.append(.tick(tick))
+            ticks.append(.tick(tick))
             tick += tickInterval
         }
+        out.append(Frame(at: last + tail, ticks: ticks, events: [], status: out.last?.status, notices: [],
+                         link: out.last?.link ?? LinkStatus(phoneConnected: false)))
         return out
     }
 }

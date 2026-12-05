@@ -1,6 +1,6 @@
 # Hybrid communication: keyboard demonstration
 
-Review branch only. Steven's detector, Morse table, phrase shortcuts, vocabulary and Ryan's Python program are unchanged. The small engine gate prevents contextual or draining symbols from reaching Morse. The default CLI commands behave as before.
+Steven's detector, Morse table, phrase shortcuts, vocabulary and Ryan's Python program are preserved. Steven's updated Word Waves and live web screen remain separate from the contextual terminal demo. The small engine gate prevents contextual or draining symbols from reaching Morse. The default CLI commands behave as before.
 
 ## Offline test on a Mac
 
@@ -17,7 +17,7 @@ curl -s http://127.0.0.1:8765/menu -H 'Content-Type: application/json' -d '{"res
 
 ```sh
 cd BreathTalk
-swift run breathtalk keys --hybrid --toggle --no-save
+swift run breathtalk keys --hybrid --toggle --no-save --speak
 ```
 
 Start the Swift program before creating the menu if compilation takes a while. Menus expire after 90 seconds. With the program running, press c to arm a fresh menu at an idle Morse boundary. Tap space twice per simulated inhale, timing a short hold interval for a dot (1–2 s) or a long interval for a dash (5–6 s). These timings are keyboard simulations, not instructions to breathe. Wait for each classified symbol to appear. Two dots preview Water; a third dot confirms and the existing macOS speaker says the selected phrase. A dash rejects the preview. After confirmation, press m to resume Morse. In Morse mode, simulate W (dot dash dash), then wait 10 seconds after the last symbol to hear the original water shortcut. q exits. Use --mute for text-only testing.
@@ -33,3 +33,7 @@ From breathcode, install requirements in a virtual environment and set OPENAI_AP
 - The c/m controls and signal_ok=true are restricted to the explicit keyboard simulator. The live wearable path is intentionally unchanged until intent and signal quality are validated.
 - No automatic speech from polling or uncertain symbols; after server failure the demo drains until explicit m. A cancellation during an in-flight HTTP confirmation may already have updated server history; the Swift host suppresses speech if the cancellation is queued.
 - Physical input, hands-free mode switching, synchronized live dialogue, clinical reliability and latency remain unvalidated. This is not an emergency or patient-use device. Keep a reliable alternative communication method available.
+
+## Sync with Steven's December 5 updates
+
+The integrated source preserves the latest Word Waves engine and live screen. `--hybrid` is mutually exclusive with `--game` and `--web`; the latter has no contextual menu renderer yet. Steven's silent default remains: use `--speak` explicitly. The merge is statically reconciled, but the full macOS build and combined regression suite still require execution. Contextual input remains keyboard simulation only; no wearable stream was tested in this merge.

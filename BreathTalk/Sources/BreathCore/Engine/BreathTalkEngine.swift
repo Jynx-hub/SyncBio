@@ -4,6 +4,8 @@ import Foundation
 public enum EngineOutput: Sendable, Equatable {
     case symbol(Symbol, BreathEvent)
     case decoded(DecoderOutput)
+    /// The wave game moved on (game mode only).
+    case game(GameEvent)
     case effect(Effect)
     /// The detector switched to a different heart-rate source.
     case signalChanged(HeartSignal)
@@ -11,8 +13,19 @@ public enum EngineOutput: Sendable, Equatable {
 
 /// The whole speaking model: samples or breaths in, dots and dashes, letters, words and speech out.
 /// The same engine runs on synthetic heartbeats, replays, the spacebar, and (phase 2) the live band.
+///
+/// Two modes share the detection: Morse spells letter by letter; the wave game picks whole words, each a short pattern
+/// of short and long breaths.
 public final class BreathTalkEngine {
+    public enum Mode: Sendable, Equatable {
+        /// Dots and dashes spell letters, then words (`MorseDecoder` + `Composer`).
+        case morse
+        /// Each round offers a few words, each on its own line of breaths (`WaveGame`).
+        case game
+    }
+
     public struct Config: Sendable {
+        public var mode = Mode.morse
         public var detector = BreathEventDetector.Config()
         public var cleaner = BBICleaner.Config()
         /// Which heart-rate source feeds the detector.
@@ -20,6 +33,11 @@ public final class BreathTalkEngine {
         public var decoder = MorseDecoder.Config.heartRate
         /// Letter and word gaps while the band's once-a-second heart rate is the source.
         public var perSecondHRDecoder = MorseDecoder.Config.perSecondHeartRate
+        /// Choices per round and challenge mode, for the wave game.
+        public var game = WaveGame.Config()
+        public var gameTiming = WaveGame.Timing.heartRate
+        /// The wave game's timers while the band's once-a-second heart rate is the source.
+        public var perSecondHRGameTiming = WaveGame.Timing.perSecondHeartRate
         /// For breaths found in heart rate.
         public var heartRateClassifier = SymbolClassifier.heartRate
         /// For breaths found in the band's once-a-second heart rate, which the band smooths, so its breaths measure
@@ -34,6 +52,7 @@ public final class BreathTalkEngine {
         public static var directInput: Config {
             var config = Config()
             config.decoder = .direct
+            config.gameTiming = .direct
             return config
         }
     }
@@ -41,34 +60,46 @@ public final class BreathTalkEngine {
     public let config: Config
     public private(set) var pipeline: BreathPipeline
     public private(set) var decoder: MorseDecoder
+    public private(set) var game: WaveGame
     public let composer: Composer
     /// Latest time seen on the source's clock.
     public private(set) var now = 0.0
     /// When the current direct inhale started (key held), if one is in progress.
     public private(set) var inhaleStartedAt: Double?
+    /// Whether any band sample has arrived (so the detector has to settle before breaths can count).
+    private var sawSamples = false
 
     public init(config: Config = Config(), composer: Composer = Composer()) {
         self.config = config
         self.composer = composer
-        pipeline = BreathPipeline(detector: config.detector, cleaner: config.cleaner, signal: config.signal)
-        decoder = MorseDecoder(config: config.signal == .fixed(.hr) ? config.perSecondHRDecoder : config.decoder)
+        // The game counts each breath at its peak, a few seconds sooner. Morse waits for the trace to fall: its letter
+        // gap counts from the breath's end, and "ready" waits for the trace either way, so an earlier end would cut
+        // into the time to start the next breath of a letter. Width needs the whole breath, so a width classifier
+        // (`--feature width`) keeps the game waiting too.
+        var detector = config.detector
+        let usesWidth = config.heartRateClassifier.feature == .width || config.perSecondHRClassifier.feature == .width
+        if config.mode == .game, !usesWidth { detector.reportAtPeak = true }
+        pipeline = BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal)
+        let perSecond = config.signal == .fixed(.hr)
+        decoder = MorseDecoder(config: perSecond ? config.perSecondHRDecoder : config.decoder)
+        game = WaveGame(config: config.game, timing: perSecond ? config.perSecondHRGameTiming : config.gameTiming)
     }
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
 
-    /// Default remains Steven's original Morse behavior. The hybrid demo can
-    /// exclusively route classified symbols elsewhere, without changing detection.
+    /// The contextual demo uses classified symbols without feeding Morse.
+    /// Word Waves is a separate engine mode and never enters this routing path.
     public private(set) var morseEnabled = true
     private var morseNotBefore: Double?
     public var canSwitchMode: Bool {
-        !isPending && decoder.symbols.isEmpty && decoder.wordGapRemaining(now: now) == nil
+        config.mode == .morse && !isPending && !isSettling && decoder.symbols.isEmpty
+            && decoder.wordGapRemaining(now: now, holdForPhrase: composer.phraseCandidate != nil) == nil
             && composer.currentWord.isEmpty
     }
 
-    /// Never flush or speak a partial word while switching. The host must wait
-    /// for a clean boundary, and may discard queued breaths from before resume.
     @discardableResult
     public func setMorseRouting(_ enabled: Bool, notBefore: Double? = nil) -> Bool {
+        guard config.mode == .morse else { return false }
         guard enabled != morseEnabled else { return true }
         guard !isPending, enabled || canSwitchMode else { return false }
         if !enabled { _ = composer.handle(.idle) }
@@ -78,15 +109,56 @@ public final class BreathTalkEngine {
         return true
     }
 
+    /// The phrase shortcut waiting for its pause (Morse only): what will be spoken, when, and how long a new breath may
+    /// still start and keep spelling instead. Nil while a breath is forming: the phrase waits for it, so a countdown
+    /// would run to 0 and say "stay still" just as the user breathes to keep spelling.
+    public struct PhraseCountdown: Sendable, Equatable {
+        public var entry: VocabEntry
+        /// Seconds of stillness left before the phrase is spoken.
+        public var speaksIn: Double
+        /// Seconds left to start a breath that shows up before the phrase is spoken (detection lag taken off).
+        public var startBreathWithin: Double
+    }
+
+    public var phraseCountdown: PhraseCountdown? {
+        guard config.mode == .morse, morseEnabled, !isPending, decoder.symbols.isEmpty, let entry = composer.phraseCandidate,
+              let remaining = decoder.wordGapRemaining(now: now, holdForPhrase: true) else { return nil }
+        return PhraseCountdown(entry: entry, speaksIn: remaining, startBreathWithin: max(0, remaining - decoder.config.breathLag))
+    }
+
+    /// True while heart rate falls back after a breath that already counted (game mode): still pending, so the timers
+    /// wait, but the next breath should wait too, or it lands on this one's tail.
+    public var isRelaxing: Bool { inhaleStartedAt == nil && pipeline.detector.isRelaxing }
+
+    /// True while the detector is still measuring the resting noise level, so no breath can be found yet.
+    public var isSettling: Bool { sawSamples && pipeline.detector.sigma == nil }
+
+    /// Where the wave game's ball is: the breaths counted in this word, and the breath forming now.
+    public var ball: WaveGame.Ball {
+        let detector = pipeline.detector
+        let traceHeight = max(0, (detector.trace.last?.value ?? 0) / (detector.thresholdHigh ?? detector.config.minThresholdBpm))
+        if let held = inhaleStartedAt {
+            let leaning = config.timedClassifier.classify(.direct(start: held, end: now)).kind
+            return WaveGame.Ball(segment: game.breaths.count, forming: now - held, height: 1, leaning: leaning)
+        }
+        return WaveGame.Ball(segment: game.breaths.count, forming: detector.pendingSince.map { now - $0 }, height: traceHeight)
+    }
+
     public func handle(_ event: SourceEvent) -> [EngineOutput] {
         var out: [EngineOutput] = []
+        if config.mode == .game, !game.isDealt {
+            now = max(now, Playback.time(of: event))
+            out += deal()
+        }
         switch event {
         case .sample(let sample):
             now = max(now, sample.time)
+            sawSamples = true
             let source = pipeline.activeSignal
             let breaths = pipeline.ingest(sample)
             if let active = pipeline.activeSignal, active != source {
                 decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
+                game.timing = active == .hr ? config.perSecondHRGameTiming : config.gameTiming
                 out.append(.signalChanged(active))
             }
             for breath in breaths { out += accept(breath) }
@@ -109,20 +181,68 @@ public final class BreathTalkEngine {
         let classifier = breath.origin == .direct ? config.timedClassifier
             : pipeline.activeSignal == .hr ? config.perSecondHRClassifier : config.heartRateClassifier
         let symbol = classifier.classify(breath)
-        if morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true {
-            decoder.receive(symbol, at: breath.end)
+        switch config.mode {
+        case .morse:
+            if morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true {
+                decoder.receive(symbol, at: breath.end)
+            }
+            return [.symbol(symbol, breath)]
+        case .game:
+            return [.symbol(symbol, breath)] + play(game.receive(symbol, at: breath.end))
         }
-        return [.symbol(symbol, breath)]
     }
 
     private func advance() -> [EngineOutput] {
-        guard morseEnabled else { return [] }
+        switch config.mode {
+        case .morse:
+            guard morseEnabled else { return [] }
+            // The decoder hands a letter over on its own, so the next pass knows whether the word is now a shortcut.
+            var out: [EngineOutput] = []
+            var batch = decoder.tick(now: now, pending: isPending, holdForPhrase: composer.phraseCandidate != nil)
+            while !batch.isEmpty {
+                for decoded in batch {
+                    out.append(.decoded(decoded))
+                    if case .letter = decoded { out.append(.effect(.buzz)) }
+                    out += composer.handle(decoded).map(EngineOutput.effect)
+                }
+                guard case .letter = batch.last else { break }
+                batch = decoder.tick(now: now, pending: isPending, holdForPhrase: composer.phraseCandidate != nil)
+            }
+            return out
+        case .game:
+            // The new words shouldn't page past while the detector can't find breaths yet.
+            if isSettling {
+                game.hold(now: now)
+                return []
+            }
+            // A breath counted at its peak: the step and page timers start once heart rate is back down ("ready"),
+            // as they did when breaths counted there.
+            if isRelaxing { game.relax(now: now) }
+            return play(game.tick(now: now, pending: isPending))
+        }
+    }
+
+    /// Reports the game's events, speaking a picked word and dealing the next round's words.
+    private func play(_ events: [GameEvent]) -> [EngineOutput] {
         var out: [EngineOutput] = []
-        for decoded in decoder.tick(now: now, pending: isPending) {
-            out.append(.decoded(decoded))
-            if case .letter = decoded { out.append(.effect(.buzz)) }
-            out += composer.handle(decoded).map(EngineOutput.effect)
+        for event in events {
+            out.append(.game(event))
+            switch event {
+            case .picked(let choice, _):
+                out.append(.effect(.buzz))
+                out += composer.say(choice: choice).map(EngineOutput.effect)
+                out += deal()
+            case .idle:
+                composer.endSentence()
+                out += deal()
+            default:
+                break
+            }
         }
         return out
+    }
+
+    private func deal() -> [EngineOutput] {
+        [.game(game.deal(composer.wordChoices(), now: now))]
     }
 }

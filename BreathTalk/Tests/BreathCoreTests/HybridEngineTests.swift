@@ -2,6 +2,17 @@ import XCTest
 @testable import BreathCore
 
 final class HybridEngineTests: XCTestCase {
+    func testWordWavesCannotEnterContextMode() {
+        var config = BreathTalkEngine.Config.directInput
+        config.mode = .game
+        let e = BreathTalkEngine(config: config)
+        XCTAssertFalse(e.canSwitchMode)
+        XCTAssertFalse(e.setMorseRouting(false))
+        XCTAssertTrue(e.morseEnabled)
+        _ = e.handle(.tick(0))
+        XCTAssertTrue(e.game.isDealt)
+    }
+
     func testContextSymbolsDoNotBecomeMorseOrSpeech() {
         let e = BreathTalkEngine(config: .directInput)
         XCTAssertTrue(e.morseEnabled)

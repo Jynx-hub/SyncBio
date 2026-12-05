@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Observation
+import BreathCore
 import BreathLink
 import SensorBioSDK
 #if canImport(UIKit)
@@ -65,6 +66,18 @@ final class BridgeModel {
     }
     private(set) var log: [String] = []
 
+    /// The Mac's phrase board, sent when the phone links; empty until then (or from an older Mac).
+    private(set) var board: [BoardPhrase] = []
+    /// What SOS speaks, from the same message.
+    private(set) var emergency = ""
+    /// What the Mac is spelling now, and any phrase countdown. Shown as sent; the phone keeps no timer of its own.
+    private(set) var screen: ScreenState?
+    /// The countdown's starting seconds, for the ring (the first `speaksIn` seen for the highlighted phrase).
+    private(set) var countdownFrom: Int?
+
+    /// The Game tab's wave game, on the same band streams the Mac gets (or the hold button).
+    let game = GameModel()
+
     @ObservationIgnored private let forwarder = Forwarder()
     @ObservationIgnored private var link: BridgeClient?
     @ObservationIgnored private var recording: Task<Void, Never>?
@@ -87,6 +100,7 @@ final class BridgeModel {
         macAddress = defaults.string(forKey: "macAddress") ?? ""
         linkCode = defaults.string(forKey: "linkCode") ?? ""
         buzzIntensity = defaults.object(forKey: "buzzIntensity") as? Int ?? 50
+        game.buzzBand = { [weak self] in self?.buzz() }
     }
 
     /// Every scene-phase change. Each is sent to the Mac as an event, so `breathtalk inspect` can line gaps up with it.
@@ -164,6 +178,10 @@ final class BridgeModel {
         case .disconnected(let reason):
             macConnected = false
             macState = "Lost the Mac (\(reason)); retrying…"
+            board = []
+            emergency = ""
+            screen = nil
+            countdownFrom = nil
             if signingIn {
                 signingIn = false
                 wantsToken = true
@@ -177,6 +195,16 @@ final class BridgeModel {
                 note("The Mac couldn't get a sign-in token: \(reason)")
             case .buzz(let seconds):
                 buzz(seconds: seconds)
+            case .board(let phrases, let emergency):
+                board = phrases
+                self.emergency = emergency
+            case .screen(let state):
+                if state.phrase == nil {
+                    countdownFrom = nil
+                } else if state.phrase != screen?.phrase || countdownFrom == nil {
+                    countdownFrom = state.speaksIn
+                }
+                screen = state
             case .refused(let reason):
                 // Stop retrying with the same code; editing it (or tapping Reconnect) starts again.
                 link?.stop()
@@ -329,6 +357,13 @@ final class BridgeModel {
             .store(in: &subscriptions)
 
         let main = DispatchQueue.main
+        // The phone's own wave game (Game tab) reads the same streams, on the main queue.
+        let game = game
+        sensorBio.bbi.receive(on: main).sink { game.band(.bbi(t: $0.0, ms: $0.1)) }.store(in: &subscriptions)
+        sensorBio.ppg.receive(on: main).sink { game.band(.ppg(t: $0.0, value: Double($0.1))) }.store(in: &subscriptions)
+        sensorBio.snr.receive(on: main).sink { game.band(.snr(t: Int64($0.0), db: Double($0.1))) }.store(in: &subscriptions)
+        sensorBio.hr.receive(on: main).sink { game.band(.hr(t: Int64($0.0), bpm: $0.1)) }.store(in: &subscriptions)
+
         sensorBio.$session.receive(on: main)
             .sink { [weak self] session in self?.signedIn = session != nil; self?.sendStatus() }
             .store(in: &subscriptions)

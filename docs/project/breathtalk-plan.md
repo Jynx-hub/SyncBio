@@ -73,7 +73,7 @@ Grounding: across 21 users in the Dec 4 export, waking breathing runs 12 to 18 b
 - **After every breath:** relax the exhale and wait for the band to buzz ("ready").
 - **Gaps:** the letter ends after about 5 s of normal breathing. The word gap, and the shortcut-to-phrase trigger, is about 10 s.
 
-**Phrase board.** 12 phrases plus SOS, used as is and editable in the vocabulary.
+**Phrase board.** 13 phrases plus SOS, used as is and editable in the vocabulary. Screens list the core needs first: Yes, No, I'm in pain, I need water, Please help me, Please call the nurse.
 
 | Shortcut | Morse | Breaths | Says |
 |---|---|---|---|
@@ -84,6 +84,7 @@ Grounding: across 21 users in the Dec 4 export, waking breathing runs 12 to 18 b
 | R | `.-.` | 3 | Can you repeat that? |
 | Y | `-.--` | 4 | Yes |
 | P | `.--.` | 4 | I'm in pain |
+| H | `....` | 4 | Please help me |
 | B | `-...` | 4 | I need the bathroom |
 | C | `-.-.` | 4 | Please call the nurse |
 | F | `..-.` | 4 | Please get my family |
@@ -95,7 +96,7 @@ SOS `...---...` speaks "I need help now" twice and buzzes the band.
 Excluded as shortcuts: E and T (one breath, so a sigh could trigger them), A and I (real one-letter words) and S (part of SOS). "I need water" spelled out costs about 19 breaths; the shortcut costs 3.
 
 **Picking a phrase vs spelling.** There is no mode switch; three ways in:
-1. **Shortcut + pause.** Breathe "W", and the board highlights "I need water" with a 10 s countdown ring. Stay still and it speaks. A new deliberate breath cancels the countdown and continues as spelling.
+1. **Shortcut + pause.** Breathe "W", and the board highlights "I need water" with a countdown ring (10 s on the spacebar, 12 s after the letter shows on beats). Stay still and it speaks. A new deliberate breath cancels the countdown and continues as spelling. The screen says how long you have to *start* that breath, since heart rate shows one up to ~4.5 s late (built 2026-12-05, `bt/phrase-board`).
 2. **Suggestions while spelling.** Words and phrases narrow with each letter; `..--` accepts one.
 3. **Scan mode (fallback).** The board highlights each phrase in turn, and any deep breath picks it. For tired users, or if dots and dashes don't separate on real data.
 
@@ -116,6 +117,7 @@ Commands are resolved at the letter gap, so they don't collide with `?`/AR.
 **Timing:**
 - Letter gap = 5 s after "ready". After calibration it becomes clamp(1.2 × normal breath period, 4, 8) s.
 - Word gap / phrase trigger = 10 s. ACCEPT inserts the space anyway.
+- Heart-rate input (2026-12-05): word gap 16 s, phrase trigger 19 s after the last breath (once-a-second heart rate: 24 s / 28 s). The phrase trigger is longer so a breath begun up to ~7.5 s after the letter shows still keeps spelling; at 16 s a breath begun ~6 s in could lose to the phrase.
 
 **UI pacing:** after each event the screen shows "exhale…", then "ready", so two dots can't merge into a dash.
 
@@ -322,6 +324,7 @@ Then request a 1-day **raw** export (Data Download Jobs → Raw sensor data) and
   - Parser on fixture CSVs with blank merged cells.
 - **Game:** `ScriptedSource` follows the game's target schedule for "WATER". Expect every block hit, the word spoken, and labeled breaths that match the targets. A schedule with deliberate misses should score them as misses.
 - **Phrase board:** "W" plus a 10 s pause speaks "I need water". "W" plus another breath within 10 s continues spelling. Scan mode picks the highlighted phrase.
+  - Built (2026-12-05): `sim "W{PAUSE 12}"` speaks "I need water" during the pause, `sim "WA"` spells "wa", and `W{PAUSE 6}A` never speaks the phrase on seeds 1–10. Also checked through replay, recorded-session replay, heart rate alone and the live link with `fake-bridge`. Scan mode isn't built.
 - **Reply assist:**
   - Rules tests: yes/no detection; "water or juice?" → Water / Juice; slot codes resolve only inside the reply window, and `.-` still spells A.
   - Training-export JSONL matches OpenAI's chat fine-tune format.
