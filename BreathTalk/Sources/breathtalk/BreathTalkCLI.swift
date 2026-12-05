@@ -55,8 +55,8 @@ SCRIPTS (sim, sweep)
 OPTIONS
   --speed N        Playback speed for sim/replay (default 1; 0 = as fast as possible)
   --fast           Same as --speed 4
-  --speak          Say words out loud (off for now: words print as SPEAK lines)
-  --mute           Don't speak (the default for now)
+  --speak          Say words out loud (off for now, except in demo: words print as SPEAK lines)
+  --mute           Don't speak (the default for now; demo speaks unless --mute)
   --plain          One line per event instead of the live panel
   --volume V       Speech volume 0–1 (default 1)
   --noise X        sim: beat noise, 0 clean · 1 typical · 2+ hard (default 1)
@@ -89,6 +89,7 @@ LIVE (live, fake-bridge, token)
 
 DEMO (demo; see docs/project/demo-runbook.md)
   Opens on live's waiting screen; space starts the recording, which then stays on its last screen until q.
+  Speaks out loud by default, unlike the other commands; --mute silences it.
   --check          Dry run, muted and fast: when it settles, what it says and when, and a --from to use
   --from S         Start S seconds in; what comes before runs at once, silently, so the detector is settled
   --script "<s>"   No recording: a simulated band breathing the script (--noise, --missed, --seed as in sim)
@@ -243,9 +244,11 @@ struct BreathTalkCLI {
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
                      saveByDefault: Bool, buzz: (() -> Void)? = nil,
                      publish: ((BreathTalkEngine, String?) -> Void)? = nil,
-                     tag: String? = nil) async throws -> BreathTalkEngine {
+                     tag: String? = nil, speakByDefault: Bool = false) async throws -> BreathTalkEngine {
         // Silent by default for now (2026-12-05, Steven): words print as SPEAK lines. --speak says them out loud.
-        let mute = options.flag("mute") || !options.flag("speak")
+        // `demo` speaks by default: it stands in for the live demo in front of the room.
+        let speak = options.flag("speak")
+        let mute = options.flag("mute") || !(speak || speakByDefault)
         let plain = options.flag("plain") || !Terminal.isInteractive
         let volume = Float(try options.double("volume") ?? 1)
         // Challenge picks are practice at random targets, never what the user means to say.

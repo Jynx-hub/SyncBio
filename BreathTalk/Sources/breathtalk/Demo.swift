@@ -58,7 +58,8 @@ enum DemoCommands {
             if byte == UInt8(ascii: " ") || byte == 10 || byte == 13 { source.begin() }
             return byte != UInt8(ascii: "q") && byte != 4
         }, then: { source.stop() })
-        try await BreathTalkCLI.play(source, config: engine, options: &options, saveByDefault: false, tag: tag)
+        try await BreathTalkCLI.play(source, config: engine, options: &options, saveByDefault: false, tag: tag,
+                                     speakByDefault: true)
         Terminal.restore()
     }
 
