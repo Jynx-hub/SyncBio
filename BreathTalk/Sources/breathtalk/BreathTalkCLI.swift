@@ -15,6 +15,17 @@ USAGE
   breathtalk token            Check the SDK key by minting one sign-in token (not shown, never used)
   breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
   breathtalk board            Phrase shortcuts, commands, the Morse table and the wave game
+  breathtalk accuracy         Accuracy test: 20 prompted dots, dashes and short letters, scored and saved
+
+ACCURACY (accuracy [live|keys|sim|baseline|summary])
+  live (default) --name N  The band through the Bridge app; 5–6 minutes (--count 16 for under 5)
+  keys --name N            The same flow on the spacebar (a dry run, no band)
+  sim                      One simulated person through the same panel (not saved)
+  baseline                 Simulated people across noise 0–3 and 0%/2% missed beats (--trials per cell)
+  summary                  Rebuild and print the team table
+  --name N         First name or initials; results stay in local files
+  --count N        Targets (default 20)    --seed N  Deck seed (printed; random for live and keys)
+  --out DIR        Where results go (default sessions/accuracy, which git ignores)
 
 WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   Each round shows 4 words, each on its own wave line of 2 breaths: short (1–2 s deep inhale) is a narrow hill,
@@ -197,6 +208,8 @@ struct BreathTalkCLI {
         case "board":
             try options.checkAllUsed()
             printBoard()
+        case "accuracy":
+            try await AccuracyCommand.run(&options)
         default:
             throw CLIError("unknown command \"\(command)\"; run breathtalk help")
         }
