@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import runpy
 from breath_language import encode_responses
+from semantic_diversity import SemanticReplyOptimizer
 
 DEFAULT_SCRIPT = Path(__file__).resolve().parent.parent / 'speech_to_text_prediction'
 
@@ -14,6 +15,11 @@ class RyanAdapter:
     def __init__(self, script=DEFAULT_SCRIPT, *, namespace=None):
         self.namespace = (runpy.run_path(str(script), run_name='ryan_reply_assist')
                           if namespace is None else namespace)
+
+        self.optimizer = (SemanticReplyOptimizer(self.namespace['client'])
+                          if 'client' in self.namespace else None)
+        if namespace is None and self.optimizer is None:
+            raise RuntimeError('Ryan script must expose its OpenAI client')
 
     def listen(self):
         """Ryan's eight-second microphone capture and cloud transcription."""
@@ -26,6 +32,9 @@ class RyanAdapter:
         if len(transcript) > 4000:
             raise ValueError('transcript too long')
         self.namespace['history'].append('Other speaker: ' + transcript)
+        if self.optimizer is not None:
+            return self.optimizer.suggest(self.namespace['history'])
+        # Legacy injected namespace for offline tests only.
         replies = self.namespace['predict_responses']()
         if not isinstance(replies, list) or not all(isinstance(x, str) for x in replies):
             raise ValueError('Ryan response generator must return a list of strings')
