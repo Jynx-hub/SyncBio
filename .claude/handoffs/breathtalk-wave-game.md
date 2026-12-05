@@ -1,8 +1,8 @@
 # Handoff: Word Waves, the ball-on-the-lines breathing game (BreathTalk)
 
-**Status:** Phase 2 of 3 complete · **Last updated:** 2026-12-05
+**Status:** Phase 3 of 3 complete (all phases done; not committed) · **Last updated:** 2026-12-05
 **Repo / branch:** `/Users/stevenortega/SyncBio` · `breathtalk` (nothing committed yet)
-**Next up:** Phase 3: iPhone Bridge Game tab (SwiftUI Canvas waves, on-phone engine, hold-to-breathe).
+**Next up:** On device (Steven): Game tab with the band. Commit when Steven asks (`core:` / `cli:` / `bridge:`).
 **Plan:** `~/.claude/plans/modular-giggling-bird.md`
 
 ## The game
@@ -13,7 +13,7 @@ Each round offers 4 words. Each word has its own wave line of 2 breath hills: sh
 |---|-------|--------|
 | 1 | Core game in BreathCore + tests | ✅ done |
 | 2 | Terminal: `--game` panel, flags, board/README | ✅ done |
-| 3 | iPhone Bridge: Game tab (Canvas waves), on-phone engine, hold-to-breathe | 🔜 next |
+| 3 | iPhone Bridge: Game tab (Canvas waves), on-phone engine, hold-to-breathe | ✅ done |
 
 ## Phase 1: core game (2026-12-05)
 **Done**
@@ -68,3 +68,45 @@ Each round offers 4 words. Each word has its own wave line of 2 breath hills: sh
 
 **Gotchas**
 - `fake-bridge` needs `--game` too, so its simulated user follows game timing. Otherwise it waits out Morse's 16 s word gaps between words, and the Mac's 25 s page timer can turn the page first.
+
+## Phase 3: iPhone Game tab (2026-12-05)
+**Done**
+- `GameModel` runs its own `BreathTalkEngine` in game mode on the phone, with no Mac. SDK `bbi`, `ppg`, `snr` and `hr` go through a local `LiveSession`, the same band-clock mapping as on the Mac. A 20 Hz tick runs while the tab is on screen.
+- The **Hold to breathe** input uses the spacebar's timing, so the game works with no band and in the simulator.
+- Picks are spoken with `AVSpeechSynthesizer` (`.playback`, ducking others while it talks) and buzz the band.
+- `GameView` is styled after Steven's screenshot:
+  - a dark card with one colored wave line per word fanning out from the left (narrow hill = short, wide = long);
+  - a white ball that drifts toward the lines still possible, riding the hill of the side a held breath leans to;
+  - an orange countdown ring (settling, new words, next breath);
+  - the words said so far, the challenge score, Hold/Band input and an options menu (challenge, 8 words, new game).
+- The app has two tabs, **Bridge** and **Game**, and remembers the last one (`@AppStorage("tab")`). `project.yml` adds the `BreathCore` product.
+- `/code-review` (medium) found 8 issues, all fixed:
+  - Mac `--challenge` never saves the vocabulary.
+  - The hold button uses `@GestureState`, so a system-cancelled touch cancels the inhale instead of freezing the timers.
+  - The audio session is released after speech, so other apps' audio comes back up.
+  - `restart()` learns from the sentence in progress first.
+  - Seconds per word counts from the round's first words.
+  - A phrase's last word isn't offered right after it.
+  - `fake-bridge --replay --game` is accepted.
+  - An empty deal falls back to the seed list.
+
+**Files touched**
+- `BreathTalk/Bridge/Sources/{GameModel,GameView}.swift` (new)
+- `BreathTalk/Bridge/Sources/{BridgeApp,BridgeModel}.swift`
+- `BreathTalk/Bridge/{project.yml,README.md}`
+- Review fixes in `Composer`, `WaveGame`, `BreathTalkCLI` and `GameTests`
+
+**Verified by**
+- `swift test`: 136 pass.
+- `Bridge/Typecheck/typecheck.sh` passes.
+- `xcodebuild … -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` succeeds against the real SDK, and so does the simulator build.
+- Headless simulator (iPhone 17, `simctl boot/install/launch`, no Simulator window), screenshot of the Game tab: the lines, labels, ball, ring and hold button render. After 15 s it had already turned to page 2 on hold input, as designed.
+
+**Gotchas**
+- The type-check script compiles the Bridge sources for **macOS**, so iOS-only APIs (`AVAudioSession`) need `#if os(iOS)`.
+- The bundle id is `com.syncbio.breathtalk.bridge` (`Config/Base.xcconfig`). To open the simulator on the Game tab: `simctl spawn <udid> defaults write com.syncbio.breathtalk.bridge tab game`.
+- There's no CLI way to tap in the simulator, so the hold button itself was only exercised through the engine tests (`spacebarBreathsPickTwoWords`, `theBallFollowsAHeldBreath`).
+
+**Open (Steven, on device)**
+- Pair the band, open the Game tab, choose Band and start streaming. After the 30 s settle, breathe short·short and expect "Yes". Then play one challenge round.
+- The phone's settle uses the same detector as the Mac. If the band sends little `bbi`, it falls back to `hr`, then PPG, exactly as `breathtalk live` does.

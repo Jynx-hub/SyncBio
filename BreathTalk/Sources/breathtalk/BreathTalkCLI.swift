@@ -22,7 +22,7 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   left is the word, spoken right away. Stay still and new words come; the next round follows what you said.
   --game           Play the wave game instead of Morse
   --choices N      4 words a round (2 breaths each, default) or 8 (3 breaths each)
-  --challenge      One word per round is the target; keeps score
+  --challenge      One word per round is the target; keeps score (never saves the vocabulary)
   In sim scripts, [..] [-.] breathes short·short, then long·short.
 
 SCRIPTS (sim, sweep)
@@ -33,7 +33,8 @@ SCRIPTS (sim, sweep)
 OPTIONS
   --speed N        Playback speed for sim/replay (default 1; 0 = as fast as possible)
   --fast           Same as --speed 4
-  --mute           Don't speak; print SPEAK lines instead
+  --speak          Say words out loud (off for now: words print as SPEAK lines)
+  --mute           Don't speak (the default for now)
   --plain          One line per event instead of the live panel
   --volume V       Speech volume 0–1 (default 1)
   --noise X        sim: beat noise, 0 clean · 1 typical · 2+ hard (default 1)
@@ -148,6 +149,9 @@ struct BreathTalkCLI {
                 target = .discover
             }
             let code = try LiveCommands.linkCode(&options)
+            // The simulated user waits for what the Mac will show: letters in Morse, picks in the wave game.
+            var engine = BreathTalkEngine.Config()
+            try applyGame(&options, to: &engine)
             var samples: [SensorSample]
             let label: String
             if let path = options.string("replay") {
@@ -161,9 +165,6 @@ struct BreathTalkCLI {
                 physiology.missedBeatRate = try options.double("missed") ?? 0
                 let seedValue = try options.int("seed") ?? 1
                 guard seedValue >= 0 else { throw CLIError("--seed must be 0 or more") }
-                // The simulated user waits for what the Mac will show: letters in Morse, picks in the wave game.
-                var engine = BreathTalkEngine.Config()
-                try applyGame(&options, to: &engine)
                 let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: UInt64(seedValue), engine: engine)
                 samples = simulation.events.compactMap { if case .sample(let s) = $0 { s } else { nil } }
                 label = "\"\(script)\""
@@ -204,10 +205,12 @@ struct BreathTalkCLI {
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
                      saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws -> BreathTalkEngine {
-        let mute = options.flag("mute")
+        // Silent by default for now (2026-12-05, Steven): words print as SPEAK lines. --speak says them out loud.
+        let mute = options.flag("mute") || !options.flag("speak")
         let plain = options.flag("plain") || !Terminal.isInteractive
         let volume = Float(try options.double("volume") ?? 1)
-        let save = saveByDefault ? !options.flag("no-save") : options.flag("save")
+        // Challenge picks are practice at random targets, never what the user means to say.
+        let save = (saveByDefault ? !options.flag("no-save") : options.flag("save")) && !config.game.challenge
         let vocabURL = options.string("vocab").map { URL(fileURLWithPath: $0) } ?? JSONVocabularyStore.defaultURL()
         try options.checkAllUsed()
 

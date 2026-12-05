@@ -102,6 +102,15 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(out.last == .picked(WaveChoice(text: "w6", isPhrase: false, pattern: [.dash, .dot, .dash]), hit: nil))
     }
 
+    @Test func wordTimesIncludeEarlierPages() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        _ = game.tick(now: 25, pending: false)
+        _ = game.receive(short, at: 30)
+        _ = game.receive(short, at: 33)
+        #expect(game.score.secondsPerWord == 33)
+    }
+
     @Test func challengeScoresHitsAndMisses() {
         var game = WaveGame(config: WaveGame.Config(challenge: true, seed: 7))
         _ = game.deal(six, now: 0)
@@ -140,6 +149,14 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         vocabulary.learnWord("i", previous: nil)
         vocabulary.learnWord("cold", previous: "i")
         #expect(vocabulary.choices(after: "i").first?.text == "cold")
+    }
+
+    @Test func aPhrasesLastWordIsntOfferedRightAfterIt() {
+        let composer = Composer(store: InMemoryVocabularyStore())
+        _ = composer.say(choice: WaveChoice(text: "I need water", isPhrase: true, pattern: [.dot, .dot]))
+        let next = composer.wordChoices().map { $0.text.lowercased() }
+        #expect(!next.contains("water"))
+        #expect(!next.contains("i need water"))
     }
 
     @Test func thePickedWordIsSpokenAndLearned() {

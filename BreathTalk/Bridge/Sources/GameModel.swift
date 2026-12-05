@@ -56,11 +56,17 @@ final class GameModel {
     @ObservationIgnored private let started: ContinuousClock.Instant
     @ObservationIgnored private var heldSince: Double?
     @ObservationIgnored private let speech = AVSpeechSynthesizer()
+    #if os(iOS)
+    @ObservationIgnored private let speechSession = SpeechSession()
+    #endif
     @ObservationIgnored private let store = JSONVocabularyStore(url: JSONVocabularyStore.defaultURL())
 
     init() {
         started = clock.now
         engine = Self.makeEngine(input: .hold, challenge: false, eightWords: false, store: store)
+        #if os(iOS)
+        speech.delegate = speechSession
+        #endif
         refresh()
     }
 
@@ -80,6 +86,8 @@ final class GameModel {
 
     /// A fresh game with the current settings (the detector settles again on band input).
     func restart() {
+        // Learn from the sentence in progress before it's dropped (a sentence said twice becomes a phrase).
+        engine.composer.endSentence()
         engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, store: store)
         session = LiveSession()
         heldSince = nil
@@ -112,6 +120,14 @@ final class GameModel {
         guard let start = heldSince else { return }
         heldSince = nil
         handle(.breath(.direct(start: start, end: max(now, start + 0.05))))
+    }
+
+    /// The press was taken away (a tab switch, Control Center, a call): drop the inhale instead of counting it.
+    func cancelPress() {
+        guard heldSince != nil else { return }
+        heldSince = nil
+        message = "Breath cancelled"
+        handle(.activity(false, at: now))
     }
 
     private func handle(_ event: SourceEvent) {
@@ -175,3 +191,16 @@ final class GameModel {
         speech.speak(AVSpeechUtterance(string: text))
     }
 }
+
+#if os(iOS)
+/// Lets other apps' audio come back up once the voice has finished.
+private final class SpeechSession: NSObject, AVSpeechSynthesizerDelegate {
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { release(synthesizer) }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { release(synthesizer) }
+
+    private func release(_ synthesizer: AVSpeechSynthesizer) {
+        guard !synthesizer.isSpeaking else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+#endif

@@ -77,9 +77,13 @@ public final class Composer {
 
     // MARK: The wave game
 
-    /// Word options for the wave game after what's been said so far, best first (the word just said is left out).
+    /// Word options for the wave game after what's been said so far, best first. What was just said is left out, and so
+    /// is its last word ("water" after "I need water"). Never empty: the seed list stands in if nothing is left.
     public func wordChoices() -> [VocabEntry] {
-        vocabulary.choices(after: lastWord, excluding: Set(sentence.suffix(1).map { $0.lowercased() }), now: clock())
+        var excluded = Set(sentence.suffix(1).map { $0.lowercased() })
+        if let lastWord { excluded.insert(lastWord) }
+        let choices = vocabulary.choices(after: lastWord, excluding: excluded, now: clock())
+        return choices.isEmpty ? SeedVocabulary.entries() : choices
     }
 
     /// Speaks a word or phrase the wave game picked, learning from it as spelling would.

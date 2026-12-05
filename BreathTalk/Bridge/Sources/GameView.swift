@@ -6,7 +6,8 @@ import BreathCore
 struct GameView: View {
     @Bindable var game: GameModel
     var bridge: BridgeModel
-    @State private var pressing = false
+    /// Resets by itself when the system takes the touch away, unlike a flag set in `onChanged`.
+    @GestureState private var pressing = false
 
     static let palette: [Color] = [
         Color(red: 0.18, green: 0.83, blue: 0.75), Color(red: 0.98, green: 0.57, blue: 0.24),
@@ -29,6 +30,7 @@ struct GameView: View {
         .background(Color(red: 0.06, green: 0.08, blue: 0.14).ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .task { await game.run() }
+        .onDisappear { game.cancelPress() }
     }
 
     private var header: some View {
@@ -148,17 +150,14 @@ struct GameView: View {
                 .frame(height: 76)
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { _ in
-                            if !pressing {
-                                pressing = true
-                                game.pressBegan()
-                            }
-                        }
-                        .onEnded { _ in
-                            pressing = false
-                            game.pressEnded()
-                        }
+                        .updating($pressing) { _, isPressing, _ in isPressing = true }
+                        // A finished press counts as a breath; `pressing` resets after this, so the cancel below
+                        // finds nothing left to cancel.
+                        .onEnded { _ in game.pressEnded() }
                 )
+                .onChange(of: pressing) { _, isPressing in
+                    if isPressing { game.pressBegan() } else { game.cancelPress() }
+                }
             Text(String(format: "Short: let go before %.1f s. Long: keep holding.", game.longFrom))
                 .font(.caption)
                 .foregroundStyle(.secondary)

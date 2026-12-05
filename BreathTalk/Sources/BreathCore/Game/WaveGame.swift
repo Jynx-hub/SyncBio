@@ -85,7 +85,8 @@ public struct WaveGame: Sendable {
         public var streak = 0
         public var bestStreak = 0
         public var picks = 0
-        /// From each round's words appearing to the pick, summed.
+        /// From a round's first words appearing (a new sentence, or after a word) to the pick, summed; pages and
+        /// restarts in between count.
         public var seconds = 0.0
 
         public init() {}
@@ -127,7 +128,10 @@ public struct WaveGame: Sendable {
     public private(set) var isDealt = false
     /// Every word option for the current context, best first; pages are slices of it.
     private var options: [VocabEntry] = []
+    /// When this page appeared, or the ball last went back; the page timer counts from here.
     private var dealtAt = 0.0
+    /// When this round's first words appeared, for timing words.
+    private var roundStartedAt = 0.0
     /// End of the last breath counted in this word.
     private var lastBreath: Double?
     /// The last breath or pick, for the idle rule.
@@ -174,6 +178,7 @@ public struct WaveGame: Sendable {
     public mutating func deal(_ options: [VocabEntry], now: Double) -> GameEvent {
         self.options = options
         isDealt = true
+        roundStartedAt = now
         return show(page: 0, now: now)
     }
 
@@ -218,6 +223,7 @@ public struct WaveGame: Sendable {
     /// Holds every timer at `now` (the detector is still measuring the resting noise level, so no breath can count).
     public mutating func hold(now: Double) {
         dealtAt = now
+        roundStartedAt = now
         lastActivity = now
         if lastBreath != nil { lastBreath = now }
     }
@@ -244,7 +250,7 @@ public struct WaveGame: Sendable {
 
     private mutating func scorePick(_ index: Int, at time: Double) -> Bool? {
         score.picks += 1
-        score.seconds += max(0, time - dealtAt)
+        score.seconds += max(0, time - roundStartedAt)
         guard let target else { return nil }
         let hit = index == target
         if hit {

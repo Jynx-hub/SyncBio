@@ -26,7 +26,7 @@ swift run breathtalk board             # phrase shortcuts, commands, Morse table
 swift test
 ```
 
-Useful flags: `--fast` (4× speed), `--speed 0` (as fast as possible), `--mute`, `--plain` (one line per event), `--noise 0|1|2`. Run `swift run breathtalk help` for the rest.
+Useful flags: `--fast` (4× speed), `--speed 0` (as fast as possible), `--speak` (say words out loud; off for now, so words print as SPEAK lines), `--plain` (one line per event), `--noise 0|1|2`. Run `swift run breathtalk help` for the rest.
 
 ## How to breathe it
 
