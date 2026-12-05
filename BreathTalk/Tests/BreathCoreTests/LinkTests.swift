@@ -158,6 +158,11 @@ import Testing
         #expect(spoken(SessionLog.events(try delivered("W", packet: 0.5, sharedStamps: false))) == ["I need water"])
     }
 
+    @Test func aShortcutAndAPauseSpeakThroughTheLinkAndAnotherBreathKeepsSpelling() throws {
+        #expect(spoken(SessionLog.events(try delivered("W{PAUSE 12}", packet: 1, sharedStamps: false))) == ["I need water"])
+        #expect(spoken(SessionLog.events(try delivered("WA", packet: 1, sharedStamps: false))) == ["wa"])
+    }
+
     @Test func beatTimesStayInOrderWithPerBeatStamps() throws {
         var session = LiveSession()
         var last = -Double.infinity

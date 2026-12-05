@@ -7,7 +7,8 @@ import Testing
 
     /// Feeds symbols at the given times, then ticks every 0.1 s until `end`. Returns outputs with their times.
     private func decode(_ breaths: [(Symbol, Double)], until end: Double, config: MorseDecoder.Config = .heartRate,
-                        pending: (Double) -> Bool = { _ in false }) -> [(DecoderOutput, Double)] {
+                        pending: (Double) -> Bool = { _ in false },
+                        holdForPhrase: Bool = false) -> [(DecoderOutput, Double)] {
         var decoder = MorseDecoder(config: config)
         var out: [(DecoderOutput, Double)] = []
         var queue = breaths
@@ -17,7 +18,7 @@ import Testing
                 decoder.receive(next.0, at: next.1)
                 queue.removeFirst()
             }
-            out += decoder.tick(now: t, pending: pending(t)).map { ($0, t) }
+            out += decoder.tick(now: t, pending: pending(t), holdForPhrase: holdForPhrase).map { ($0, t) }
             t = (t * 10 + 1).rounded() / 10
         }
         return out
@@ -81,5 +82,40 @@ import Testing
         let out = decode([(dot, 1)], until: 40)
         #expect(out.map(\.0) == [.letter("E"), .wordGap, .idle])
         #expect(abs(out[2].1 - 31) < 0.05)
+    }
+
+    @Test func aPhraseShortcutWaitsForTheLongerPhraseGap() {
+        // W = .--, last breath ends at 9 s: the letter shows at 16 s; a word gap at 25 s, a phrase gap at 28 s.
+        let breaths = [(dot, 1.0), (dash, 5.0), (dash, 9.0)]
+        let word = decode(breaths, until: 35)
+        let phrase = decode(breaths, until: 35, holdForPhrase: true)
+        #expect(word.map(\.0) == [.letter("W"), .wordGap])
+        #expect(phrase.map(\.0) == [.letter("W"), .wordGap])
+        #expect(abs(word[1].1 - 25) < 0.05)
+        #expect(abs(phrase[1].1 - 28) < 0.05)
+    }
+
+    @Test func aBreathInsideThePhraseGapKeepsSpelling() {
+        // A next dot ends at 26 s: past the plain word gap (25 s), still inside the phrase gap (28 s).
+        let out = decode([(dot, 1), (dash, 5), (dash, 9), (dot, 26)], until: 35, holdForPhrase: true)
+        #expect(out.map(\.0) == [.letter("W"), .letter("E")])
+    }
+
+    @Test func aLetterIsReportedOnItsOwn() {
+        // Even when a late tick finds both gaps passed, the word gap waits for the next tick, after the caller has
+        // added the letter and can say whether the word is a shortcut.
+        var decoder = MorseDecoder(config: .heartRate)
+        decoder.receive(dot, at: 1)
+        #expect(decoder.tick(now: 30, pending: false) == [.letter("E")])
+        #expect(decoder.tick(now: 30, pending: false) == [.wordGap])
+    }
+
+    @Test func phraseGapsAllowForDetectionLag() {
+        for config in [MorseDecoder.Config.heartRate, .perSecondHeartRate, .direct] {
+            #expect(config.phraseGap >= config.wordGap)
+            #expect(config.phraseGap < config.idleAfter)
+            #expect(config.phraseGap - config.breathLag > config.letterGap, "some window to keep spelling")
+        }
+        #expect(MorseDecoder.Config.direct.phraseGap == 10, "spacebar keeps the plan's 10 s")
     }
 }
