@@ -46,4 +46,67 @@ import Testing
         let replay = ReplaySource(name: "sim.csv", samples: samples)
         #expect(spoken(replay.allEvents()) == ["hi"])
     }
+
+    // Gate G2: a shortcut and a pause speak the phrase; another breath keeps spelling.
+
+    /// Each spoken phrase with the engine time it was spoken, for a script's simulated user.
+    private func speeches(_ script: String, seed: UInt64 = 1) throws -> (spoken: [(String, Double)], letters: [Double]) {
+        let simulation = try BreathSimulation.run(script: script, seed: seed)
+        let engine = BreathTalkEngine(composer: Composer(store: InMemoryVocabularyStore()))
+        var spoken: [(String, Double)] = [], letters: [Double] = []
+        for event in simulation.events {
+            for output in engine.handle(event) {
+                if case .effect(.speak(let text)) = output { spoken.append((text, engine.now)) }
+                if case .decoded(.letter) = output { letters.append(engine.now) }
+            }
+        }
+        return (spoken, letters)
+    }
+
+    @Test func wThenAPauseSpeaksWaterBeforeThePauseEnds() throws {
+        let run = try speeches("W{PAUSE 12}")
+        #expect(run.spoken.map(\.0) == ["I need water"])
+        // The simulated user reacts 0.8 s after the letter shows, then stays still for 12 s.
+        let letter = try #require(run.letters.first), speech = try #require(run.spoken.first?.1)
+        #expect(speech < letter + 0.8 + 12, "spoken during the pause, not after it")
+    }
+
+    @Test func wThenAnotherBreathKeepsSpelling() throws {
+        let run = try speeches("WA")
+        #expect(run.letters.count == 2)
+        #expect(run.spoken.map(\.0) == ["wa"])
+    }
+
+    /// The second breath starts ~6.8 s after "W" shows, inside the window the screen promises (~7.5 s on beats).
+    /// Before the phrase gap, the phrase could fire while that breath was still being detected.
+    @Test(arguments: 1...10)
+    func aLateSecondBreathStillKeepsSpelling(seed: UInt64) throws {
+        let run = try speeches("W{PAUSE 6}A", seed: seed)
+        #expect(!run.spoken.map(\.0).contains("I need water"))
+        #expect(run.spoken.count == 1, "one word, spelled")
+    }
+
+    @Test func replaySpeaksWaterAndKeepsSpelling() throws {
+        for (script, expected) in [("W{PAUSE 12}", ["I need water"]), ("WA", ["wa"])] {
+            let simulation = try BreathSimulation.run(script: script, seed: 1)
+            let samples = simulation.events.compactMap { if case .sample(let s) = $0 { s } else { nil } }
+            #expect(spoken(ReplaySource(name: "sim.csv", samples: samples).allEvents()) == expected)
+        }
+    }
+
+    @Test func theCountdownPromisesOnlyWhatDetectionCanKeep() throws {
+        let simulation = try BreathSimulation.run(script: "W", seed: 1)
+        let engine = BreathTalkEngine(composer: Composer(store: InMemoryVocabularyStore()))
+        var countdowns: [BreathTalkEngine.PhraseCountdown] = []
+        for event in simulation.events {
+            _ = engine.handle(event)
+            if let countdown = engine.phraseCountdown { countdowns.append(countdown) }
+        }
+        let first = try #require(countdowns.first)
+        #expect(first.entry.text == "I need water")
+        #expect(abs(first.speaksIn - 12) < 0.5, "19 s phrase gap, letter shown at 7 s")
+        #expect(abs(first.startBreathWithin - 7.5) < 0.5)
+        #expect(countdowns.allSatisfy { $0.startBreathWithin <= $0.speaksIn })
+        #expect(engine.phraseCountdown == nil, "gone once spoken")
+    }
 }

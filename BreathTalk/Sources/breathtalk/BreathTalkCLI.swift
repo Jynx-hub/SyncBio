@@ -146,7 +146,9 @@ struct BreathTalkCLI {
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
             LiveCommands.quitOnQ { source.stop() }
-            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz)
+            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz,
+                           publish: { source.show(ScreenState(engine: $0, lastSpoken: $1),
+                                                  board: BoardPhrase.board(for: $0.composer.vocabulary)) })
             Terminal.restore()
             if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
             if let failure = source.failure { throw CLIError(failure) }
@@ -217,7 +219,8 @@ struct BreathTalkCLI {
 
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
-                     saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws -> BreathTalkEngine {
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil,
+                     publish: ((BreathTalkEngine, String?) -> Void)? = nil) async throws -> BreathTalkEngine {
         // Silent by default for now (2026-12-05, Steven): words print as SPEAK lines. --speak says them out loud.
         let mute = options.flag("mute") || !options.flag("speak")
         let plain = options.flag("plain") || !Terminal.isInteractive
@@ -232,7 +235,7 @@ struct BreathTalkCLI {
         let engine = BreathTalkEngine(config: config, composer: Composer(store: store))
         let speaker: Speaker = mute ? RecordingSpeaker() : AVSpeaker(volume: volume)
         let display: Display = plain ? PlainDisplay() : PanelDisplay()
-        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz).run(source)
+        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, publish: publish).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
@@ -360,8 +363,8 @@ struct BreathTalkCLI {
         print("  First round: \(PhraseBoard.gameOrder.prefix(4).joined(separator: " · ")). Stay still for new words.\n")
         print("PHRASES: breathe the shortcut, then pause until the word ends, with nothing said yet")
         for phrase in PhraseBoard.phrases {
-            let code = phrase.shortcut.compactMap { MorseTable.code(for: $0) }.joined(separator: " ")
-            print("  \(phrase.shortcut.padding(toLength: 3, withPad: " ", startingAt: 0)) \(code.padding(toLength: 8, withPad: " ", startingAt: 0)) \(phrase.text)")
+            let breaths = "\(phrase.breaths) breath\(phrase.breaths == 1 ? "" : "s")"
+            print("  \(phrase.shortcut.padding(toLength: 3, withPad: " ", startingAt: 0)) \(phrase.code.padding(toLength: 8, withPad: " ", startingAt: 0)) \(breaths.padding(toLength: 10, withPad: " ", startingAt: 0)) \(phrase.text)")
         }
         print("  SOS ...---...  \"\(PhraseBoard.emergency)\" (twice)\n")
         print("COMMANDS")

@@ -15,12 +15,16 @@ final class Runner {
     let display: Display
     /// Buzzes the band (live only).
     let buzz: (() -> Void)?
+    /// Shows the engine's state somewhere else, with the last thing spoken (live: the phone's talk screen).
+    let publish: ((BreathTalkEngine, String?) -> Void)?
 
-    init(engine: BreathTalkEngine, speaker: Speaker, display: Display, buzz: (() -> Void)? = nil) {
+    init(engine: BreathTalkEngine, speaker: Speaker, display: Display, buzz: (() -> Void)? = nil,
+         publish: ((BreathTalkEngine, String?) -> Void)? = nil) {
         self.engine = engine
         self.speaker = speaker
         self.display = display
         self.buzz = buzz
+        self.publish = publish
     }
 
     /// Runs until the source ends. Returns everything spoken.
@@ -46,6 +50,7 @@ final class Runner {
                 display.status = reporter.statusLine
             }
             display.frame(engine)
+            publish?(engine, spoken.last)
         }
         if let reporter {
             for notice in reporter.takeNotices() { display.note(notice, engine: engine) }

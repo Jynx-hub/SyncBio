@@ -80,6 +80,23 @@ public final class BreathTalkEngine {
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
 
+    /// The phrase shortcut waiting for its pause (Morse only): what will be spoken, when, and how long a new breath may
+    /// still start and keep spelling instead. Nil while a breath is forming: the phrase waits for it, so a countdown
+    /// would run to 0 and say "stay still" just as the user breathes to keep spelling.
+    public struct PhraseCountdown: Sendable, Equatable {
+        public var entry: VocabEntry
+        /// Seconds of stillness left before the phrase is spoken.
+        public var speaksIn: Double
+        /// Seconds left to start a breath that shows up before the phrase is spoken (detection lag taken off).
+        public var startBreathWithin: Double
+    }
+
+    public var phraseCountdown: PhraseCountdown? {
+        guard config.mode == .morse, !isPending, decoder.symbols.isEmpty, let entry = composer.phraseCandidate,
+              let remaining = decoder.wordGapRemaining(now: now, holdForPhrase: true) else { return nil }
+        return PhraseCountdown(entry: entry, speaksIn: remaining, startBreathWithin: max(0, remaining - decoder.config.breathLag))
+    }
+
     /// True while the detector is still measuring the resting noise level, so no breath can be found yet.
     public var isSettling: Bool { sawSamples && pipeline.detector.sigma == nil }
 
@@ -143,11 +160,17 @@ public final class BreathTalkEngine {
     private func advance() -> [EngineOutput] {
         switch config.mode {
         case .morse:
+            // The decoder hands a letter over on its own, so the next pass knows whether the word is now a shortcut.
             var out: [EngineOutput] = []
-            for decoded in decoder.tick(now: now, pending: isPending) {
-                out.append(.decoded(decoded))
-                if case .letter = decoded { out.append(.effect(.buzz)) }
-                out += composer.handle(decoded).map(EngineOutput.effect)
+            var batch = decoder.tick(now: now, pending: isPending, holdForPhrase: composer.phraseCandidate != nil)
+            while !batch.isEmpty {
+                for decoded in batch {
+                    out.append(.decoded(decoded))
+                    if case .letter = decoded { out.append(.effect(.buzz)) }
+                    out += composer.handle(decoded).map(EngineOutput.effect)
+                }
+                guard case .letter = batch.last else { break }
+                batch = decoder.tick(now: now, pending: isPending, holdForPhrase: composer.phraseCandidate != nil)
             }
             return out
         case .game:

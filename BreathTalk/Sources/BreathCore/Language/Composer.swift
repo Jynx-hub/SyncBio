@@ -33,9 +33,10 @@ public final class Composer {
         self.clock = clock
     }
 
-    /// Loads the vocabulary from `store`, falling back to the seed list.
+    /// Loads the vocabulary from `store`, falling back to the seed list. A saved one gets any newer board phrases.
     public convenience init(store: VocabularyStore, clock: @escaping () -> Date = Date.init) {
-        self.init(vocabulary: Vocabulary(data: store.load() ?? .seed()), store: store, clock: clock)
+        let data = store.load()?.addingMissingBoardPhrases() ?? .seed()
+        self.init(vocabulary: Vocabulary(data: data), store: store, clock: clock)
     }
 
     /// The phrase that will be spoken at the word gap if no other breath comes first.

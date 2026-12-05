@@ -20,28 +20,39 @@ public struct MorseDecoder: Sendable {
     public struct Config: Sendable {
         /// Quiet time after "ready" that closes a letter.
         public var letterGap: Double
-        /// Quiet time that closes a word and triggers a phrase shortcut.
+        /// Quiet time that closes a word.
         public var wordGap: Double
+        /// Quiet time that closes a word that is a phrase shortcut ("W"), speaking the phrase. Longer than `wordGap` where
+        /// breaths show up late, so a next breath started inside the promised window still keeps spelling.
+        public var phraseGap: Double
+        /// How long after it starts a breath can take to show up. A breath must start this long before the phrase gap
+        /// ends to cancel the phrase; the screen shows that window.
+        public var breathLag: Double
         /// Quiet time that ends the sentence.
         public var idleAfter = 30.0
         /// At most this many uncertain breaths are flipped at once when looking for a valid letter.
         public var maxFlips = 3
 
-        public init(letterGap: Double, wordGap: Double) {
+        public init(letterGap: Double, wordGap: Double, phraseGap: Double? = nil, breathLag: Double = 0) {
             self.letterGap = letterGap
             self.wordGap = wordGap
+            self.phraseGap = max(wordGap, phraseGap ?? wordGap)
+            self.breathLag = breathLag
         }
 
         /// Breaths found in heart rate. A slow dash crosses the detector's threshold up to ~4.5 s after it starts (heart
         /// lag, filter delay, waiting for the next beat), so the plan's 5 s / 10 s don't fit:
         /// - letter gap 7 s: "ready", ~1 s to react, ~4.5 s to show, with margin;
         /// - word gap 16 s: the letter shows at 7 s, then ~1 s to react, up to ~3 s to finish a normal breath, ~4.5 s.
-        public static let heartRate = Config(letterGap: 7, wordGap: 16)
+        /// - phrase gap 19 s: the phrase is spoken ~12 s after the letter shows, and a breath started up to ~7 s after it
+        ///   still shows up in time to keep spelling (at 16 s, one started ~6 s after the letter could lose).
+        public static let heartRate = Config(letterGap: 7, wordGap: 16, phraseGap: 19, breathLag: 4.5)
 
         /// Breaths found in the band's once-a-second heart rate, which the band averages over a few seconds: each breath
         /// shows up to ~4 s later than on beats, so the next breath of a letter needs longer before the gap closes. 12 s
         /// keeps letters whole with 4 s of averaging in synthetic runs; 10 s split them.
-        public static let perSecondHeartRate = Config(letterGap: 12, wordGap: 24)
+        /// The phrase gap allows for ~4 s more lag, and stays under `idleAfter`.
+        public static let perSecondHeartRate = Config(letterGap: 12, wordGap: 24, phraseGap: 28, breathLag: 8.5)
 
         /// Breaths timed directly (spacebar): no detection lag, so the plan's 5 s / 10 s.
         public static let direct = Config(letterGap: 5, wordGap: 10)
@@ -70,23 +81,31 @@ public struct MorseDecoder: Sendable {
         return max(0, config.letterGap - (now - last))
     }
 
-    /// Seconds until the word gap, or nil when no word is open.
-    public func wordGapRemaining(now: Double) -> Double? {
+    /// Seconds until the word gap, or nil when no word is open. `holdForPhrase`: the word so far is a phrase shortcut.
+    public func wordGapRemaining(now: Double, holdForPhrase: Bool = false) -> Double? {
         guard wordOpen || !symbols.isEmpty, let last = lastBreathEnd else { return nil }
-        return max(0, config.wordGap - (now - last))
+        return max(0, gap(holdForPhrase) - (now - last))
     }
 
-    public mutating func tick(now: Double, pending: Bool) -> [DecoderOutput] {
+    /// The word gap to wait for: longer when the word so far is a phrase shortcut.
+    public func gap(_ holdForPhrase: Bool) -> Double { holdForPhrase ? config.phraseGap : config.wordGap }
+
+    /// A letter is reported on its own: the caller adds it to the word, then ticks again, so whether the word is now a
+    /// phrase shortcut (`holdForPhrase`) is known before the word gap is checked.
+    public mutating func tick(now: Double, pending: Bool, holdForPhrase: Bool = false) -> [DecoderOutput] {
         guard let last = lastBreathEnd, !pending else { return [] }
         let quiet = now - last
         var out: [DecoderOutput] = []
         if !symbols.isEmpty, quiet >= config.letterGap {
             let resolved = Self.resolve(symbols, maxFlips: config.maxFlips)
             symbols = []
-            if case .letter = resolved { wordOpen = true }
+            if case .letter = resolved {
+                wordOpen = true
+                return [resolved]
+            }
             out.append(resolved)
         }
-        if symbols.isEmpty, wordOpen, quiet >= config.wordGap {
+        if symbols.isEmpty, wordOpen, quiet >= gap(holdForPhrase) {
             wordOpen = false
             out.append(.wordGap)
         }

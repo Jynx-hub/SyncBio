@@ -39,7 +39,7 @@ band ──Bluetooth──▶ iPhone (this app) ──Wi-Fi, one JSON line per b
    2. Tap **Sign in**. The Mac mints the token.
    3. Tap **Pair a band**, and press the band's button when it blinks.
 4. Tap **Start streaming**. Beats should climb about once a second, on the phone and on the Mac's `phone` line.
-5. Breathe. Each letter buzzes the band, and each word is spoken on the Mac.
+5. Breathe. Each letter buzzes the band, and each word is spoken on the Mac. Once linked, the Bridge tab shows **Talk** (the word, the letter's dots and dashes, what's been said) and the **Phrase board**. Breathe a shortcut with nothing said yet and its row lights up with the Mac's countdown: stay still to say it, or breathe within the seconds shown to keep spelling.
 
 Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathtalk replay` on that file replays it exactly as the model saw it, which is how we retune on real data.
 
@@ -69,6 +69,7 @@ The app remembers which tab was open.
 | `project.yml` | xcodegen spec: SDK pinned at exactly 7.0.0, plus this repo's `BreathLink` and `BreathCore` packages |
 | `Sources/BridgeModel.swift` | Mac link, SDK sign-in, pairing, recording, stream forwarding (`bbi`, `ppg`, `snr`, `hr`, `rr`), band/app events, buzz |
 | `Sources/BridgeView.swift` | The Bridge tab |
+| `Sources/PhraseBoardView.swift` | The Bridge tab's Talk and Phrase board sections, from the Mac's `board` and `screen` messages |
 | `Sources/GameModel.swift` | The Game tab's engine on the phone: band streams or the hold button in, words spoken, band buzzed |
 | `Sources/GameView.swift` | The Game tab: wave lines on a Canvas, the ball, the countdown ring, the hold button |
 | `Config/` | Signing (your team goes in the gitignored `Signing.local.xcconfig`) |

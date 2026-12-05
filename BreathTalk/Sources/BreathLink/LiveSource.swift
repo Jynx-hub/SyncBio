@@ -45,6 +45,11 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     private var lastCodeCheck: Double?
     private var listeningPort: UInt16?
     private var failureReason: String?
+    /// The talk screen and phrase board last sent; nil means the next `show` sends it (a phone just linked).
+    private var lastScreen: ScreenState?
+    private var lastBoard: [BoardPhrase]?
+    /// The board to send a phone that links before the first `show`.
+    private var board = BoardPhrase.board
     private var continuation: AsyncStream<SourceEvent>.Continuation?
 
     public init(config: Config = Config(), tokenProvider: TokenProvider?) {
@@ -113,6 +118,21 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     /// Buzzes the band to confirm a letter.
     public func buzz() {
         sendToPhone(.buzz(seconds: 1))
+    }
+
+    /// Shows the talk screen and phrase board on the phone. Each is sent only when it changed, so a countdown sends
+    /// about one message a second. Sent in the caller's order, so the phone never ends on an older screen.
+    public func show(_ screen: ScreenState, board: [BoardPhrase]? = nil) {
+        let (newBoard, newScreen): ([BoardPhrase]?, ScreenState?) = lock.withLock {
+            if let board { self.board = board }
+            let newBoard = self.board != lastBoard ? self.board : nil
+            lastBoard = self.board
+            let newScreen = screen != lastScreen ? screen : nil
+            lastScreen = screen
+            return (newBoard, newScreen)
+        }
+        if let newBoard { sendToPhone(.board(phrases: newBoard, emergency: PhraseBoard.emergency)) }
+        if let newScreen { sendToPhone(.screen(newScreen)) }
     }
 
     /// Adds a line to the notices (the panel's log), for things the caller wants shown once the panel is up.
@@ -219,6 +239,14 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         }
         if let replaced { server.close(replaced) }
         receive(hello)
+        // The board first, so the phone has the rows before a screen highlights one. The screen is left to the next
+        // `show` (within a tick), so it can't overtake a newer one.
+        let board: [BoardPhrase] = lock.withLock {
+            lastBoard = self.board
+            lastScreen = nil
+            return self.board
+        }
+        sendToPhone(.board(phrases: board, emergency: PhraseBoard.emergency))
         note("bridge on \(device) linked (Sensor Bio SDK \(sdk))")
     }
 

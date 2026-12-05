@@ -214,7 +214,8 @@ final class PanelDisplay: Display {
         var status = engine.isPending ? "\(yellow)breathing in…\(reset)" : "\(green)ready\(reset)"
         if let remaining = engine.decoder.letterGapRemaining(now: now) {
             status += String(format: " · letter closes in %.1f s", remaining)
-        } else if let remaining = engine.decoder.wordGapRemaining(now: now), !composer.currentWord.isEmpty {
+        } else if let remaining = engine.decoder.wordGapRemaining(now: now, holdForPhrase: composer.phraseCandidate != nil),
+                  !composer.currentWord.isEmpty {
             status += String(format: " · word ends in %.1f s", remaining)
         }
         lines.append("status  " + status)
@@ -225,9 +226,12 @@ final class PanelDisplay: Display {
         let suggestions = Describe.suggestions(composer)
         lines.append("next    " + (suggestions.isEmpty ? "\(dim)–\(reset)" : suggestions)
                      + "\(dim)   ..-- accept · ---. next · .-.- speak all\(reset)")
-        if let phrase = composer.phraseCandidate, let remaining = engine.decoder.wordGapRemaining(now: now) {
-            lines.append("phrase  \(bold)\(phrase.shortcut ?? "") → \"\(phrase.text)\"\(reset) in \(Int(remaining.rounded(.up))) s"
-                         + "\(dim) (breathe again to keep spelling)\(reset)")
+        if let countdown = engine.phraseCountdown {
+            let phrase = countdown.entry
+            let within = Int(countdown.startBreathWithin.rounded(.down))
+            let keep = within > 0 ? "breathe within \(within) s to keep spelling" : "stay still"
+            lines.append("phrase  \(bold)\(phrase.shortcut ?? "") → \"\(phrase.text)\"\(reset) in \(Int(countdown.speaksIn.rounded(.up))) s"
+                         + "\(dim) · \(keep)\(reset)")
         } else {
             lines.append("phrase  \(dim)\(PhraseBoard.phrases.map { "\($0.shortcut) \($0.text)" }.prefix(6).joined(separator: " · ")) …\(reset)")
         }

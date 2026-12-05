@@ -33,7 +33,8 @@ Useful flags: `--fast` (4× speed), `--speed 0` (as fast as possible), `--speak`
 - **Dot:** a deep 1–2 s inhale. **Dash:** a slow 5–6 s inhale. Relax the exhale after each one, then go again once it shows up ("ready").
 - **Letters and words:** a letter ends after a pause of 7 s (5 s with the spacebar). The word ends and is spoken after 16 s (10 s with the spacebar).
 - **Commands:** `..--` accepts the highlighted suggestion, `---.` highlights the next one, `.-.-` says the whole sentence again. `...---...` (or S·O·S) says "I need help now" twice.
-- **Phrase shortcuts** work at the start of a sentence: N No · M Please move me · W I need water · U I'm uncomfortable · R Can you repeat that? · Y Yes · P I'm in pain · B I need the bathroom · C Please call the nurse · F Please get my family · L I love you · TY Thank you.
+- **Phrase shortcuts** work at the start of a sentence: Y Yes · N No · P I'm in pain · W I need water · H Please help me · C Please call the nurse · M Please move me · U I'm uncomfortable · R Can you repeat that? · B I need the bathroom · F Please get my family · L I love you · TY Thank you.
+- **Phrase or spelling:** breathe a shortcut and stay still, and the phrase is spoken: 19 s after the last breath on beats (about 12 s after the letter shows), 10 s with the spacebar. Breathe again inside the window the panel shows ("breathe within N s to keep spelling") and you keep spelling instead. The phrase waits longer than a plain word because heart rate shows a breath up to ~4.5 s after it starts.
 
 ## Word Waves
 
@@ -79,7 +80,7 @@ Each run is saved to `sessions/accuracy/<name>-<time>.json`, which git ignores. 
 2. Run `swift run breathtalk live` on the Mac. It listens on port 7468 and advertises itself over Bonjour.
 3. Open the Bridge app on an iPhone on the same Wi-Fi and type in the **link code** the panel shows (once; it stays the same on this Mac). Then sign in, pair the band, and tap Start streaming. [`Bridge/README.md`](Bridge/README.md) has the setup.
 
-The phone sends one JSON line per beat (`{"type":"bbi","t":…,"ms":812}`), and the Mac sends back a `buzz` for each letter. Until a connection sends the link code, the Mac ignores it, so another device on the same Wi-Fi can't get a sign-in token, inject beats, or push the phone off.
+The phone sends one JSON line per beat (`{"type":"bbi","t":…,"ms":812}`), and the Mac sends back a `buzz` for each letter. The Mac also sends the phrase board when the phone links (`{"type":"board","phrases":[{"shortcut":"W","code":".--","text":"I need water"},…],"text":"I need help now"}`) and a `screen` message whenever what it's spelling changes (`{"type":"screen","screen":{"word":"W","symbols":"","said":[],"phrase":"W","speaksIn":9,"breatheWithin":5,"ready":true}}`). An older build on either side ignores types it doesn't know. Until a connection sends the link code, the Mac ignores it, so another device on the same Wi-Fi can't get a sign-in token, inject beats, or push the phone off.
 
 Band timestamps are mapped onto the Mac's clock. The unit is learned from how fast they advance, so beats are held for the first ~5 s (inside the 30 s settle anyway). The offset comes from the fastest delivery. Beats that share one packet stamp are spaced by their intervals. Each run is recorded to `sessions/live-….ndjson`, and `breathtalk replay` on that file replays it exactly as the model saw it.
 
