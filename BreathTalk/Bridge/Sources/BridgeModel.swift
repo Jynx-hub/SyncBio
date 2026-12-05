@@ -16,7 +16,17 @@ final class BridgeModel {
         case activity
         /// `recordMeditation` for up to an hour, in case the band only streams beats in a meditation.
         case meditation
+        /// `startCoherence` for up to an hour: an activity recording that runs the coherence library on live beats.
+        /// Offered only while the org has it (`isCoherenceAvailable`).
+        case coherence
+        /// `recordDetailedBiometrics` for up to an hour.
+        case detailed
         var id: String { rawValue }
+    }
+
+    /// Where the app stands, from SwiftUI's scene phase.
+    enum AppPhase: String {
+        case active, inactive, background
     }
 
     // The Mac
@@ -45,7 +55,10 @@ final class BridgeModel {
 
     // Streaming
     var mode: Mode = .activity
+    private(set) var coherenceAvailable = false
     private(set) var streaming = false
+    /// When the app last went to the background mid-stream: iOS suspends the link to the Mac, so the stream has a gap.
+    private(set) var backgroundedWhileStreaming: Date?
     private(set) var stats = StreamStats()
     var buzzIntensity: Int {
         didSet { UserDefaults.standard.set(buzzIntensity, forKey: "buzzIntensity") }
@@ -58,6 +71,7 @@ final class BridgeModel {
     @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
     @ObservationIgnored private var wantsToken = false
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var lastCoherenceNote: (at: Date, stage: String, reason: String)?
     /// Stable, random and opaque, as the SDK asks: the first registration creates the account, later ones sign the
     /// same user back in.
     @ObservationIgnored private let userId: String
@@ -73,6 +87,16 @@ final class BridgeModel {
         macAddress = defaults.string(forKey: "macAddress") ?? ""
         linkCode = defaults.string(forKey: "linkCode") ?? ""
         buzzIntensity = defaults.object(forKey: "buzzIntensity") as? Int ?? 50
+    }
+
+    /// Every scene-phase change. Each is sent to the Mac as an event, so `breathtalk inspect` can line gaps up with it.
+    func phaseChanged(_ phase: AppPhase) {
+        event("app.\(phase.rawValue)")
+        switch phase {
+        case .active: becameActive()
+        case .background: if streaming { backgroundedWhileStreaming = Date() }
+        case .inactive: break
+        }
     }
 
     /// Launch and every return to the foreground.
@@ -233,10 +257,12 @@ final class BridgeModel {
     func startStreaming() {
         guard recording == nil else { return }
         streaming = true
+        backgroundedWhileStreaming = nil
         forwarder.reset()
         setScreenAwake(true)
         sendStatus()
         let mode = self.mode
+        event("recording.start", "mode=\(mode.rawValue)")
         recording = Task { [weak self] in
             do {
                 switch mode {
@@ -244,6 +270,10 @@ final class BridgeModel {
                     try await sensorBio.recordActivity(activityName: "BreathTalk", minDuration: 0)
                 case .meditation:
                     try await sensorBio.recordMeditation(duration: 3600, minDuration: 0, sessionName: "BreathTalk")
+                case .coherence:
+                    try await sensorBio.startCoherence(activityName: "BreathTalk", duration: 3600, minDuration: 0)
+                case .detailed:
+                    try await sensorBio.recordDetailedBiometrics(duration: 3600, minDuration: 0)
                 }
             } catch is CancellationError {
             } catch {
@@ -259,6 +289,7 @@ final class BridgeModel {
     }
 
     private func recordingEnded() {
+        event("recording.end")
         recording = nil
         streaming = false
         setScreenAwake(false)
@@ -322,11 +353,55 @@ final class BridgeModel {
         sensorBio.$worn.receive(on: main)
             .sink { [weak self] value in self?.worn = value; self?.sendStatus() }
             .store(in: &subscriptions)
+
+        // Band connection events, for lining stream gaps up on the Mac.
+        sensorBio.deviceConnected.receive(on: main)
+            .sink { [weak self] in self?.event("band.connected") }
+            .store(in: &subscriptions)
+        sensorBio.deviceFullyConfigured.receive(on: main)
+            .sink { [weak self] in self?.event("band.configured") }
+            .store(in: &subscriptions)
+        sensorBio.deviceDisconnected.receive(on: main)
+            .sink { [weak self] _ in self?.event("band.disconnected") }
+            .store(in: &subscriptions)
+
+        sensorBio.$isCoherenceAvailable.receive(on: main)
+            .sink { [weak self] available in
+                guard let self else { return }
+                coherenceAvailable = available
+                if !available, mode == .coherence, !streaming { mode = .activity }
+            }
+            .store(in: &subscriptions)
+        sensorBio.coherence.receive(on: main)
+            .sink { [weak self] reading in self?.coherenceReading(reading) }
+            .store(in: &subscriptions)
+    }
+
+    /// Coherence readings come with every beat and once a second; the Mac gets one every 10 s, or when the stage or
+    /// reason changes. Its beat count and beat age are an independent check on how many beats the band delivers.
+    private func coherenceReading(_ reading: SB_CoherenceReading) {
+        let stage = String(describing: reading.stage)
+        let reason = String(describing: reading.reason)
+        let now = Date()
+        if let last = lastCoherenceNote, last.stage == stage, last.reason == reason, now.timeIntervalSince(last.at) < 10 { return }
+        lastCoherenceNote = (now, stage, reason)
+        func value(_ x: Double?, _ format: String) -> String { x.map { String(format: format, $0) } ?? "-" }
+        link?.send(.note("coherence stage=\(stage) reason=\(reason) alignment=\(value(reading.alignment, "%.2f"))"
+                         + " bpm=\(value(reading.breathsPerMinute, "%.1f")) beats=\(reading.acceptedBeats)"
+                         + " artifact=\(String(format: "%.2f", reading.artifactRatio))"
+                         + " beatAgeMs=\(reading.lastBeatAgeMs.map(String.init) ?? "-")"))
     }
 
     private func sendStatus() {
         link?.send(.status(BandStatus(signedIn: signedIn, band: bandDescription, streaming: streaming,
                                       battery: battery, worn: worn)))
+    }
+
+    /// Tells the Mac something happened, with the phone's time (a note sent from the background arrives late), in the
+    /// form `breathtalk inspect` reads: `event <name> t=<epoch ms>[ <detail>]`. Not added to the on-screen log.
+    private func event(_ name: String, _ detail: String? = nil) {
+        let ms = Int64((Date().timeIntervalSince1970 * 1000).rounded())
+        link?.send(.note(EventNote(name: name, phoneMs: ms, detail: detail).text))
     }
 
     private func note(_ text: String) {

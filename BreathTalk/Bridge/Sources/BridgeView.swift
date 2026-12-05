@@ -104,8 +104,17 @@ struct BridgeView: View {
             Picker("Recording", selection: $model.mode) {
                 Text("Activity").tag(BridgeModel.Mode.activity)
                 Text("Meditation").tag(BridgeModel.Mode.meditation)
+                if model.coherenceAvailable {
+                    Text("Coherence").tag(BridgeModel.Mode.coherence)
+                }
+                Text("Detailed biometrics").tag(BridgeModel.Mode.detailed)
             }
             .disabled(model.streaming)
+            if let when = model.backgroundedWhileStreaming {
+                Label("The app went to the background at \(when.formatted(date: .omitted, time: .standard)) while streaming, so the stream paused. Keep the app in front.",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
             if model.streaming {
                 Button("Stop streaming", role: .destructive) { model.stopStreaming() }
             } else {
@@ -124,7 +133,7 @@ struct BridgeView: View {
         } header: {
             Text("Stream")
         } footer: {
-            Text("Beats and heart rate should climb about once a second. If beats stay at 0, stop and try another recording; the Mac falls back to heart rate.")
+            Text("Beats and heart rate should climb about once a second. If beats stay at 0, stop and try another recording; the Mac falls back to heart rate, then PPG. Keep the app in front and the phone near the band.")
         }
     }
 

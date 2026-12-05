@@ -21,8 +21,13 @@ public class SB_SDK: @unchecked Sendable {
     @Published public internal(set) var connected = false
     @Published public internal(set) var batteryLevel: Int?
     @Published public internal(set) var worn: Bool?
+    @Published public internal(set) var isCoherenceAvailable = false
 
     public let reauthenticationRequired = PassthroughSubject<Void, Never>()
+    public let deviceDisconnected = PassthroughSubject<String, Never>()
+    public let deviceConnected = PassthroughSubject<Void, Never>()
+    public let deviceFullyConfigured = PassthroughSubject<Void, Never>()
+    public let coherence = PassthroughSubject<SB_CoherenceReading, Never>()
     public let hr = PassthroughSubject<(Int, Int), Never>()
     public let rr = PassthroughSubject<(Int, Int), Never>()
     public let snr = PassthroughSubject<(Int, Float), Never>()
@@ -42,6 +47,11 @@ public class SB_SDK: @unchecked Sendable {
     @MainActor public func recordActivity(activityName: String, minDuration: TimeInterval) async throws {}
     @MainActor public func recordMeditation(duration: TimeInterval, minDuration: TimeInterval, sessionName: String? = nil,
                                             sessionNameAlreadyExists: Bool = false) async throws {}
+    @MainActor public func recordDetailedBiometrics(duration: TimeInterval, minDuration: TimeInterval) async throws {}
+    @MainActor public func startCoherence(activityName: String, settings: SB_CoherenceSettings = .default,
+                                          duration: TimeInterval = SB_CoherenceSettings.defaultDuration,
+                                          minDuration: TimeInterval) async throws {}
+    public func endCoherence() {}
     public func finishCurrentRecording() {}
 }
 
@@ -94,4 +104,35 @@ public enum SB_PairingState: Equatable, Sendable {
 
 public enum SB_PairingFailure: Equatable, Sendable {
     case bluetoothOff, scanTimeout, connectTimeout, connectionLost, notConfirmed, deviceUnavailable
+}
+
+public enum SB_CoherenceStage: Sendable, Equatable { case collecting, provisional, established }
+
+public enum SB_CoherenceReason: Sendable, Equatable { case learning, rebuilding, waitingFresh, holdSteady, lowVariation, early, active }
+
+public struct SB_CoherenceReading: Sendable, Equatable {
+    public let elapsedSeconds: TimeInterval
+    public let isReady: Bool
+    public let stage: SB_CoherenceStage
+    public let reason: SB_CoherenceReason
+    public let alignment: Double?
+    public let referenceAlignment: Double?
+    public let breathsPerMinute: Double?
+    public let progress: Double
+    public let maturityProgress: Double
+    public let variationMs: Double
+    public let artifactRatio: Double
+    public let acceptedBeats: Int
+    public let historySeconds: Double
+    public let lastBeatAgeMs: Int?
+}
+
+public struct SB_CoherenceSettings: Sendable, Equatable, Codable {
+    public var inhaleSeconds: Double = 5
+    public var exhaleSeconds: Double = 5
+    public var highMin: Double = 0.6
+    public var mediumMin: Double = 0.35
+    public var displayFullScale: Double = 0.9
+    public static let `default` = SB_CoherenceSettings()
+    public static let defaultDuration: TimeInterval = 300
 }

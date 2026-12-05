@@ -55,3 +55,23 @@ SDK 7.0.0 (`SDK_INTERFACE.md` in the Xcode DerivedData checkout of `mobile_senso
 
 ## Report back
 Per task: files changed, tests added, test count, anything skipped and why. Then which signal source looks best from the fixtures.
+
+## Status (2026-12-05): tasks 1-4 done on `breathtalk`, not pushed
+| # | Task | Commit |
+|---|------|--------|
+| 1 | Forward `hr`/`rr` | `d3f535d` |
+| 2 | HR detector path + `--signal` | `2d3f66c` |
+| 3 | PPG beats on the Mac | `a1e4467` |
+| 4 | `inspect`, Bridge events, coherence/detailed modes | the commit after `a1e4467` |
+
+Tests 86 → 114 (`swift test`). `Bridge/Typecheck/typecheck.sh` passes (the script now finds modules with the newer SwiftPM layout). The unsigned `xcodebuild` passes against the real SDK 7.0.0.
+
+**Decisions and things learned**
+- Auto source: beats while they arrive at ≥ 0.5/s, else `hr`, else PPG beats. The first choice waits 3 s; a change must hold 5 s. While `hr` is the source the engine uses its own dot/dash cutoff (inhale 2.8 s) and 12/24 s letter/word gaps, because the band's averaging delays and stretches every breath.
+- How much the band averages `hr` decides whether the HR path can tell dots from dashes. In synthetic runs, 2 s averaging separates them well (d′ 3.3) and 4 s barely does (d′ 1.1). The first real `hr` session should settle this: compare `hr` against `bbi` in the same session.
+- PPG on the band is zero-mean, opens each stretch with a ~1e6 transient, and its stamps are exactly 80 ms apart with no duplicates. On last night's session the detector chose inverted pulses.
+- Phone events go to the Mac as notes, `event <name> t=<phone ms>[ detail]`. `inspect` places them by phone time. The Mac records `event link.disconnected` itself.
+
+**Open**
+- On device: run each recording mode for 2 min. `breathtalk inspect` each session; keep the mode with the best `bbi` coverage.
+- Whether `startCoherence`/`recordDetailedBiometrics` accept `duration: 3600` and stream `bbi`/`ppg` is untested. Stop cancels the recording, so nothing uploads.

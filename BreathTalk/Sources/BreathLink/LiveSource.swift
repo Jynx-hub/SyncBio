@@ -177,6 +177,8 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
                 pendingPeers[id] = nil
                 guard phone?.id == id else { return false }
                 phone = nil
+                // In the recording too, so `breathtalk inspect` can tell a dropped link from a band that went quiet.
+                recorder?.record(.note(EventNote(name: "link.disconnected", detail: reason).text), at: now)
                 return true
             }
             if wasPhone { note("phone disconnected: \(reason)") }

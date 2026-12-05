@@ -11,6 +11,7 @@ USAGE
   breathtalk replay <file>    Replay a raw sensor CSV (beat-to-beat intervals), or a recorded live session (.ndjson)
   breathtalk live             The live band, through the Bridge app on an iPhone (same Wi-Fi as this Mac)
   breathtalk fake-bridge ["<script>"]  Stand in for the iPhone: stream generated beats and heart rate to breathtalk live
+  breathtalk inspect <file>   A recorded live session's streams: counts, gaps, coverage, battery, band and phone events
   breathtalk token            Check the SDK key by minting one sign-in token (not shown, never used)
   breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
   breathtalk board            Phrase shortcuts, commands and the Morse table
@@ -50,6 +51,7 @@ LIVE (live, fake-bridge, token)
   --code NNNNNN    live, fake-bridge: the link code (default: the one saved for this Mac, shown by live)
   --host H         fake-bridge: connect to this address instead of finding the Mac over Bonjour
   --replay FILE    fake-bridge: stream a raw sensor CSV instead of a script
+  --gap S          inspect: shortest gap reported, in seconds (default 1)
   --streams LIST   fake-bridge, sim, sweep: which band streams to send, from bbi,hr,snr,ppg (fake-bridge
                    default bbi,hr,snr; sim and sweep follow --signal); hr and ppg are made from the beats
 """
@@ -161,6 +163,12 @@ struct BreathTalkCLI {
             }
             try options.checkAllUsed()
             try await FakeBridge.run(target: target, code: code, samples: samples, label: label)
+        case "inspect":
+            guard let path = options.positional.first else { throw CLIError("inspect needs a recorded session (.ndjson)") }
+            let gap = try options.double("gap") ?? 1
+            guard gap.isFinite, gap > 0 else { throw CLIError("--gap must be more than 0 seconds") }
+            try options.checkAllUsed()
+            try Inspect.run(path: path, gap: gap)
         case "token":
             try await LiveCommands.checkToken(&options)
         case "sweep":

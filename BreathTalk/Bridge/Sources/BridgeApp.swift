@@ -15,9 +15,14 @@ struct BridgeApp: App {
     var body: some Scene {
         WindowGroup {
             BridgeView(model: model)
-                // The SDK wants its session checked on launch and every time the app comes back (7.0.0).
+                // The SDK wants its session checked on launch and every return (7.0.0); the Mac logs every change.
                 .onChange(of: scenePhase, initial: true) { _, phase in
-                    if phase == .active { model.becameActive() }
+                    switch phase {
+                    case .active: model.phaseChanged(.active)
+                    case .inactive: model.phaseChanged(.inactive)
+                    case .background: model.phaseChanged(.background)
+                    @unknown default: break
+                    }
                 }
         }
     }

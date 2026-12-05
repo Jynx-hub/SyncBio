@@ -47,7 +47,8 @@ Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathta
 
 - **"The Mac turned the phone away."** The link code doesn't match. Type the one on the Mac's panel and tap Reconnect.
 - **The Mac isn't found.** Check the phone and Mac are on the same Wi-Fi. Venue Wi-Fi often stops devices from seeing each other. If so, turn on the iPhone's hotspot, join it from the Mac, and type the address `live` prints into the app's Mac field.
-- **Beats stay at 0 while streaming.** Stop, pick **Meditation**, and start again. Whether the band streams beats during an activity recording is the first thing to learn on a real band.
+- **Beats stay at 0 while streaming.** Stop, pick another recording (**Meditation**, **Coherence** if your org has it, **Detailed biometrics**) and start again. Meanwhile the Mac falls back to the band's heart rate, then to beats it finds in the raw PPG; its log says `source → hr` or `source → ppg`.
+- **The stream keeps stopping.** Keep the app in front (a warning shows if it went to the background mid-stream), the phone within about a metre of the band, and the band charged. Then run `breathtalk inspect sessions/live-….ndjson`: it lists each stream's gaps next to the band, app and link events around them.
 - **The buzz is too weak or too strong.** Use **Test buzz** and change the strength. The SDK doesn't document the range; the app assumes 0–100.
 - **Sign-in fails with a 401.** The SDK key on the Mac is wrong, revoked or expired. Run `breathtalk token` to see the exact error.
 
@@ -56,9 +57,9 @@ Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathta
 | Path | What it is |
 |---|---|
 | `project.yml` | xcodegen spec: SDK pinned at exactly 7.0.0, plus this repo's `BreathLink` package |
-| `Sources/BridgeModel.swift` | Mac link, SDK sign-in, pairing, recording, stream forwarding, buzz |
+| `Sources/BridgeModel.swift` | Mac link, SDK sign-in, pairing, recording, stream forwarding (`bbi`, `ppg`, `snr`, `hr`, `rr`), band/app events, buzz |
 | `Sources/BridgeView.swift` | The one screen |
 | `Config/` | Signing (your team goes in the gitignored `Signing.local.xcconfig`) |
 | `Typecheck/` | A stand-in for the SDK's published interface, so `typecheck.sh` can check the sources on a Mac without Xcode |
 
-**Status:** the app builds against the real SDK 7.0.0 (unsigned, `xcodebuild -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO`, 2026-12-04). It hasn't been signed or run on a phone yet.
+**Status:** the app builds against the real SDK 7.0.0 (unsigned, `xcodebuild -scheme BreathTalkBridge -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`, last on 2026-12-05 with heart rate, events and the coherence/detailed modes). The coherence and detailed modes haven't been run on a band yet.
