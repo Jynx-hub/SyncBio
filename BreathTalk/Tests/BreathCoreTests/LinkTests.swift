@@ -117,33 +117,13 @@ import Testing
         return events.flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
     }
 
-    /// What the bridge would send for a simulated user breathing `script`: the band delivers a packet every
-    /// `packet` seconds, each arriving 50–300 ms later (in order, as over one TCP stream) on a Mac clock that started
-    /// `macHeadStart` s earlier.
+    /// What the bridge would send for a simulated user breathing `script` (see `SessionLog.synthetic`).
     private func delivered(_ script: String, packet: Double, sharedStamps: Bool, seed: UInt64 = 1,
                            streams: Set<HeartSignal> = [.bbi]) throws -> [SessionLog.Record] {
         var physiology = SyntheticPhysiology.Config()
         physiology.streams = streams
-        let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: seed)
-        let epoch: Int64 = 1_764_900_000_000
-        let macHeadStart = 42.0
-        var rng = SeededRandom(seed: 11)
-        var latency: [Double: Double] = [:]
-        var records: [SessionLog.Record] = [SessionLog.Record(at: 0.5, message: .hello(device: "test", sdk: "7.0.0", code: nil))]
-        for case .sample(let sample) in simulation.events {
-            let sent = (sample.time / packet).rounded(.up) * packet
-            if latency[sent] == nil { latency[sent] = Double.random(in: 0.05...0.3, using: &rng) }
-            let arrival = macHeadStart + sent + latency[sent]! + Double(records.count) * 1e-6
-            let stamp = epoch + Int64(((sharedStamps ? sent : sample.time) * 1000).rounded())
-            let message: BridgeMessage = switch sample {
-            case .bbi(_, let ms): .bbi(t: stamp, ms: Int(ms.rounded()))
-            case .snr(_, let db): .snr(t: stamp / 1000, db: db)
-            case .ppg(_, let value): .ppg(t: stamp, value: value)
-            case .hr(_, let bpm): .hr(t: stamp / 1000, bpm: Int(bpm.rounded()))
-            }
-            records.append(SessionLog.Record(at: arrival, message: message))
-        }
-        return records
+        return try SessionLog.synthetic(script, physiology: physiology, seed: seed, packet: packet, sharedStamps: sharedStamps,
+                                        device: "test")
     }
 
     @Test func batchedDeliveryStillSpellsHi() throws {

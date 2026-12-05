@@ -59,3 +59,44 @@ import Testing
         #expect(SessionLog.frames([hello(at: 1)])[0].status?.hasPrefix("iPhone 16 (Wi-Fi)") == true)
     }
 }
+
+@Suite struct DemoCheckTests {
+    @Test func syntheticWSaysINeedWater() throws {
+        let records = try SessionLog.synthetic("W")
+        #expect(records.first?.message == .hello(device: "simulated band", sdk: "7.0.0", code: nil))
+        let report = DemoCheck.run(records)
+        #expect(report.spoken.map(\.text) == ["I need water"])
+        #expect(report.passes)
+        let first = try #require(report.firstSymbolAt)
+        let settled = try #require(report.settledAt)
+        #expect(settled < first)
+        if let from = report.suggestedFrom {
+            #expect(from > 0 && from < first)
+        }
+        #expect(report.summary.contains("speaks \"I need water\""))
+    }
+
+    @Test func timeShiftKeepsTheResult() throws {
+        let records = try SessionLog.synthetic("HI")
+        let shifted = SessionLog.shifted(records, by: 100)
+        let a = DemoCheck.run(records), b = DemoCheck.run(shifted)
+        #expect(a.spoken.map(\.text) == ["hi"])
+        #expect(b.spoken.map(\.text) == a.spoken.map(\.text))
+        for (x, y) in zip(a.spoken, b.spoken) { #expect(abs(x.at - y.at) < 0.2) }
+        #expect(abs((a.firstSymbolAt ?? 0) - (b.firstSymbolAt ?? 0)) < 0.2)
+        let times = SessionLog.events(shifted).map { event -> Double in
+            switch event {
+            case .tick(let t): t
+            case .sample(let sample): sample.time
+            default: 0
+            }
+        }
+        #expect(times.first! >= 100)
+    }
+
+    @Test func aSessionWithNoBeatsFailsTheCheck() {
+        let report = DemoCheck.run([SessionLog.Record(at: 1, message: .hello(device: "x", sdk: "7.0.0", code: nil))])
+        #expect(!report.passes)
+        #expect(report.summary.contains("NEVER SETTLED"))
+    }
+}
