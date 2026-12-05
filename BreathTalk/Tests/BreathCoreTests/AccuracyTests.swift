@@ -303,3 +303,79 @@ import Testing
         #expect(events.first == .warmedUp)
     }
 }
+
+/// Saving runs and the team table.
+@Suite struct AccuracyStoreTests {
+    static func report(_ person: String, source: AccuracyReport.Source = .live, correct: Int, of total: Int, count: Int? = nil,
+                       minutesAgo: Double = 0) -> AccuracyReport {
+        let trials = (0..<total).map { i in
+            AccuracyScoringTests.trial(i < correct ? "E" : "T", [.dot], seconds: 10, index: i)
+        }
+        return AccuracyReport(person: person, date: Date(timeIntervalSince1970: 1_800_000_000 - minutesAgo * 60), source: source,
+                              signal: "auto", activeSignal: "bbi", classifier: .init(feature: "inhale", cutoff: 2.25),
+                              decoderLetterGap: 7, deckSeed: 42, count: count ?? total, trials: trials)
+    }
+
+    static func temporaryDirectory() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("accuracy-tests-\(UUID().uuidString)")
+    }
+
+    @Test func aRunRoundTrips() throws {
+        let dir = Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let report = Self.report("Ryan", correct: 3, of: 4)
+        let url = try AccuracyStore.save(report, in: dir)
+        #expect(url.lastPathComponent.hasPrefix("ryan-") && url.pathExtension == "json")
+        let (loaded, skipped) = AccuracyStore.loadAll(in: dir)
+        #expect(skipped.isEmpty)
+        #expect(loaded == [report])
+    }
+
+    @Test func badFilesAreSkipped() throws {
+        let dir = Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try AccuracyStore.save(Self.report("A", correct: 1, of: 1), in: dir)
+        try Data("{ not json".utf8).write(to: dir.appendingPathComponent("broken.json"))
+        var future = Self.report("B", correct: 1, of: 1)
+        future.version = AccuracyReport.currentVersion + 1
+        try AccuracyStore.write(future, to: dir.appendingPathComponent("future.json"))
+        let (loaded, skipped) = AccuracyStore.loadAll(in: dir)
+        #expect(loaded.map(\.person) == ["A"])
+        #expect(skipped.sorted() == ["broken.json", "future.json"])
+    }
+
+    @Test func namesAreSafeForFiles() {
+        #expect(AccuracyStore.safeName("Ana María") == "anamaría")
+        #expect(AccuracyStore.safeName("../x") == "x")
+        #expect(AccuracyStore.safeName("  ") == "anon")
+    }
+
+    @Test func theTeamPoolsCompleteLiveRunsOnly() {
+        let reports = [
+            Self.report("Ryan", correct: 17, of: 20, minutesAgo: 30),
+            Self.report("steven", correct: 15, of: 20, minutesAgo: 20),
+            Self.report("Steven", correct: 19, of: 20, minutesAgo: 10),
+            Self.report("Kim", correct: 5, of: 7, count: 20, minutesAgo: 5),     // stopped early
+            Self.report("Kim", source: .keys, correct: 20, of: 20),
+            Self.report("sim", source: .sim, correct: 20, of: 20),
+        ]
+        let team = AccuracySummary.team(reports)
+        #expect(team == AccuracySummary.Team(correct: 51, total: 60, people: 2, runs: 3))
+        #expect(AccuracySummary.teamLine(team!) == "Team (live): 85% (51/60 prompted symbols) across 2 people, 3 runs")
+        #expect(AccuracySummary.team([Self.report("Kim", source: .keys, correct: 1, of: 1)]) == nil)
+    }
+
+    @Test func theTableHasARowPerRun() throws {
+        let dir = Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try AccuracyStore.save(Self.report("Ryan", correct: 3, of: 4, minutesAgo: 10), in: dir)
+        try AccuracyStore.save(Self.report("Kim", correct: 1, of: 2, count: 20), in: dir)
+        let (url, _) = try AccuracyStore.writeSummary(in: dir)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains("**Team (live): 75% (3/4 prompted symbols) across 1 person, 1 run**"))
+        let rows = text.split(separator: "\n").filter { $0.hasPrefix("| ") && !$0.hasPrefix("| person") }
+        #expect(rows.count == 2)
+        #expect(rows[0].hasPrefix("| Ryan |") && rows[0].contains("| live | auto→bbi | 4 | 75% (3/4) | 75% | 10.0 | – | dash→dot |"))
+        #expect(rows[1].contains("| 2/20 (stopped) |"))
+    }
+}
