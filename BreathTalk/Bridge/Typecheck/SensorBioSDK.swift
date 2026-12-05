@@ -23,6 +23,8 @@ public class SB_SDK: @unchecked Sendable {
     @Published public internal(set) var worn: Bool?
 
     public let reauthenticationRequired = PassthroughSubject<Void, Never>()
+    public let hr = PassthroughSubject<(Int, Int), Never>()
+    public let rr = PassthroughSubject<(Int, Int), Never>()
     public let snr = PassthroughSubject<(Int, Float), Never>()
     public let bbi = PassthroughSubject<(Int64, Int), Never>()
     public let ppg = PassthroughSubject<(Int64, Float), Never>()

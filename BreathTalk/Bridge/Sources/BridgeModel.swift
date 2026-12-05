@@ -8,7 +8,7 @@ import UIKit
 #endif
 
 /// Everything the bridge does: find the Mac, sign in to the SDK with a token the Mac mints, pair the band, run a
-/// recording so the band streams, forward `bbi`/`ppg`/`snr` to the Mac, and buzz the band when the Mac asks.
+/// recording so the band streams, forward `bbi`/`ppg`/`snr`/`hr`/`rr` to the Mac, and buzz the band when the Mac asks.
 @MainActor @Observable
 final class BridgeModel {
     enum Mode: String, CaseIterable, Identifiable {
@@ -291,6 +291,8 @@ final class BridgeModel {
         sensorBio.bbi.sink { sample in forwarder.beat(t: sample.0, ms: sample.1) }.store(in: &subscriptions)
         sensorBio.ppg.sink { sample in forwarder.ppg(t: sample.0, value: sample.1) }.store(in: &subscriptions)
         sensorBio.snr.sink { sample in forwarder.snr(t: sample.0, db: sample.1) }.store(in: &subscriptions)
+        sensorBio.hr.sink { sample in forwarder.hr(t: sample.0, bpm: sample.1) }.store(in: &subscriptions)
+        sensorBio.rr.sink { sample in forwarder.rr(t: sample.0, perMinute: sample.1) }.store(in: &subscriptions)
         Timer.publish(every: 1, on: .main, in: .common).autoconnect()
             .sink { [weak self] _ in self?.stats = forwarder.stats }
             .store(in: &subscriptions)
@@ -340,6 +342,9 @@ struct StreamStats: Sendable, Equatable {
     var lastInterval: Int?
     var lastSNR: Float?
     var ppgSamples = 0
+    var hrSamples = 0
+    var lastHR: Int?
+    var rrSamples = 0
 }
 
 /// Forwards the SDK's live streams to the Mac from any thread, and counts them.
@@ -380,5 +385,22 @@ final class Forwarder: @unchecked Sendable {
             return _client
         }
         client?.send(.snr(t: Int64(t), db: Double(db)))
+    }
+
+    func hr(t: Int, bpm: Int) {
+        let client = lock.withLock {
+            _stats.hrSamples += 1
+            _stats.lastHR = bpm
+            return _client
+        }
+        client?.send(.hr(t: Int64(t), bpm: bpm))
+    }
+
+    func rr(t: Int, perMinute: Int) {
+        let client = lock.withLock {
+            _stats.rrSamples += 1
+            return _client
+        }
+        client?.send(.rr(t: Int64(t), perMinute: perMinute))
     }
 }

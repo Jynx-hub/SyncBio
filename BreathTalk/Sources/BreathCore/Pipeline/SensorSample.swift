@@ -8,10 +8,13 @@ public enum SensorSample: Sendable, Equatable {
     case ppg(time: Double, value: Double)
     /// Signal quality in dB.
     case snr(time: Double, db: Double)
+    /// Heart rate the band reports about once a second (its `hr` stream), in bpm. Smoother and slower than `bbi`, but
+    /// it may keep coming when beats don't.
+    case hr(time: Double, bpm: Double)
 
     public var time: Double {
         switch self {
-        case .bbi(let t, _), .ppg(let t, _), .snr(let t, _): t
+        case .bbi(let t, _), .ppg(let t, _), .snr(let t, _), .hr(let t, _): t
         }
     }
 }

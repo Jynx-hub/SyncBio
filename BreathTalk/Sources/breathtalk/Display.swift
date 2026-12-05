@@ -46,6 +46,7 @@ enum Describe {
 final class PlainDisplay: Display {
     private var noiseReported = false
     private var lastSuggestions = ""
+    private var nextStatus = 0.0
     var status: String?
 
     func start(label: String) {
@@ -78,6 +79,11 @@ final class PlainDisplay: Display {
         if !noiseReported, let sigma = detector.sigma, let high = detector.thresholdHigh {
             noiseReported = true
             print(String(format: "%@ noise level set: σ %.1f bpm, breath threshold %.1f bpm", Describe.time(engine.now), sigma, high))
+        }
+        // The phone's line (live) every 10 s, so a log shows the streams' counts climbing.
+        if let status, engine.now >= nextStatus {
+            print("\(Describe.time(engine.now)) phone \(status)")
+            nextStatus = engine.now + 10
         }
     }
 

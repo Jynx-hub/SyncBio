@@ -87,4 +87,19 @@ import Testing
         #expect(abs(points.first!.bpm - 60) < 1e-9)
         #expect(abs(points.last!.bpm - 120) < 1e-9)
     }
+
+    @Test func bandHREmulatorEmitsOncePerSecondRounded() {
+        // A steady 75 bpm (800 ms) for 20 s.
+        let beats = (1...25).map { SensorSample.bbi(time: Double($0) * 0.8, ms: 800) }
+        let hr = BandHREmulator.perSecond(beats)
+        let times = hr.map(\.time)
+        #expect(times == (1...20).map(Double.init))
+        for case .hr(_, let bpm) in hr { #expect(bpm == 75) }
+        // A mix that averages to a fraction is rounded to a whole bpm.
+        var emulator = BandHREmulator(smoothingSeconds: 2)
+        _ = emulator.push(.bbi(time: 0.1, ms: 800))
+        _ = emulator.push(.bbi(time: 0.8, ms: 700))
+        let out = emulator.push(.bbi(time: 1.5, ms: 700))
+        #expect(out == [.hr(time: 1, bpm: 80)])  // (75 + 85.7) / 2 = 80.4
+    }
 }

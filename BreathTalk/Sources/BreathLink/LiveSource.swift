@@ -145,6 +145,8 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
                 if band.worn == false { parts.append("NOT WORN") }
             }
             parts.append("\(session.beats) beats")
+            parts.append("\(session.hrSamples) HR")
+            if let hr = session.lastHR { parts.append("HR \(hr) bpm") }
             if let snr = session.lastSNR { parts.append(String(format: "SNR %.1f dB", snr)) }
             if let unit = session.beatClock.unit { parts.append("clock \(unit.rawValue)") }
             return parts.joined(separator: " · ")

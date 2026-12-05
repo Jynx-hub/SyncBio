@@ -13,6 +13,8 @@ import Testing
             .bbi(t: 1_764_900_000_123, ms: 812),
             .ppg(t: 1_764_900_000_140, value: 1203.5),
             .snr(t: 1_764_900_001, db: 9.25),
+            .hr(t: 1_764_900_002, bpm: 71),
+            .rr(t: 1_764_900_002, perMinute: 14),
             .needToken,
             .note("pairing failed: scanTimeout"),
             .token(sdkToken: "sbst_abc/def", organizationId: "3f7c1a20-9b4e-4c11-a0d2-71f0c9a8e512"),
@@ -32,6 +34,15 @@ import Testing
         #expect(try BridgeMessage(line: Data(#"{"type":"accel","x":1}"#.utf8)) == .unknown("accel"))
         #expect(throws: (any Error).self) { try BridgeMessage(line: Data(#"{"type":"bbi","t":5}"#.utf8)) }
         #expect(throws: (any Error).self) { try BridgeMessage(line: Data("not json".utf8)) }
+    }
+
+    @Test func hrAndRrHaveTheirWireShapeAndNeedTheirFields() throws {
+        let hr = String(decoding: BridgeMessage.hr(t: 5, bpm: 72).encodedLine(), as: UTF8.self)
+        #expect(hr.contains(#""type":"hr""#) && hr.contains(#""bpm":72"#) && hr.contains(#""t":5"#))
+        let rr = String(decoding: BridgeMessage.rr(t: 5, perMinute: 12).encodedLine(), as: UTF8.self)
+        #expect(rr.contains(#""type":"rr""#) && rr.contains(#""brpm":12"#))
+        #expect(throws: (any Error).self) { try BridgeMessage(line: Data(#"{"type":"hr","t":5}"#.utf8)) }
+        #expect(throws: (any Error).self) { try BridgeMessage(line: Data(#"{"type":"rr","brpm":12}"#.utf8)) }
     }
 
     @Test func linesSplitAcrossChunksAndJoinWithinOne() {
@@ -125,6 +136,7 @@ import Testing
             case .bbi(_, let ms): .bbi(t: stamp, ms: Int(ms.rounded()))
             case .snr(_, let db): .snr(t: stamp / 1000, db: db)
             case .ppg(_, let value): .ppg(t: stamp, value: value)
+            case .hr(_, let bpm): .hr(t: stamp / 1000, bpm: Int(bpm.rounded()))
             }
             records.append(SessionLog.Record(at: arrival, message: message))
         }
@@ -179,6 +191,40 @@ import Testing
 
     @Test func threeSecondPacketsWithSharedStampsStillSpellHi() throws {
         #expect(spoken(SessionLog.events(try delivered("HI", packet: 3, sharedStamps: true))) == ["hi"])
+    }
+
+    @Test func heartRateWaitsForTheClockThenMovesForward() {
+        var session = LiveSession()
+        var times: [Double] = []
+        // One `hr` a second, stamped in seconds, arriving 0.1–0.6 s late.
+        for i in 0..<20 {
+            let arrival = 30 + Double(i) + [0.1, 0.6, 0.3][i % 3]
+            for case .sample(.hr(let time, let bpm)) in session.receive(.hr(t: 1_764_900_000 + Int64(i), bpm: 70 + i % 3), at: arrival) {
+                #expect(bpm == Double(70 + i % 3))
+                #expect(time <= arrival)
+                times.append(time)
+            }
+        }
+        #expect(session.hrSamples == 20)
+        #expect(session.lastHR == 70 + 19 % 3)
+        // Nothing while the clock learns the unit (5 s), then every sample, in order.
+        #expect(times.count >= 13 && times.count < 20)
+        #expect(zip(times, times.dropFirst()).allSatisfy { $0 < $1 })
+    }
+
+    @Test func respirationRateIsCountedButNeverReachesTheEngine() {
+        var session = LiveSession()
+        #expect(session.receive(.rr(t: 1, perMinute: 14), at: 1).isEmpty)
+        #expect(session.receive(.rr(t: 2, perMinute: 15), at: 2).isEmpty)
+        #expect(session.rrSamples == 2)
+        #expect(session.lastRR == 15)
+    }
+
+    @Test func aRecordedSessionKeepsHeartRate() throws {
+        let records = [SessionLog.Record(at: 1.25, message: .hr(t: 1_764_900_000, bpm: 64)),
+                       SessionLog.Record(at: 2.5, message: .rr(t: 1_764_900_001, perMinute: 13))]
+        let text = String(decoding: records.flatMap { Array(SessionLog.line($0.message, at: $0.at)) }, as: UTF8.self)
+        #expect(try SessionLog.read(text) == records)
     }
 
     @Test func aRecordedSessionReadsBackExactly() throws {

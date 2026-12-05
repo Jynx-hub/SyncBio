@@ -90,9 +90,15 @@ public struct LiveSession: Sendable {
     public private(set) var beats = 0
     public private(set) var lastInterval: Int?
     public private(set) var lastSNR: Double?
+    public private(set) var hrSamples = 0
+    public private(set) var lastHR: Int?
+    public private(set) var rrSamples = 0
+    public private(set) var lastRR: Int?
     public private(set) var beatClock = BandClock()
     private var ppgClock = BandClock()
     private var snrClock = BandClock()
+    private var hrClock = BandClock()
+    private var lastHRTime: Double?
     private var held: [(t: Int64, ms: Int, arrival: Double)] = []
     private var lastBeat: Double?
     private var lastStamp: Int64?
@@ -127,6 +133,19 @@ public struct LiveSession: Sendable {
         case .snr(let t, let db):
             lastSNR = db
             return [.sample(.snr(time: snrClock.time(of: t, arrivedAt: arrival) ?? arrival, db: db))]
+        case .hr(let t, let bpm):
+            hrSamples += 1
+            lastHR = bpm
+            // Held back until the clock knows the stamps' unit, so heart rate only ever moves forward in time; the
+            // detector's quiet start covers what's skipped.
+            guard bpm > 0, let time = hrClock.time(of: t, arrivedAt: arrival), time > (lastHRTime ?? -.infinity) else {
+                return []
+            }
+            lastHRTime = time
+            return [.sample(.hr(time: time, bpm: Double(bpm)))]
+        case .rr(_, let perMinute):
+            rrSamples += 1
+            lastRR = perMinute
         case .needToken, .note, .token, .tokenFailed, .buzz, .refused, .unknown:
             break
         }

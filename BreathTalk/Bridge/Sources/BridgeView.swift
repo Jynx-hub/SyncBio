@@ -119,11 +119,12 @@ struct BridgeView: View {
             if let snr = model.stats.lastSNR {
                 LabeledContent("Signal", value: String(format: "%.1f dB", snr))
             }
+            LabeledContent("Heart rate", value: model.stats.lastHR.map { "\($0) bpm (\(model.stats.hrSamples))" } ?? "\(model.stats.hrSamples)")
             LabeledContent("PPG samples", value: "\(model.stats.ppgSamples)")
         } header: {
             Text("Stream")
         } footer: {
-            Text("Beats should climb about once a second. If they stay at 0, stop and try Meditation.")
+            Text("Beats and heart rate should climb about once a second. If beats stay at 0, stop and try another recording; the Mac falls back to heart rate.")
         }
     }
 

@@ -10,7 +10,7 @@ USAGE
   breathtalk keys             Hold the spacebar to inhale (1–2 s dot, 5–6 s dash)
   breathtalk replay <file>    Replay a raw sensor CSV (beat-to-beat intervals), or a recorded live session (.ndjson)
   breathtalk live             The live band, through the Bridge app on an iPhone (same Wi-Fi as this Mac)
-  breathtalk fake-bridge ["<script>"]  Stand in for the iPhone: stream generated beats to breathtalk live
+  breathtalk fake-bridge ["<script>"]  Stand in for the iPhone: stream generated beats and heart rate to breathtalk live
   breathtalk token            Check the SDK key by minting one sign-in token (not shown, never used)
   breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
   breathtalk board            Phrase shortcuts, commands and the Morse table
@@ -47,6 +47,8 @@ LIVE (live, fake-bridge, token)
   --code NNNNNN    live, fake-bridge: the link code (default: the one saved for this Mac, shown by live)
   --host H         fake-bridge: connect to this address instead of finding the Mac over Bonjour
   --replay FILE    fake-bridge: stream a raw sensor CSV instead of a script
+  --streams LIST   fake-bridge: which band streams to send, from bbi,hr,snr,ppg (default bbi,hr,snr);
+                   hr is the band's once-a-second heart rate, made from the beats
 """
 
 @main
@@ -119,7 +121,7 @@ struct BreathTalkCLI {
                 target = .discover
             }
             let code = try LiveCommands.linkCode(&options)
-            let samples: [SensorSample]
+            var samples: [SensorSample]
             let label: String
             if let path = options.string("replay") {
                 let url = URL(fileURLWithPath: path)
@@ -136,6 +138,8 @@ struct BreathTalkCLI {
                 samples = simulation.events.compactMap { if case .sample(let s) = $0 { s } else { nil } }
                 label = "\"\(script)\""
             }
+            let streams = try streamSet(&options, default: ["bbi", "hr", "snr"])
+            samples = Self.streams(samples, keep: streams)
             if options.string("speed") != nil || options.flag("fast") {
                 throw CLIError("fake-bridge streams in real time, like the band; live maps beats onto its own clock")
             }
@@ -176,6 +180,33 @@ struct BreathTalkCLI {
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
+    }
+
+    /// `--streams bbi,hr,snr`: which of the band's streams a stand-in sends.
+    static func streamSet(_ options: inout Options, default fallback: Set<String>) throws -> Set<String> {
+        guard let text = options.string("streams") else { return fallback }
+        let names = Set(text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        let known: Set<String> = ["bbi", "hr", "snr", "ppg"]
+        guard !names.isEmpty, names.isSubset(of: known) else { throw CLIError("--streams is a list of bbi, hr, snr, ppg") }
+        return names
+    }
+
+    /// Keeps the chosen streams, adding the band's once-a-second `hr` (made from the beats) if it's asked for.
+    static func streams(_ samples: [SensorSample], keep: Set<String>) -> [SensorSample] {
+        var emulator = BandHREmulator()
+        var out: [SensorSample] = []
+        for sample in samples {
+            let hr = emulator.push(sample)
+            if keep.contains("hr") { out += hr }
+            let name = switch sample {
+            case .bbi: "bbi"
+            case .hr: "hr"
+            case .snr: "snr"
+            case .ppg: "ppg"
+            }
+            if keep.contains(name) { out.append(sample) }
+        }
+        return out
     }
 
     static func speed(_ options: inout Options) throws -> Double? {

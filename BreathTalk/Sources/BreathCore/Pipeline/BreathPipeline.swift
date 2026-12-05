@@ -35,7 +35,7 @@ public struct BreathPipeline: Sendable {
         case .snr(let time, let db):
             quality.recordSNR(time: time, db: db)
             return []
-        case .ppg:
+        case .ppg, .hr:
             return []
         }
     }

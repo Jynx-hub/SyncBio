@@ -19,6 +19,11 @@ public enum BridgeMessage: Sendable, Equatable {
     case ppg(t: Int64, value: Double)
     /// Signal quality from the `snr` stream.
     case snr(t: Int64, db: Double)
+    /// Heart rate from the `hr` stream (about once a second), in whole bpm.
+    case hr(t: Int64, bpm: Int)
+    /// Respiration rate from the `rr` stream, in breaths a minute. Recorded as a sanity check; too slow for dots and
+    /// dashes.
+    case rr(t: Int64, perMinute: Int)
     /// The SDK needs a fresh single-use token to register or sign back in. The Mac mints one with the SDK key, which
     /// never leaves the Mac.
     case needToken
@@ -94,6 +99,8 @@ struct Wire: Codable {
     var ms: Int?
     var v: Double?
     var db: Double?
+    var bpm: Int?
+    var brpm: Int?
     var text: String?
     var sdkToken: String?
     var organizationId: String?
@@ -123,6 +130,14 @@ struct Wire: Codable {
             self.init(type: "snr")
             self.t = t
             self.db = db
+        case .hr(let t, let bpm):
+            self.init(type: "hr")
+            self.t = t
+            self.bpm = bpm
+        case .rr(let t, let perMinute):
+            self.init(type: "rr")
+            self.t = t
+            brpm = perMinute
         case .needToken:
             self.init(type: "needToken")
         case .note(let text):
@@ -164,6 +179,8 @@ struct Wire: Codable {
             case "bbi": return .bbi(t: try need(t, "t"), ms: try need(ms, "ms"))
             case "ppg": return .ppg(t: try need(t, "t"), value: try need(v, "v"))
             case "snr": return .snr(t: try need(t, "t"), db: try need(db, "db"))
+            case "hr": return .hr(t: try need(t, "t"), bpm: try need(bpm, "bpm"))
+            case "rr": return .rr(t: try need(t, "t"), perMinute: try need(brpm, "brpm"))
             case "needToken": return .needToken
             case "note": return .note(text ?? "")
             case "token": return .token(sdkToken: try need(sdkToken, "sdkToken"), organizationId: try need(organizationId, "organizationId"))

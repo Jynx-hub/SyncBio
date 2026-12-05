@@ -161,11 +161,12 @@ enum FakeBridge {
         let host = ProcessInfo.processInfo.hostName
         client.send(.hello(device: "fake-bridge on \(host)", sdk: "none", code: code))
         client.send(.status(BandStatus(signedIn: true, band: "simulated", streaming: true)))
-        print("\(stamp()) streaming \(label): \(Int(lastTime - firstTime)) s of beats in real time")
+        print("\(stamp()) streaming \(label): \(Int(lastTime - firstTime)) s in real time")
 
         let epochMs = Int64(Date().timeIntervalSince1970 * 1000)
         let streamStart = clock.now
         var beats = 0
+        var heartRates = 0
         var nextReport = 10.0
         for sample in samples {
             let offset = sample.time - firstTime
@@ -181,14 +182,17 @@ enum FakeBridge {
                 client.send(.snr(t: t, db: db))
             case .ppg(_, let value):
                 client.send(.ppg(t: t, value: value))
+            case .hr(_, let bpm):
+                heartRates += 1
+                client.send(.hr(t: t / 1000, bpm: Int(bpm.rounded())))
             }
             if offset >= nextReport {
-                print("\(stamp()) streamed \(Int(offset)) s, \(beats) beats")
+                print("\(stamp()) streamed \(Int(offset)) s, \(beats) beats, \(heartRates) heart rates")
                 nextReport += 10
             }
         }
         // The Mac speaks the last word after its word gap; stay connected long enough to see that letter's buzz.
         try await Task.sleep(for: .seconds(3))
-        print("\(stamp()) done: sent \(beats) beats; the Mac buzzed \(state.buzzes) time\(state.buzzes == 1 ? "" : "s")")
+        print("\(stamp()) done: sent \(beats) beats and \(heartRates) heart rates; the Mac buzzed \(state.buzzes) time\(state.buzzes == 1 ? "" : "s")")
     }
 }
