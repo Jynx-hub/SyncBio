@@ -105,7 +105,8 @@ struct BreathTalkCLI {
         // Line-buffered, so `--plain` output reaches a log or a pipe as it happens (live runs for a long time).
         setvbuf(stdout, nil, _IOLBF, 0)
         var args = Array(CommandLine.arguments.dropFirst())
-        guard let command = args.first, !["help", "-h", "--help"].contains(command) else {
+        // `breathtalk help`, or `--help` / `-h` anywhere (`breathtalk demo --help`): the usage.
+        guard let command = args.first, command != "help", !args.contains("--help"), !args.contains("-h") else {
             print(usage)
             return
         }
