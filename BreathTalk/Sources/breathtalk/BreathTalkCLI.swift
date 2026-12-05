@@ -344,8 +344,8 @@ struct BreathTalkCLI {
         print("  First round: \(PhraseBoard.gameOrder.prefix(4).joined(separator: " · ")). Stay still for new words.\n")
         print("PHRASES: breathe the shortcut, then pause until the word ends, with nothing said yet")
         for phrase in PhraseBoard.phrases {
-            let code = phrase.shortcut.compactMap { MorseTable.code(for: $0) }.joined(separator: " ")
-            print("  \(phrase.shortcut.padding(toLength: 3, withPad: " ", startingAt: 0)) \(code.padding(toLength: 8, withPad: " ", startingAt: 0)) \(phrase.text)")
+            let breaths = "\(phrase.breaths) breath\(phrase.breaths == 1 ? "" : "s")"
+            print("  \(phrase.shortcut.padding(toLength: 3, withPad: " ", startingAt: 0)) \(phrase.code.padding(toLength: 8, withPad: " ", startingAt: 0)) \(breaths.padding(toLength: 10, withPad: " ", startingAt: 0)) \(phrase.text)")
         }
         print("  SOS ...---...  \"\(PhraseBoard.emergency)\" (twice)\n")
         print("COMMANDS")

@@ -58,6 +58,18 @@ public struct VocabularyData: Codable, Sendable, Equatable {
     }
 
     public static func seed() -> VocabularyData { VocabularyData(entries: SeedVocabulary.entries()) }
+
+    /// Adds board phrases this vocabulary predates (saved before they joined the board), as the seed list has them.
+    /// A phrase whose text or shortcut is already taken is left alone, so the user's own entries always win.
+    public func addingMissingBoardPhrases() -> VocabularyData {
+        var data = self
+        for phrase in PhraseBoard.phrases {
+            let taken = data.entries.contains { $0.text.lowercased() == phrase.text.lowercased() || $0.shortcut == phrase.shortcut }
+            guard !taken else { continue }
+            data.entries.append(VocabEntry(text: phrase.text, shortcut: phrase.shortcut, useCount: 3, origin: .seed, pinned: true))
+        }
+        return data
+    }
 }
 
 /// Matches what has been breathed so far against the vocabulary, ranks by usefulness, and learns from what gets spoken.
