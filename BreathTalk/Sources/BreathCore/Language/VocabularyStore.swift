@@ -15,9 +15,7 @@ public final class JSONVocabularyStore: VocabularyStore {
 
     /// `~/Library/Application Support/BreathTalk/vocabulary.json`.
     public static func defaultURL() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support")
-        return base.appending(path: "BreathTalk/vocabulary.json")
+        URL.applicationSupportDirectory.appending(path: "BreathTalk/vocabulary.json")
     }
 
     public func load() -> VocabularyData? {

@@ -61,4 +61,4 @@ Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathta
 | `Config/` | Signing (your team goes in the gitignored `Signing.local.xcconfig`) |
 | `Typecheck/` | A stand-in for the SDK's published interface, so `typecheck.sh` can check the sources on a Mac without Xcode |
 
-**Status:** the sources type-check against the SDK 7.0.0 interface (`Typecheck/typecheck.sh`). The app hasn't been built in Xcode or run on a phone yet.
+**Status:** the app builds against the real SDK 7.0.0 (unsigned, `xcodebuild -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO`, 2026-12-04). It hasn't been signed or run on a phone yet.
