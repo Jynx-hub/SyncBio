@@ -150,3 +150,156 @@ import Testing
         #expect(!part.complete)
     }
 }
+
+/// The trial windows, driven by spacebar breaths so every timing is exact (`Config.directInput`: 5 s letter gap).
+@Suite struct AccuracySessionTests {
+    /// Breaths at given start times and hold lengths, then ticks every 0.1 s up to `until`.
+    final class Driver {
+        let session: AccuracySession
+        var events: [AccuracyEvent] = []
+        var time = 0.0
+
+        init(_ letters: [Character], config: AccuracySession.Config = Driver.directConfig) {
+            let engine = BreathTalkEngine(config: .directInput, composer: Composer(store: InMemoryVocabularyStore()))
+            session = AccuracySession(deck: letters.compactMap(AccuracyTarget.init(letter:)), engine: engine, config: config)
+            events += session.handle(.tick(0))
+        }
+
+        static var directConfig: AccuracySession.Config {
+            var config = AccuracySession.Config()
+            config.waitForSettle = false
+            return config
+        }
+
+        func tick(until end: Double) {
+            while time < end - 1e-9 {
+                time += 0.1
+                events += session.handle(.tick(time))
+            }
+        }
+
+        /// Waits until `start`, then holds a breath for `held` seconds.
+        func breathe(at start: Double, held: Double) {
+            tick(until: start)
+            events += session.handle(.activity(true, at: start))
+            tick(until: start + held)
+            events += session.handle(.breath(.direct(start: start, end: start + held)))
+        }
+
+        func dot(at start: Double) { breathe(at: start, held: 1.5) }
+        func dash(at start: Double) { breathe(at: start, held: 5.5) }
+
+        var trials: [AccuracyTrial] { session.trials }
+    }
+
+    @Test func aPerfectLetterClosesOnTheFastPath() {
+        let d = Driver(["A", "E"])
+        #expect(d.events.first == .warmedUp)
+        d.dot(at: 1)
+        d.dash(at: 4)
+        d.tick(until: 13)
+        let a = d.trials[0]
+        #expect(a.correct && a.closeReason == .complete)
+        #expect(abs(a.closedAt - 12) < 0.11)      // dash ends at 9.5, then 2.5 s of quiet
+        #expect(a.breaths.map(\.expected) == [".", "-"])
+        #expect(d.session.current?.letter == "E")
+        #expect(d.session.promptedAt == a.closedAt)
+    }
+
+    @Test func aDashBreathedAsADotIsWrongAndRecorded() {
+        let d = Driver(["T"])
+        d.dot(at: 1)
+        d.tick(until: 6)
+        #expect(d.session.isFinished)
+        #expect(!d.trials[0].correct)
+        #expect(d.trials[0].readAs == "dot")
+        #expect(d.events.last == .finished)
+        let summary = AccuracyReport.Summary.compute(d.trials)
+        #expect(summary.dashAsDot == 1 && summary.confusions == ["dash": ["dot": 1]])
+    }
+
+    @Test func aMissingSecondBreathClosesOnTheLetterGap() {
+        let d = Driver(["N"])
+        d.dash(at: 1)
+        d.tick(until: 13)
+        let n = d.trials[0]
+        #expect(n.closeReason == .letterGap && !n.correct && n.decoded == "T")
+        #expect(abs(n.closedAt - 11.5) < 0.11)    // dash ends at 6.5, then the 5 s letter gap
+    }
+
+    @Test func noBreathTimesOut() {
+        var config = Driver.directConfig
+        config.noBreathTimeout = 10
+        let d = Driver(["E", "T"], config: config)
+        d.tick(until: 11)
+        #expect(d.trials.first?.closeReason == .timeout)
+        #expect(d.trials.first?.readAs == "none")
+        #expect(d.session.current?.letter == "T")
+    }
+
+    @Test func anExtraBreathInsideTheSettleCountsAsExtra() {
+        let d = Driver(["E"])
+        d.dot(at: 1)          // ends 2.5
+        d.dot(at: 4)          // starts before the 2.5 s settle runs out
+        d.tick(until: 9)
+        let e = d.trials[0]
+        #expect(e.typed == ".." && !e.correct && e.decoded == "I")
+        #expect(AccuracyReport.Summary.compute(d.trials).extraBreaths == 1)
+    }
+
+    @Test func aBreathStartedBeforeThePromptIsAStray() {
+        let d = Driver(["E", "E"])
+        d.dot(at: 1)                      // ends 2.5; trial 0 closes at 5.0 and trial 1 is prompted
+        // A breath that started at 4.5, before the prompt, and only ends after it.
+        d.tick(until: 4.5)
+        d.events += d.session.handle(.activity(true, at: 4.5))
+        d.tick(until: 6)
+        #expect(d.trials.isEmpty)          // still forming, so trial 0 waits
+        d.events += d.session.handle(.breath(.direct(start: 4.5, end: 6)))
+        // Trial 0 now has two breaths ("..", read as I): a breath that starts inside the trial belongs to it.
+        d.tick(until: 9)
+        #expect(d.trials.count == 1)
+        #expect(d.trials[0].typed == "..")
+        // The next prompt came at 8.5; a breath reported now that started at 8.0 is the last trial's tail.
+        d.events += d.session.handle(.breath(.direct(start: 8.0, end: 9.1)))
+        #expect(d.trials[0].strays == 1)
+        #expect(d.session.breaths.isEmpty)
+        #expect(d.events.contains { if case .stray = $0 { true } else { false } })
+    }
+
+    @Test func cuesFollowTheTrial() {
+        let d = Driver(["A"])
+        guard case .ready(.dot, 0, 2, _) = d.session.cue() else { Issue.record("\(d.session.cue())"); return }
+        d.tick(until: 1)
+        d.events += d.session.handle(.activity(true, at: 1))
+        d.tick(until: 2)
+        guard case .forming(let seconds) = d.session.cue(), abs(seconds - 1) < 0.11 else { Issue.record("\(d.session.cue())"); return }
+        d.events += d.session.handle(.breath(.direct(start: 1, end: 2.5)))
+        guard case .ready(.dash, 1, 2, let closesIn) = d.session.cue(), abs(closesIn - 5) < 0.11 else {
+            Issue.record("\(d.session.cue())"); return
+        }
+        d.dash(at: 4)
+        guard case .closing(let remaining) = d.session.cue(), remaining > 2 else { Issue.record("\(d.session.cue())"); return }
+        d.tick(until: 13)
+        #expect(d.session.cue() == .finished)
+    }
+
+    @Test func detectedInputWaitsForTheDetectorToSettle() {
+        let engine = BreathTalkEngine(composer: Composer(store: InMemoryVocabularyStore()))
+        let session = AccuracySession(deck: [AccuracyTarget(letter: "E")!], engine: engine)
+        var t = 0.0
+        var events: [AccuracyEvent] = []
+        while t < 25 {
+            t += 0.8
+            events += session.handle(.sample(.bbi(time: t, ms: 800)))
+        }
+        #expect(events.isEmpty)
+        guard case .settling(let progress) = session.cue() else { Issue.record("\(session.cue())"); return }
+        #expect(progress > 0.5 && progress < 1)
+        while t < 45 {
+            t += 0.8
+            events += session.handle(.sample(.bbi(time: t, ms: 800)))
+        }
+        #expect(events.first == .warmedUp)
+    }
+}
