@@ -56,6 +56,28 @@ public final class BreathTalkEngine {
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
 
+    /// Default remains Steven's original Morse behavior. The hybrid demo can
+    /// exclusively route classified symbols elsewhere, without changing detection.
+    public private(set) var morseEnabled = true
+    private var morseNotBefore: Double?
+    public var canSwitchMode: Bool {
+        !isPending && decoder.symbols.isEmpty && decoder.wordGapRemaining(now: now) == nil
+            && composer.currentWord.isEmpty
+    }
+
+    /// Never flush or speak a partial word while switching. The host must wait
+    /// for a clean boundary, and may discard queued breaths from before resume.
+    @discardableResult
+    public func setMorseRouting(_ enabled: Bool, notBefore: Double? = nil) -> Bool {
+        guard enabled != morseEnabled else { return true }
+        guard !isPending, enabled || canSwitchMode else { return false }
+        if !enabled { _ = composer.handle(.idle) }
+        decoder = MorseDecoder(config: decoder.config)
+        morseNotBefore = enabled ? notBefore : nil
+        morseEnabled = enabled
+        return true
+    }
+
     public func handle(_ event: SourceEvent) -> [EngineOutput] {
         var out: [EngineOutput] = []
         switch event {
@@ -87,11 +109,14 @@ public final class BreathTalkEngine {
         let classifier = breath.origin == .direct ? config.timedClassifier
             : pipeline.activeSignal == .hr ? config.perSecondHRClassifier : config.heartRateClassifier
         let symbol = classifier.classify(breath)
-        decoder.receive(symbol, at: breath.end)
+        if morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true {
+            decoder.receive(symbol, at: breath.end)
+        }
         return [.symbol(symbol, breath)]
     }
 
     private func advance() -> [EngineOutput] {
+        guard morseEnabled else { return [] }
         var out: [EngineOutput] = []
         for decoded in decoder.tick(now: now, pending: isPending) {
             out.append(.decoded(decoded))

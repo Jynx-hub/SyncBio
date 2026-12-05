@@ -8,7 +8,11 @@ final class KeyboardSource: SignalSource {
     private var tracker: KeyHoldTracker
     private let started = Date()
 
-    init(toggle: Bool) {
+    private let hybrid: HybridControlMailbox?
+    var currentTime: Double { now }
+
+    init(toggle: Bool, hybrid: HybridControlMailbox? = nil) {
+        self.hybrid = hybrid
         let defaults = UserDefaults.standard
         // Stored in units of 15 ms; unset means the system default.
         let initialDelay = (defaults.object(forKey: "InitialKeyRepeat") as? Double).map { $0 * 0.015 } ?? 0.5
@@ -29,6 +33,8 @@ final class KeyboardSource: SignalSource {
                     guard let self else { return }
                     if byte == UInt8(ascii: "q") || byte == 4 { break }
                     if byte == UInt8(ascii: " ") { self.forward(continuation) { $0.space(at: $1) } }
+                    if byte == UInt8(ascii: "c") { self.hybrid?.request(.arm) }
+                    if byte == UInt8(ascii: "m") { self.hybrid?.request(.resume) }
                 }
                 continuation.finish()
             }
