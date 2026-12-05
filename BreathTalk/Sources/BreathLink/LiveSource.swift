@@ -45,6 +45,8 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     private var lastCodeCheck: Double?
     private var listeningPort: UInt16?
     private var failureReason: String?
+    /// The talk screen last sent (or due to be sent when a phone links).
+    private var lastScreen: ScreenState?
     private var continuation: AsyncStream<SourceEvent>.Continuation?
 
     public init(config: Config = Config(), tokenProvider: TokenProvider?) {
@@ -113,6 +115,16 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     /// Buzzes the band to confirm a letter.
     public func buzz() {
         sendToPhone(.buzz(seconds: 1))
+    }
+
+    /// Shows the talk screen on the phone. Sent only when it changed, so a countdown sends about one a second.
+    public func show(_ screen: ScreenState) {
+        let changed: Bool = lock.withLock {
+            guard screen != lastScreen else { return false }
+            lastScreen = screen
+            return true
+        }
+        if changed { sendToPhone(.screen(screen)) }
     }
 
     /// Adds a line to the notices (the panel's log), for things the caller wants shown once the panel is up.
@@ -219,6 +231,9 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         }
         if let replaced { server.close(replaced) }
         receive(hello)
+        // The board first, so the phone has the rows before a screen highlights one.
+        sendToPhone(.board(phrases: BoardPhrase.board, emergency: PhraseBoard.emergency))
+        if let screen = lock.withLock({ lastScreen }) { sendToPhone(.screen(screen)) }
         note("bridge on \(device) linked (Sensor Bio SDK \(sdk))")
     }
 

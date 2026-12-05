@@ -117,6 +117,19 @@ enum FakeBridge {
             get { lock.withLock { _refusal } }
             set { lock.withLock { _refusal = newValue } }
         }
+        private var _lastScreenLine: String?
+        /// A line for a screen update when its phrase or spoken text changed, else nil.
+        func screenLine(_ screen: ScreenState) -> String? {
+            var parts: [String] = []
+            if let phrase = screen.phrase { parts.append("phrase \(phrase) highlighted") }
+            if let spoken = screen.spoken { parts.append("spoke \"\(spoken)\"") }
+            let line = parts.isEmpty ? "ready" : parts.joined(separator: " · ")
+            return lock.withLock {
+                guard line != _lastScreenLine else { return nil }
+                _lastScreenLine = line
+                return line + (screen.speaksIn.map { " · speaks in \($0) s, breathe within \(screen.breatheWithin ?? 0) s" } ?? "")
+            }
+        }
     }
 
     static func run(target: BridgeClient.Target, code: String, samples: [SensorSample], label: String) async throws {
@@ -145,6 +158,11 @@ enum FakeBridge {
                 print("\(stamp()) buzz (the Mac confirmed a letter, or a word in the wave game)")
             case .message(.refused(let reason)):
                 state.refusal = reason
+            case .message(.board(let phrases, _)):
+                print("\(stamp()) board: \(phrases.map { "\($0.shortcut) \($0.text)" }.joined(separator: " · "))")
+            case .message(.screen(let screen)):
+                // The countdown and what was spoken; the per-second ticks in between would flood the log.
+                if let line = state.screenLine(screen) { print("\(stamp()) screen: \(line)") }
             case .message(.token), .message(.tokenFailed):
                 print("\(stamp()) got a token reply (unexpected; the fake bridge never asks)")
             case .message:

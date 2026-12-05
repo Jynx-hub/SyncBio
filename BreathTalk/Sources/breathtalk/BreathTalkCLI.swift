@@ -134,7 +134,8 @@ struct BreathTalkCLI {
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
             LiveCommands.quitOnQ { source.stop() }
-            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz)
+            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz,
+                           publish: { source.show(ScreenState(engine: $0, lastSpoken: $1)) })
             Terminal.restore()
             if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
             if let failure = source.failure { throw CLIError(failure) }
@@ -203,7 +204,8 @@ struct BreathTalkCLI {
 
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
-                     saveByDefault: Bool, buzz: (() -> Void)? = nil) async throws -> BreathTalkEngine {
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil,
+                     publish: ((BreathTalkEngine, String?) -> Void)? = nil) async throws -> BreathTalkEngine {
         let mute = options.flag("mute")
         let plain = options.flag("plain") || !Terminal.isInteractive
         let volume = Float(try options.double("volume") ?? 1)
@@ -216,7 +218,7 @@ struct BreathTalkCLI {
         let engine = BreathTalkEngine(config: config, composer: Composer(store: store))
         let speaker: Speaker = mute ? RecordingSpeaker() : AVSpeaker(volume: volume)
         let display: Display = plain ? PlainDisplay() : PanelDisplay()
-        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz).run(source)
+        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, publish: publish).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }

@@ -21,6 +21,10 @@ import Testing
             .tokenFailed("401"),
             .buzz(seconds: 1),
             .refused("wrong link code"),
+            .board(phrases: BoardPhrase.board, emergency: "I need help now"),
+            .screen(ScreenState()),
+            .screen(ScreenState(symbols: ".-", word: "W", said: ["hi"], spoken: "hi", phrase: "W", speaksIn: 9,
+                                breatheWithin: 5, ready: false)),
         ]
         for message in messages {
             let line = message.encodedLine()
@@ -28,6 +32,41 @@ import Testing
             #expect(line.dropLast().contains(0x0A) == false)
             #expect(try BridgeMessage(line: line.dropLast()) == message)
         }
+    }
+
+    @Test func boardAndScreenHaveTheirWireShape() throws {
+        let board = String(decoding: BridgeMessage.board(phrases: [BoardPhrase(shortcut: "W", code: ".--", text: "I need water")],
+                                                         emergency: "I need help now").encodedLine(), as: UTF8.self)
+        #expect(board.contains(#""type":"board""#))
+        #expect(board.contains(#""phrases":[{"#) && board.contains(#""shortcut":"W""#) && board.contains(#""code":".--""#))
+        #expect(throws: (any Error).self) { try BridgeMessage(line: Data(#"{"type":"board"}"#.utf8)) }
+        #expect(throws: (any Error).self) { try BridgeMessage(line: Data(#"{"type":"screen"}"#.utf8)) }
+        // The phone's own decoder sees the same line the Mac sent; an older phone sees an unknown type and ignores it.
+        let screen = try BridgeMessage(line: Data(#"{"type":"screen","screen":{"symbols":"","word":"W","said":[],"phrase":"W","speaksIn":9,"breatheWithin":5,"ready":true}}"#.utf8))
+        #expect(screen == .screen(ScreenState(word: "W", phrase: "W", speaksIn: 9, breatheWithin: 5)))
+        #expect(BoardPhrase.board.count == PhraseBoard.phrases.count)
+        #expect(BoardPhrase.board.first { $0.shortcut == "TY" }?.breaths == 5)
+    }
+
+    @Test func theScreenFollowsAShortcutCountdown() throws {
+        let simulation = try BreathSimulation.run(script: "W{PAUSE 12}", seed: 1)
+        let engine = BreathTalkEngine(composer: Composer(store: InMemoryVocabularyStore()))
+        var screens: [ScreenState] = []
+        var lastSpoken: String?
+        for event in simulation.events {
+            for case .effect(.speak(let text)) in engine.handle(event) { lastSpoken = text }
+            let screen = ScreenState(engine: engine, lastSpoken: lastSpoken)
+            if screen != screens.last { screens.append(screen) }
+        }
+        let counting = screens.filter { $0.phrase != nil }
+        #expect(!counting.isEmpty)
+        #expect(counting.allSatisfy { $0.phrase == "W" && $0.word == "W" })
+        #expect(counting.allSatisfy { ($0.breatheWithin ?? 99) <= ($0.speaksIn ?? 0) })
+        #expect(counting.first?.speaksIn == 12)
+        // About one change a second while counting down, not one per tick.
+        #expect(counting.count < 40)
+        #expect(screens.contains { $0.spoken == "I need water" && $0.said == ["I need water"] && $0.phrase == nil })
+        #expect(screens.last?.spoken == "I need water")
     }
 
     @Test func unknownTypesAreIgnoredAndMissingFieldsFail() throws {
@@ -385,6 +424,16 @@ import Testing
         #expect(try await eventually { phone.got(.buzz(seconds: 1)) })
         #expect(source.statusLine.contains("test phone"))
         #expect(source.statusLine.contains("2 beats"))
+        #expect(phone.got(.board(phrases: BoardPhrase.board, emergency: PhraseBoard.emergency)), "the board comes on linking")
+
+        // The talk screen goes out only when it changes.
+        let countdown = ScreenState(word: "W", phrase: "W", speaksIn: 9, breatheWithin: 5)
+        source.show(countdown)
+        source.show(countdown)
+        source.show(ScreenState(word: "W", phrase: "W", speaksIn: 8, breatheWithin: 4))
+        #expect(try await eventually { phone.count { if case .screen = $0 { true } else { false } } == 2 })
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(phone.count { if case .screen = $0 { true } else { false } } == 2)
         #expect(mints.value == 1)
     }
 
