@@ -7,6 +7,12 @@ protocol StatusReporting: AnyObject {
     func takeNotices() -> [String]
 }
 
+/// A source that runs its start at once (`demo --from`): until engine time reaches `quietUntil`, nothing is spoken and
+/// the panel isn't redrawn on every tick.
+protocol CatchingUp: AnyObject {
+    var quietUntil: Double? { get }
+}
+
 /// Feeds a source through the engine, shows what happens, speaks, and buzzes the band.
 @MainActor
 final class Runner {
@@ -15,34 +21,40 @@ final class Runner {
     let display: Display
     /// Buzzes the band (live only).
     let buzz: (() -> Void)?
-
+    /// Shows the engine's state somewhere else, with the last thing spoken (live: the phone's talk screen).
+    let publish: ((BreathTalkEngine, String?) -> Void)?
     let hybrid: HybridController?
 
     init(engine: BreathTalkEngine, speaker: Speaker, display: Display, buzz: (() -> Void)? = nil,
+         publish: ((BreathTalkEngine, String?) -> Void)? = nil,
          hybrid: HybridController? = nil) {
         self.hybrid = hybrid
         self.engine = engine
         self.speaker = speaker
         self.display = display
         self.buzz = buzz
+        self.publish = publish
     }
 
     /// Runs until the source ends. Returns everything spoken.
     func run(_ source: SignalSource) async -> [String] {
         var spoken: [String] = []
         let reporter = source as? StatusReporting
+        let catchingUp = source as? CatchingUp
         display.start(label: source.label)
         hybrid?.start(engine: engine, display: display)
         for await event in source.events() {
-            for output in engine.handle(event) {
+            let outputs = engine.handle(event)
+            let quiet = catchingUp?.quietUntil.map { engine.now < $0 } ?? false
+            for output in outputs {
                 display.show(output, engine: engine)
                 switch output {
-                case .effect(.speak(let text)):
+                case .effect(.speak(let text)) where !quiet:
                     spoken.append(text)
                     speaker.speak(text)
                 case .effect(.buzz):
                     buzz?()
-                case .symbol(let symbol, let breath):
+                case .symbol(let symbol, let breath) where !quiet:
                     if let hybrid, let text = await hybrid.symbol(symbol, breath: breath, engine: engine, display: display) {
                         display.show(.effect(.speak(text)), engine: engine)
                         spoken.append(text)
@@ -52,12 +64,15 @@ final class Runner {
                     break
                 }
             }
-            if case .tick = event { await hybrid?.tick(engine: engine, display: display) }
+            if case .tick = event, !quiet { await hybrid?.tick(engine: engine, display: display) }
             if let reporter {
                 for notice in reporter.takeNotices() { display.note(notice, engine: engine) }
                 display.status = reporter.statusLine
             }
-            display.frame(engine)
+            if !quiet {
+                display.frame(engine)
+                publish?(engine, spoken.last)
+            }
         }
         if let reporter {
             for notice in reporter.takeNotices() { display.note(notice, engine: engine) }

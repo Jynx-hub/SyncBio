@@ -13,6 +13,7 @@ public enum Effect: Sendable, Equatable {
 /// - A word finishes at the word gap, or on ACCEPT, and is spoken right away.
 /// - With nothing said yet, a phrase shortcut ("W") followed by the word gap speaks its phrase ("I need water").
 /// - ACCEPT takes the highlighted suggestion, NEXT moves the highlight, SPEAK says the whole sentence again.
+/// - In the wave game, `wordChoices()` deals each round's words and `say(choice:)` speaks the one picked.
 public final class Composer {
     public private(set) var vocabulary: Vocabulary
     /// What has been said so far in this sentence (words and phrases).
@@ -32,9 +33,10 @@ public final class Composer {
         self.clock = clock
     }
 
-    /// Loads the vocabulary from `store`, falling back to the seed list.
+    /// Loads the vocabulary from `store`, falling back to the seed list. A saved one gets any newer board phrases.
     public convenience init(store: VocabularyStore, clock: @escaping () -> Date = Date.init) {
-        self.init(vocabulary: Vocabulary(data: store.load() ?? .seed()), store: store, clock: clock)
+        let data = store.load()?.addingMissingBoardPhrases() ?? .seed()
+        self.init(vocabulary: Vocabulary(data: data), store: store, clock: clock)
     }
 
     /// The phrase that will be spoken at the word gap if no other breath comes first.
@@ -72,6 +74,32 @@ public final class Composer {
             endSentence()
             return []
         }
+    }
+
+    // MARK: The wave game
+
+    /// Word options for the wave game after what's been said so far, best first. What was just said is left out, and so
+    /// is its last word ("water" after "I need water"). Never empty: the seed list stands in if nothing is left.
+    public func wordChoices() -> [VocabEntry] {
+        var excluded = Set(sentence.suffix(1).map { $0.lowercased() })
+        if let lastWord { excluded.insert(lastWord) }
+        let choices = vocabulary.choices(after: lastWord, excluding: excluded, now: clock())
+        return choices.isEmpty ? SeedVocabulary.entries() : choices
+    }
+
+    /// Speaks a word or phrase the wave game picked, learning from it as spelling would.
+    public func say(choice: WaveChoice) -> [Effect] {
+        choice.isPhrase ? say(phrase: choice.text) : say(word: choice.text)
+    }
+
+    /// Ends the sentence: a sentence said twice becomes a phrase.
+    public func endSentence() {
+        guard !sentence.isEmpty else { return }
+        let words = sentence.flatMap { $0.split(separator: " ").map(String.init) }
+        if sentence.count >= 2 { vocabulary.learnSentence(words, now: clock()) }
+        sentence = []
+        save()
+        refreshSuggestions()
     }
 
     private func accept() -> [Effect] {
@@ -112,15 +140,6 @@ public final class Composer {
         currentWord = ""
         refreshSuggestions()
         return [.speak(PhraseBoard.emergency), .speak(PhraseBoard.emergency), .buzz]
-    }
-
-    private func endSentence() {
-        guard !sentence.isEmpty else { return }
-        let words = sentence.flatMap { $0.split(separator: " ").map(String.init) }
-        if sentence.count >= 2 { vocabulary.learnSentence(words, now: clock()) }
-        sentence = []
-        save()
-        refreshSuggestions()
     }
 
     private var lastWord: String? {

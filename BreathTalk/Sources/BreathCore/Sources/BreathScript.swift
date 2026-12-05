@@ -81,7 +81,8 @@ public enum BreathScript {
 /// A simulated user breathing a script into the real engine, reacting to it the way the plan's workflow asks:
 /// after each breath, wait for "ready" (the breath shows up); after a letter's last breath, breathe normally until the
 /// letter appears; after a word, until it is spoken. Timing feedback is what keeps letters and words apart, so an
-/// open-loop timer would test the wrong thing.
+/// open-loop timer would test the wrong thing. In game mode a code (`[.-]`) is one word's breaths, and it ends when the
+/// game picks a word.
 public final class BreathSimulation {
     /// Breath timing, defaults from the plan (§2): dot 1–2 s, dash 5–6 s, relaxed exhale, then wait for "ready".
     public struct Timing: Sendable {
@@ -165,9 +166,16 @@ public final class BreathSimulation {
                         rest(for: timing.reaction)
                     }
                 }
-                breatheNormally(until: { self.lettersSeen > lettersBefore }, timeout: timing.letterTimeout)
+                // The game picks a word at its last breath's peak, with heart rate still falling: wait for "ready" as
+                // between breaths, or the next word's first breath lands on that tail. A Morse letter already shows
+                // only after the trace is down, so Morse keeps its cue (and its sweep numbers) as they were.
+                let game = engine.config.mode == .game
+                breatheNormally(until: { self.lettersSeen > lettersBefore && !(game && self.engine.isPending) },
+                                timeout: timing.letterTimeout)
                 breatheNormally(for: timing.reaction)
             case .wordGap:
+                // A wave-game word ends on its own when its last breath counts; a space only separates words to read.
+                guard engine.config.mode == .morse else { continue }
                 let gapsBefore = wordGapsSeen
                 breatheNormally(until: { self.wordGapsSeen > gapsBefore }, timeout: timing.wordTimeout)
                 breatheNormally(for: timing.reaction)
@@ -238,7 +246,9 @@ public final class BreathSimulation {
             case .decoded(.wordGap): wordGapsSeen += 1
             case .decoded(.idle): break
             case .decoded: lettersSeen += 1
-            case .effect, .signalChanged: break
+            // In the wave game a code ends with a pick, or with the ball sent back to the start.
+            case .game(.picked), .game(.reset): lettersSeen += 1
+            case .game, .effect, .signalChanged: break
             }
         }
     }

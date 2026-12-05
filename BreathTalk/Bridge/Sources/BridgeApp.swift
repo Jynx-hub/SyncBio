@@ -5,6 +5,8 @@ import SensorBioSDK
 struct BridgeApp: App {
     @State private var model: BridgeModel
     @Environment(\.scenePhase) private var scenePhase
+    /// The tab last open, so the app comes back to the game if that's where it was.
+    @AppStorage("tab") private var tab = "bridge"
 
     init() {
         // Before anything touches SB_SDK.shared. The Mac mints production tokens, so this must match.
@@ -14,7 +16,14 @@ struct BridgeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            BridgeView(model: model)
+            TabView(selection: $tab) {
+                BridgeView(model: model)
+                    .tabItem { Label("Bridge", systemImage: "antenna.radiowaves.left.and.right") }
+                    .tag("bridge")
+                GameView(game: model.game, bridge: model)
+                    .tabItem { Label("Game", systemImage: "wind") }
+                    .tag("game")
+            }
                 // The SDK wants its session checked on launch and every return (7.0.0); the Mac logs every change.
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {

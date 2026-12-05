@@ -81,6 +81,12 @@ import Testing
         #expect(spoken(try heartRateOnly("HI")) == ["hi"])
     }
 
+    @Test func heartRateAloneSpeaksAShortcutAndKeepsSpelling() throws {
+        #expect(spoken(try heartRateOnly("W{PAUSE 20}")) == ["I need water"])
+        #expect(spoken(try heartRateOnly("WA")) == ["wa"])
+        #expect(!spoken(try heartRateOnly("W{PAUSE 6}A")).contains("I need water"))
+    }
+
     @Test func heartRateAloneSendsSOS() throws {
         #expect(spoken(try heartRateOnly("{SOS}")) == [PhraseBoard.emergency, PhraseBoard.emergency])
     }

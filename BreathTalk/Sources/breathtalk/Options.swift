@@ -13,7 +13,8 @@ struct Options {
     private var used: Set<String> = []
 
     /// Flags that take no value.
-    static let booleanFlags: Set<String> = ["mute", "plain", "save", "no-save", "toggle", "fast", "local", "no-record", "hybrid"]
+    static let booleanFlags: Set<String> = ["mute", "plain", "save", "no-save", "toggle", "fast", "local", "no-record",
+                                           "game", "challenge", "speak", "web", "no-wait", "check", "no-tag", "hybrid"]
 
     init(_ args: [String]) throws {
         var i = 0

@@ -39,9 +39,19 @@ band ──Bluetooth──▶ iPhone (this app) ──Wi-Fi, one JSON line per b
    2. Tap **Sign in**. The Mac mints the token.
    3. Tap **Pair a band**, and press the band's button when it blinks.
 4. Tap **Start streaming**. Beats should climb about once a second, on the phone and on the Mac's `phone` line.
-5. Breathe. Each letter buzzes the band, and each word is spoken on the Mac.
+5. Breathe. Each letter buzzes the band, and each word is spoken on the Mac. Once linked, the Bridge tab shows **Talk** (the word, the letter's dots and dashes, what's been said) and the **Phrase board**. Breathe a shortcut with nothing said yet and its row lights up with the Mac's countdown: stay still to say it, or breathe within the seconds shown to keep spelling.
 
 Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathtalk replay` on that file replays it exactly as the model saw it, which is how we retune on real data.
+
+## The Game tab (Word Waves, on the phone)
+
+The **Game** tab plays the wave game right on the phone, with no Mac needed. Each word in a round sits on its own wave line: a short breath (deep 1–2 s inhale) is a narrow hill, and a long breath (slow 5–6 s) is a wide one. The white ball drifts toward the lines your breaths still match, and once one line is left its word is spoken and the band buzzes. The ring at the top counts down to new words (stay still for them), to the ball going back after half a word, or through the band's 30 s settle.
+
+- **Hold to breathe:** press while you breathe in and let go. Under 3.5 s is short, longer is long. It works without a band and in the simulator, so it's the one judges try.
+- **Band:** tap **Start streaming the band** (pair it on the Bridge tab first), breathe normally until the ring finishes settling, then breathe the lines. Beats still go to the Mac if one is linked.
+- **Options** (slider icon): **Challenge** marks one word per round as the target and keeps score, without changing the saved vocabulary. **8 words a round** uses 3 breaths a word.
+
+The app remembers which tab was open.
 
 ## If something's off
 
@@ -56,10 +66,13 @@ Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathta
 
 | Path | What it is |
 |---|---|
-| `project.yml` | xcodegen spec: SDK pinned at exactly 7.0.0, plus this repo's `BreathLink` package |
+| `project.yml` | xcodegen spec: SDK pinned at exactly 7.0.0, plus this repo's `BreathLink` and `BreathCore` packages |
 | `Sources/BridgeModel.swift` | Mac link, SDK sign-in, pairing, recording, stream forwarding (`bbi`, `ppg`, `snr`, `hr`, `rr`), band/app events, buzz |
-| `Sources/BridgeView.swift` | The one screen |
+| `Sources/BridgeView.swift` | The Bridge tab |
+| `Sources/PhraseBoardView.swift` | The Bridge tab's Talk and Phrase board sections, from the Mac's `board` and `screen` messages |
+| `Sources/GameModel.swift` | The Game tab's engine on the phone: band streams or the hold button in, words spoken, band buzzed |
+| `Sources/GameView.swift` | The Game tab: wave lines on a Canvas, the ball, the countdown ring, the hold button |
 | `Config/` | Signing (your team goes in the gitignored `Signing.local.xcconfig`) |
 | `Typecheck/` | A stand-in for the SDK's published interface, so `typecheck.sh` can check the sources on a Mac without Xcode |
 
-**Status:** the app builds against the real SDK 7.0.0 (unsigned, `xcodebuild -scheme BreathTalkBridge -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`, last on 2026-12-05 with heart rate, events and the coherence/detailed modes). The coherence and detailed modes haven't been run on a band yet.
+**Status:** the app builds against the real SDK 7.0.0 (unsigned, `xcodebuild -scheme BreathTalkBridge -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`, last on 2026-12-05 with the Game tab), and for the simulator. The Game tab's hold button runs in the simulator; the coherence and detailed modes and the Game tab on a band haven't been run on a band yet.

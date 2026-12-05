@@ -1,20 +1,51 @@
 import Foundation
 import BreathCore
 import BreathLink
+import BreathView
 
 let usage = """
-BreathTalk: breathe Morse, hear your words.
+BreathTalk: breathe Morse, or play the wave game, and hear your words.
 
 USAGE
   breathtalk sim "<script>"   Generated heartbeat data for a script, through the real breath detector
   breathtalk keys             Hold the spacebar to inhale (1–2 s dot, 5–6 s dash)
   breathtalk replay <file>    Replay a raw sensor CSV (beat-to-beat intervals), or a recorded live session (.ndjson)
   breathtalk live             The live band, through the Bridge app on an iPhone (same Wi-Fi as this Mac)
+  breathtalk demo [<file>]    A recorded live session, played exactly like live (real time, speech): the fallback
+                              when the band won't cooperate. Default file sessions/demo.ndjson
   breathtalk fake-bridge ["<script>"]  Stand in for the iPhone: stream generated beats and heart rate to breathtalk live
   breathtalk inspect <file>   A recorded live session's streams: counts, gaps, coverage, battery, band and phone events
   breathtalk token            Check the SDK key by minting one sign-in token (not shown, never used)
   breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
-  breathtalk board            Phrase shortcuts, commands and the Morse table
+  breathtalk board            Phrase shortcuts, commands, the Morse table and the wave game
+  breathtalk accuracy         Accuracy test: 20 prompted dots, dashes and short letters, scored and saved
+
+ACCURACY (accuracy [live|keys|sim|baseline|summary])
+  live (default) --name N  The band through the Bridge app; 5–6 minutes (--count 16 for under 5)
+  keys --name N            The same flow on the spacebar (a dry run, no band)
+  sim                      One simulated person through the same panel (not saved)
+  baseline                 Simulated people across noise 0–3 and 0%/2% missed beats (--trials per cell)
+  summary                  Rebuild and print the team table
+  --name N         First name or initials; results stay in local files
+  --count N        Targets (default 20)    --seed N  Deck seed (printed; random for live and keys)
+  --out DIR        Where results go (default sessions/accuracy, which git ignores)
+
+WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
+  Each round shows 4 words, each on its own wave line of 2 breaths: short (1–2 s deep inhale) is a narrow hill,
+  long (5–6 s slow inhale) a wide one. Every breath moves the ball along the lines that still match; the last line
+  left is the word, spoken right away. Stay still and new words come; the next round follows what you said.
+  --game           Play the wave game instead of Morse
+  --choices N      4 words a round (2 breaths each, default) or 8 (3 breaths each)
+  --challenge      One word per round is the target; keeps score (never saves the vocabulary)
+  In sim scripts, [..] [-.] breathes short·short, then long·short.
+
+LIVE SCREEN (--web with sim, keys, replay, live, demo)
+  A big page for a projector on http://localhost:7470 (this Mac only): the wave, each breath marked dot or dash,
+  the Morse symbols, the word and sentence, suggestions, signal quality and the phone and band. f goes full screen.
+  --web            Serve the live screen while the run plays
+  --web-port N     Its port (default 7470; if that's taken, any free port, and the URL is printed)
+  --no-wait        sim, keys, replay: start right away instead of waiting for the page to open, and quit when the
+                   run ends instead of keeping the final screen up until q
 
 SCRIPTS (sim, sweep)
   Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {SOS} send those codes,
@@ -24,7 +55,8 @@ SCRIPTS (sim, sweep)
 OPTIONS
   --speed N        Playback speed for sim/replay (default 1; 0 = as fast as possible)
   --fast           Same as --speed 4
-  --mute           Don't speak; print SPEAK lines instead
+  --speak          Say words out loud (off for now, except in demo: words print as SPEAK lines)
+  --mute           Don't speak (the default for now; demo speaks unless --mute)
   --plain          One line per event instead of the live panel
   --volume V       Speech volume 0–1 (default 1)
   --noise X        sim: beat noise, 0 clean · 1 typical · 2+ hard (default 1)
@@ -38,7 +70,8 @@ OPTIONS
   --hr-smoothing S sim, sweep: seconds the simulated band averages its heart rate over (default 2)
   --column NAME    replay: the beat-interval column, if it isn't named *bbi* or *ibi*
   --toggle         keys: tap space to start an inhale and tap again to end it
-  --hybrid         keys only: c arms an existing BreathCode menu, m returns to Morse (simulated input)
+  --hybrid         keys only: c arms a fresh BreathCode menu, m returns to Morse
+                   Cannot combine with --game or --web; use --speak for audible output
   --vocab PATH     Vocabulary file (default ~/Library/Application Support/BreathTalk/vocabulary.json)
   --save           sim/replay: save what's learned to the vocabulary file (keys saves by default)
   --no-save        keys, live: don't save what's learned
@@ -55,6 +88,16 @@ LIVE (live, fake-bridge, token)
   --gap S          inspect: shortest gap reported, in seconds (default 1)
   --streams LIST   fake-bridge, sim, sweep: which band streams to send, from bbi,hr,snr,ppg (fake-bridge
                    default bbi,hr,snr; sim and sweep follow --signal); hr and ppg are made from the beats
+
+DEMO (demo; see docs/project/demo-runbook.md)
+  Opens on live's waiting screen; space starts the recording, which then stays on its last screen until q.
+  Speaks out loud by default, unlike the other commands; --mute silences it.
+  --check          Dry run, muted and fast: when it settles, what it says and when, and a --from to use
+  --from S         Start S seconds in; what comes before runs at once, silently, so the detector is settled
+  --script "<s>"   No recording: a simulated band breathing the script (--noise, --missed, --seed as in sim)
+  --no-tag         Hide the dim "demo" tag in the panel's title line
+  --web            The live screen too, shown as live shows it (space still starts; no wait for the page)
+  --code, --port, --env, --local: shown on the waiting screen as live would show them
 """
 
 @main
@@ -64,7 +107,8 @@ struct BreathTalkCLI {
         // Line-buffered, so `--plain` output reaches a log or a pipe as it happens (live runs for a long time).
         setvbuf(stdout, nil, _IOLBF, 0)
         var args = Array(CommandLine.arguments.dropFirst())
-        guard let command = args.first, !["help", "-h", "--help"].contains(command) else {
+        // `breathtalk help`, or `--help` / `-h` anywhere (`breathtalk demo --help`): the usage.
+        guard let command = args.first, command != "help", !args.contains("--help"), !args.contains("-h") else {
             print(usage)
             return
         }
@@ -99,8 +143,9 @@ struct BreathTalkCLI {
             let controls = options.flag("hybrid") ? HybridControlMailbox() : nil
             let source = KeyboardSource(toggle: options.flag("toggle"), hybrid: controls)
             guard Terminal.isInteractive else { throw CLIError("keys needs an interactive terminal") }
+            let config = try engineConfig(&options, timed: true)
             let hybrid = controls.map { HybridController(controls: $0, clock: { source.currentTime }) }
-            try await play(source, config: try engineConfig(&options, timed: true), options: &options, saveByDefault: true, hybrid: hybrid)
+            try await play(source, config: config, options: &options, saveByDefault: true, hybrid: hybrid)
         case "replay":
             guard let path = options.positional.first else { throw CLIError("replay needs a CSV file or a recorded session") }
             let url = URL(fileURLWithPath: path)
@@ -128,10 +173,14 @@ struct BreathTalkCLI {
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
             LiveCommands.quitOnQ { source.stop() }
-            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz)
+            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz,
+                           publish: { source.show(ScreenState(engine: $0, lastSpoken: $1),
+                                                  board: BoardPhrase.board(for: $0.composer.vocabulary)) })
             Terminal.restore()
             if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
             if let failure = source.failure { throw CLIError(failure) }
+        case "demo":
+            try await DemoCommands.run(&options)
         case "fake-bridge":
             let target: BridgeClient.Target
             if let host = options.string("host") {
@@ -142,6 +191,9 @@ struct BreathTalkCLI {
                 target = .discover
             }
             let code = try LiveCommands.linkCode(&options)
+            // The simulated user waits for what the Mac will show: letters in Morse, picks in the wave game.
+            var engine = BreathTalkEngine.Config()
+            try applyGame(&options, to: &engine)
             var samples: [SensorSample]
             let label: String
             if let path = options.string("replay") {
@@ -155,7 +207,7 @@ struct BreathTalkCLI {
                 physiology.missedBeatRate = try options.double("missed") ?? 0
                 let seedValue = try options.int("seed") ?? 1
                 guard seedValue >= 0 else { throw CLIError("--seed must be 0 or more") }
-                let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: UInt64(seedValue))
+                let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: UInt64(seedValue), engine: engine)
                 samples = simulation.events.compactMap { if case .sample(let s) = $0 { s } else { nil } }
                 label = "\"\(script)\""
             }
@@ -175,6 +227,7 @@ struct BreathTalkCLI {
         case "token":
             try await LiveCommands.checkToken(&options)
         case "sweep":
+            if options.flag("game") { throw CLIError("sweep measures Morse decoding; for the wave game, run sim --game") }
             let script = options.positional.first ?? "HELLO"
             let trials = try options.int("trials") ?? 10
             let config = try engineConfig(&options)
@@ -186,6 +239,8 @@ struct BreathTalkCLI {
         case "board":
             try options.checkAllUsed()
             printBoard()
+        case "accuracy":
+            try await AccuracyCommand.run(&options)
         default:
             throw CLIError("unknown command \"\(command)\"; run breathtalk help")
         }
@@ -194,24 +249,114 @@ struct BreathTalkCLI {
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
                      saveByDefault: Bool, buzz: (() -> Void)? = nil,
+                     publish: ((BreathTalkEngine, String?) -> Void)? = nil,
+                     tag: String? = nil, speakByDefault: Bool = false,
                      hybrid: HybridController? = nil) async throws -> BreathTalkEngine {
-        let mute = options.flag("mute")
+        if hybrid != nil && config.mode != .morse {
+            throw CLIError("--hybrid and --game are separate modes; run either one")
+        }
+        // Silent by default for now (2026-12-05, Steven): words print as SPEAK lines. --speak says them out loud.
+        // `demo` speaks by default: it stands in for the live demo in front of the room.
+        let speak = options.flag("speak")
+        let mute = options.flag("mute") || !(speak || speakByDefault)
         let plain = options.flag("plain") || !Terminal.isInteractive || hybrid != nil
         let volume = Float(try options.double("volume") ?? 1)
-        let save = saveByDefault ? !options.flag("no-save") : options.flag("save")
+        // Challenge picks are practice at random targets, never what the user means to say.
+        let save = (saveByDefault ? !options.flag("no-save") : options.flag("save")) && !config.game.challenge
         let vocabURL = options.string("vocab").map { URL(fileURLWithPath: $0) } ?? JSONVocabularyStore.defaultURL()
+        let web = try webOptions(&options, source: source)
+        if hybrid != nil && web != nil {
+            throw CLIError("--hybrid uses the terminal reply menu; contextual web display is not implemented")
+        }
         try options.checkAllUsed()
 
         let fileStore = JSONVocabularyStore(url: vocabURL)
         let store: VocabularyStore = save ? fileStore : InMemoryVocabularyStore(fileStore.load())
         let engine = BreathTalkEngine(config: config, composer: Composer(store: store))
         let speaker: Speaker = mute ? RecordingSpeaker() : AVSpeaker(volume: volume)
-        let display: Display = plain ? PlainDisplay() : PanelDisplay()
-        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, hybrid: hybrid).run(source)
+        var display: Display
+        if plain {
+            display = PlainDisplay()
+        } else {
+            let panel = PanelDisplay()
+            panel.tag = tag
+            display = panel
+        }
+        var server: WebServer?
+        if let web {
+            let started = WebServer(page: LivePage.html)
+            let port = try await started.start(port: web.port)
+            let url = "http://localhost:\(port)"
+            let link = source as? LinkStatusReporting
+            let page = WebDisplay(model: LiveViewModel(label: source.label, source: web.kind, speed: web.speed),
+                                  server: started, linkStatus: link.map { link in { link.linkStatus } })
+            page.publishInitial(engine)
+            print("live screen: \(url)" + (port != web.port ? " (port \(web.port) was taken)" : ""))
+            if web.waitForPage {
+                print("waiting for the page to open (or pass --no-wait)…")
+                await started.waitForClient()
+            }
+            display = TeeDisplay(display, page, engine: engine, startNotes: ["live screen: \(url)"])
+            server = started
+        }
+        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, publish: publish, hybrid: hybrid).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
+        if let server, let web {
+            if web.holdAfter {
+                print("the live screen stays up with the final state; press q or Ctrl-C to quit")
+                await holdUntilQuit()
+            }
+            server.stop()
+        }
         return engine
+    }
+
+    struct WebOptions {
+        var port: UInt16
+        var kind: LiveViewSource
+        var speed: Double
+        /// Start only once a page is open, so the projector shows the run from the start.
+        var waitForPage: Bool
+        /// Keep the final screen up after the run ends, until q.
+        var holdAfter: Bool
+    }
+
+    /// `--web`, `--web-port N`, `--no-wait`: the live screen. Nil without `--web`.
+    static func webOptions(_ options: inout Options, source: SignalSource) throws -> WebOptions? {
+        let web = options.flag("web")
+        let port = try options.int("web-port")
+        let noWait = options.flag("no-wait")
+        guard web else {
+            if port != nil || noWait { throw CLIError("--web-port and --no-wait go with --web") }
+            return nil
+        }
+        if let port, !(0...65535).contains(port) { throw CLIError("--web-port is 0 to 65535") }
+        // A demo shows as live: it is played to look like the band, and it waits for space and holds its last screen
+        // by itself, so the page adds no waits (and no second reader for q).
+        let kind: LiveViewSource = source is LiveSource || source is DemoSource ? .live : source is KeyboardSource ? .keys
+            : source is ScriptedSource ? .sim : .replay
+        let finite = kind == .sim || kind == .replay
+        var speed = 1.0
+        if finite {
+            // The page scrolls in real time; as-fast-as-possible would be over before it drew.
+            guard let value = try Self.speed(&options) else { throw CLIError("--web plays in real time; use a --speed above 0") }
+            speed = value
+        }
+        return WebOptions(port: UInt16(port ?? Int(WebServer.defaultPort)), kind: kind, speed: speed,
+                          waitForPage: kind != .live && !noWait, holdAfter: finite && !noWait)
+    }
+
+    /// Waits for q (or Ctrl-C, when there's no keyboard to read).
+    static func holdUntilQuit() async {
+        guard Terminal.isInteractive, isatty(STDIN_FILENO) == 1 else {
+            while true { try? await Task.sleep(for: .seconds(3600)) }
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            LiveCommands.quitOnQ { continuation.resume() }
+        }
+        Terminal.restore()
     }
 
     /// `--streams bbi,hr,snr`: which of the band's streams a stand-in sends.
@@ -258,6 +403,7 @@ struct BreathTalkCLI {
     /// `timed` is for the spacebar: `--cutoff` then sets the hold length that splits dots from dashes.
     static func engineConfig(_ options: inout Options, timed: Bool = false) throws -> BreathTalkEngine.Config {
         var config = timed ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
+        try applyGame(&options, to: &config)
         let feature = try options.string("feature").map { name in
             guard let feature = SymbolClassifier.Feature(rawValue: name) else { throw CLIError("--feature is inhale, climb, rise or width") }
             guard !timed else { throw CLIError("--feature is for heart-rate input; spacebar breaths are timed directly") }
@@ -290,6 +436,24 @@ struct BreathTalkCLI {
         return config
     }
 
+    /// `--game`, `--choices 4|8`, `--challenge`: the wave game instead of Morse.
+    static func applyGame(_ options: inout Options, to config: inout BreathTalkEngine.Config) throws {
+        if options.flag("game") { config.mode = .game }
+        let choices = try options.int("choices")
+        let challenge = options.flag("challenge")
+        if config.mode != .game, choices != nil || challenge { throw CLIError("--choices and --challenge go with --game") }
+        if let choices {
+            guard choices == 4 || choices == 8 else { throw CLIError("--choices is 4 (2 breaths a word) or 8 (3 breaths)") }
+            config.game.breathsPerWord = choices == 8 ? 3 : 2
+        }
+        if challenge {
+            config.game.challenge = true
+            // sim repeats with its --seed; everywhere else the targets change from run to run.
+            let seed = try options.int("seed") ?? Int(Date().timeIntervalSince1970)
+            config.game.seed = UInt64(max(0, seed))
+        }
+    }
+
     /// What a simulated band streams: `--streams` if given, else whatever `--signal` uses (beats for auto).
     static func simulatedStreams(_ options: inout Options, signal: SignalMode) throws -> Set<HeartSignal> {
         if options.string("streams") != nil {
@@ -308,10 +472,16 @@ struct BreathTalkCLI {
     }
 
     static func printBoard() {
+        print("WAVE GAME (--game): each word in a round has its own line of breaths")
+        for (pattern, rank) in zip(WaveGame.patterns(breaths: 2), ["likeliest word", "2nd", "3rd", "4th"]) {
+            let code = String(pattern.map(\.rawValue))
+            print("  \(code)  \(Describe.pattern(pattern).padding(toLength: 12, withPad: " ", startingAt: 0)) \(rank)")
+        }
+        print("  First round: \(PhraseBoard.gameOrder.prefix(4).joined(separator: " · ")). Stay still for new words.\n")
         print("PHRASES: breathe the shortcut, then pause until the word ends, with nothing said yet")
         for phrase in PhraseBoard.phrases {
-            let code = phrase.shortcut.compactMap { MorseTable.code(for: $0) }.joined(separator: " ")
-            print("  \(phrase.shortcut.padding(toLength: 3, withPad: " ", startingAt: 0)) \(code.padding(toLength: 8, withPad: " ", startingAt: 0)) \(phrase.text)")
+            let breaths = "\(phrase.breaths) breath\(phrase.breaths == 1 ? "" : "s")"
+            print("  \(phrase.shortcut.padding(toLength: 3, withPad: " ", startingAt: 0)) \(phrase.code.padding(toLength: 8, withPad: " ", startingAt: 0)) \(breaths.padding(toLength: 10, withPad: " ", startingAt: 0)) \(phrase.text)")
         }
         print("  SOS ...---...  \"\(PhraseBoard.emergency)\" (twice)\n")
         print("COMMANDS")

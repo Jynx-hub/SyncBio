@@ -1,7 +1,8 @@
 import SwiftUI
 import SensorBioSDK
 
-/// One screen, top to bottom in the order you use it: Mac, sign-in, band, stream, buzz.
+/// One screen, top to bottom in the order you use it: Mac, then what's being said and the phrase board once the Mac
+/// sends them, sign-in, band, stream, buzz.
 struct BridgeView: View {
     @Bindable var model: BridgeModel
 
@@ -9,6 +10,11 @@ struct BridgeView: View {
         NavigationStack {
             Form {
                 macSection
+                if !model.board.isEmpty {
+                    TalkSection(screen: model.screen, onBoard: model.board.contains { $0.shortcut == model.screen?.phrase })
+                    PhraseBoardSection(board: model.board, emergency: model.emergency, screen: model.screen,
+                                       countdownFrom: model.countdownFrom)
+                }
                 signInSection
                 bandSection
                 streamSection

@@ -58,6 +58,23 @@ public struct VocabularyData: Codable, Sendable, Equatable {
     }
 
     public static func seed() -> VocabularyData { VocabularyData(entries: SeedVocabulary.entries()) }
+
+    /// Makes every board shortcut work in a vocabulary saved before it joined the board. A missing phrase is added as
+    /// the seed list has it; one already learned (said twice, with an initials shortcut) gets the board's shortcut.
+    /// A shortcut already in use, or a phrase the user wrote, is left alone, so the user's own entries always win.
+    public func addingMissingBoardPhrases() -> VocabularyData {
+        var data = self
+        for phrase in PhraseBoard.phrases where !data.entries.contains(where: { $0.shortcut == phrase.shortcut }) {
+            if let i = data.entries.firstIndex(where: { $0.text.lowercased() == phrase.text.lowercased() }) {
+                guard data.entries[i].origin != .user else { continue }
+                data.entries[i].shortcut = phrase.shortcut
+                data.entries[i].pinned = true
+            } else {
+                data.entries.append(VocabEntry(text: phrase.text, shortcut: phrase.shortcut, useCount: 3, origin: .seed, pinned: true))
+            }
+        }
+        return data
+    }
 }
 
 /// Matches what has been breathed so far against the vocabulary, ranks by usefulness, and learns from what gets spoken.
@@ -122,6 +139,37 @@ public struct Vocabulary: Sendable {
             return (Suggestion(text: entry.text, isPhrase: false, breathsSaved: saved, match: .nextWord), Double(count))
         }
         return ranked(scored, limit: limit)
+    }
+
+    /// Every word and phrase for the wave game, best first, for what's been said so far. At the start of a sentence
+    /// phrases and board entries lead (most urgent first while uses are equal); after a word, the words said after it
+    /// before lead, then other words. No "breaths saved" filter: every choice costs the same few breaths.
+    public func choices(after previousWord: String?, excluding: Set<String> = [], now: Date = Date()) -> [VocabEntry] {
+        let previous = previousWord?.lowercased()
+        let followers = previous.flatMap { data.bigrams[$0] } ?? [:]
+        let urgency = Dictionary(PhraseBoard.gameOrder.enumerated().map { ($1.lowercased(), $0) }, uniquingKeysWith: min)
+        var scored: [(entry: VocabEntry, score: Double, order: Int)] = []
+        for (index, entry) in data.entries.enumerated() where isVisible(entry) {
+            let key = entry.text.lowercased()
+            guard !excluding.contains(key) else { continue }
+            var s = 8 * log2(1 + Double(entry.useCount))
+            if let last = entry.lastUsed, now.timeIntervalSince(last) < 86_400 { s += 5 }
+            // Phrases and board entries ("Yes", "No") start sentences; mid-sentence they make way for words.
+            let starter = entry.isPhrase || entry.shortcut != nil
+            if previous == nil {
+                if entry.pinned { s += 10 }
+            } else {
+                if let pairs = entry.words.first.flatMap({ followers[$0.lowercased()] }) { s += 30 + 6 * log2(1 + Double(pairs)) }
+                if starter { s -= 20 }
+            }
+            let order = previous == nil ? urgency[key] ?? PhraseBoard.gameOrder.count + index : index
+            scored.append((entry, s, order))
+        }
+        var seen = Set<String>()
+        return scored
+            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
+            .map(\.entry)
+            .filter { seen.insert($0.text.lowercased()).inserted }
     }
 
     // MARK: Learning
