@@ -4,6 +4,8 @@ import BreathLink
 /// What the Mac is spelling: the word, the dots and dashes of the letter being breathed, and what's been said.
 struct TalkSection: View {
     let screen: ScreenState?
+    /// The phrase about to be said has a board row, which shows its countdown; otherwise (a learned phrase) this does.
+    let onBoard: Bool
 
     var body: some View {
         Section("Talk") {
@@ -21,6 +23,13 @@ struct TalkSection: View {
                 }
                 if !screen.said.isEmpty {
                     LabeledContent("Said", value: screen.said.joined(separator: " · "))
+                }
+                if !onBoard, let shortcut = screen.phrase, let speaksIn = screen.speaksIn {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(shortcut) → “\(screen.phraseText ?? shortcut)” in \(speaksIn) s").fontWeight(.semibold)
+                        Text(PhraseBoardSection.caption(screen)).font(.caption)
+                    }
+                    .foregroundStyle(.tint)
                 }
                 if let spoken = screen.spoken {
                     LabeledContent("Spoke", value: "“\(spoken)”")
@@ -88,7 +97,7 @@ struct PhraseBoardSection: View {
         .accessibilityElement(children: .combine)
     }
 
-    private static func caption(_ screen: ScreenState) -> String {
+    static func caption(_ screen: ScreenState) -> String {
         guard let within = screen.breatheWithin, within > 0 else { return "Stay still to say it" }
         return "Stay still to say it · breathe within \(within) s to keep spelling"
     }

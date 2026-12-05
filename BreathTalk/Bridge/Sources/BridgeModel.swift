@@ -179,6 +179,7 @@ final class BridgeModel {
             macConnected = false
             macState = "Lost the Mac (\(reason)); retrying…"
             board = []
+            emergency = ""
             screen = nil
             countdownFrom = nil
             if signingIn {

@@ -11,7 +11,7 @@ struct BridgeView: View {
             Form {
                 macSection
                 if !model.board.isEmpty {
-                    TalkSection(screen: model.screen)
+                    TalkSection(screen: model.screen, onBoard: model.board.contains { $0.shortcut == model.screen?.phrase })
                     PhraseBoardSection(board: model.board, emergency: model.emergency, screen: model.screen,
                                        countdownFrom: model.countdownFrom)
                 }

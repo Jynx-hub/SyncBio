@@ -81,7 +81,8 @@ public final class BreathTalkEngine {
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
 
     /// The phrase shortcut waiting for its pause (Morse only): what will be spoken, when, and how long a new breath may
-    /// still start and keep spelling instead.
+    /// still start and keep spelling instead. Nil while a breath is forming: the phrase waits for it, so a countdown
+    /// would run to 0 and say "stay still" just as the user breathes to keep spelling.
     public struct PhraseCountdown: Sendable, Equatable {
         public var entry: VocabEntry
         /// Seconds of stillness left before the phrase is spoken.
@@ -91,7 +92,7 @@ public final class BreathTalkEngine {
     }
 
     public var phraseCountdown: PhraseCountdown? {
-        guard config.mode == .morse, decoder.symbols.isEmpty, let entry = composer.phraseCandidate,
+        guard config.mode == .morse, !isPending, decoder.symbols.isEmpty, let entry = composer.phraseCandidate,
               let remaining = decoder.wordGapRemaining(now: now, holdForPhrase: true) else { return nil }
         return PhraseCountdown(entry: entry, speaksIn: remaining, startBreathWithin: max(0, remaining - decoder.config.breathLag))
     }

@@ -14,9 +14,18 @@ public struct BoardPhrase: Codable, Sendable, Equatable {
         self.text = text
     }
 
-    /// The Mac's phrase board, in the order it's shown.
+    /// The phrase board as written, in the order it's shown.
     public static var board: [BoardPhrase] {
         PhraseBoard.phrases.map { BoardPhrase(shortcut: $0.shortcut, code: $0.code, text: $0.text) }
+    }
+
+    /// The board as this vocabulary will speak it: each shortcut with the phrase it says now (the user may have edited
+    /// it), and a shortcut that says no phrase left off, so the phone never promises one the Mac won't speak.
+    public static func board(for vocabulary: Vocabulary) -> [BoardPhrase] {
+        PhraseBoard.phrases.compactMap { phrase in
+            vocabulary.phrase(forShortcut: phrase.shortcut)
+                .map { BoardPhrase(shortcut: phrase.shortcut, code: phrase.code, text: $0.text) }
+        }
     }
 
     /// Breaths to breathe the shortcut.
@@ -36,26 +45,31 @@ public struct ScreenState: Codable, Sendable, Equatable {
     public var spoken: String?
     /// The shortcut of the phrase that will be spoken if the user stays still ("W").
     public var phrase: String?
+    /// That phrase's text, so the phone can show it even when it isn't on the board (a learned phrase).
+    public var phraseText: String?
     /// Whole seconds until that phrase is spoken.
     public var speaksIn: Int?
-    /// Whole seconds left to start a breath that keeps spelling instead (0: too late, stay still).
+    /// Whole seconds left to start a breath that keeps spelling instead, rounded down since it's a deadline (0: too late,
+    /// stay still).
     public var breatheWithin: Int?
     /// No breath is forming: the next one can start.
     public var ready: Bool
 
     public init(symbols: String = "", word: String = "", said: [String] = [], spoken: String? = nil, phrase: String? = nil,
-                speaksIn: Int? = nil, breatheWithin: Int? = nil, ready: Bool = true) {
+                phraseText: String? = nil, speaksIn: Int? = nil, breatheWithin: Int? = nil, ready: Bool = true) {
         self.symbols = symbols
         self.word = word
         self.said = said
         self.spoken = spoken
         self.phrase = phrase
+        self.phraseText = phraseText
         self.speaksIn = speaksIn
         self.breatheWithin = breatheWithin
         self.ready = ready
     }
 
-    /// The engine's state now. Seconds round up, so the screen never shows 0 before the phrase is spoken.
+    /// The engine's state now. `speaksIn` rounds up, so the screen never shows 0 before the phrase is spoken;
+    /// `breatheWithin` rounds down, so it never promises more time than there is.
     public init(engine: BreathTalkEngine, lastSpoken: String?) {
         let countdown = engine.phraseCountdown
         self.init(symbols: String(engine.decoder.symbols.map(\.kind.rawValue)),
@@ -63,8 +77,9 @@ public struct ScreenState: Codable, Sendable, Equatable {
                   said: engine.composer.sentence,
                   spoken: lastSpoken,
                   phrase: countdown?.entry.shortcut,
+                  phraseText: countdown?.entry.text,
                   speaksIn: countdown.map { Int($0.speaksIn.rounded(.up)) },
-                  breatheWithin: countdown.map { Int($0.startBreathWithin.rounded(.up)) },
+                  breatheWithin: countdown.map { Int($0.startBreathWithin.rounded(.down)) },
                   ready: !engine.isPending)
     }
 }

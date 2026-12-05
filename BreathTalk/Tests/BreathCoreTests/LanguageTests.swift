@@ -193,4 +193,22 @@ import Testing
         #expect(!c.vocabulary.entries.contains { $0.text == "I need water" }, "W is taken, so the board's isn't added back")
         #expect(VocabularyData.seed().addingMissingBoardPhrases() == .seed(), "nothing to add to a current list")
     }
+
+    @Test func aLearnedPhraseGetsItsBoardShortcutButTheUsersOwnStays() throws {
+        // "please help me" was said twice before H joined the board, so it was learned with the initials PHM.
+        var old = VocabularyData.seed()
+        old.entries.removeAll { $0.shortcut == "H" }
+        old.entries.append(VocabEntry(text: "please help me", shortcut: "PHM", useCount: 2, origin: .learned))
+        let c = Composer(store: InMemoryVocabularyStore(old))
+        #expect(c.vocabulary.phrase(forShortcut: "H")?.text == "please help me")
+        #expect(c.vocabulary.entries.filter { $0.text.lowercased() == "please help me" }.count == 1, "not added twice")
+
+        // A phrase the user wrote keeps its own shortcut, and H stays free for them.
+        var mine = VocabularyData.seed()
+        mine.entries.removeAll { $0.shortcut == "H" }
+        mine.entries.append(VocabEntry(text: "Please help me", shortcut: "PH", origin: .user))
+        let d = Composer(store: InMemoryVocabularyStore(mine))
+        #expect(d.vocabulary.phrase(forShortcut: "H") == nil)
+        #expect(d.vocabulary.phrase(forShortcut: "PH")?.text == "Please help me")
+    }
 }

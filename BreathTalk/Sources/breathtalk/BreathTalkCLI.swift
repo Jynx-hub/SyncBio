@@ -135,7 +135,8 @@ struct BreathTalkCLI {
             let config = try engineConfig(&options)
             LiveCommands.quitOnQ { source.stop() }
             try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz,
-                           publish: { source.show(ScreenState(engine: $0, lastSpoken: $1)) })
+                           publish: { source.show(ScreenState(engine: $0, lastSpoken: $1),
+                                                  board: BoardPhrase.board(for: $0.composer.vocabulary)) })
             Terminal.restore()
             if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
             if let failure = source.failure { throw CLIError(failure) }

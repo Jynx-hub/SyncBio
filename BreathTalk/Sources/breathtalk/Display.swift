@@ -228,8 +228,8 @@ final class PanelDisplay: Display {
                      + "\(dim)   ..-- accept · ---. next · .-.- speak all\(reset)")
         if let countdown = engine.phraseCountdown {
             let phrase = countdown.entry
-            let keep = countdown.startBreathWithin > 0
-                ? "breathe within \(Int(countdown.startBreathWithin.rounded(.up))) s to keep spelling" : "stay still"
+            let within = Int(countdown.startBreathWithin.rounded(.down))
+            let keep = within > 0 ? "breathe within \(within) s to keep spelling" : "stay still"
             lines.append("phrase  \(bold)\(phrase.shortcut ?? "") → \"\(phrase.text)\"\(reset) in \(Int(countdown.speaksIn.rounded(.up))) s"
                          + "\(dim) · \(keep)\(reset)")
         } else {

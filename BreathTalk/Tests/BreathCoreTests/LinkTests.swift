@@ -45,7 +45,19 @@ import Testing
         let screen = try BridgeMessage(line: Data(#"{"type":"screen","screen":{"symbols":"","word":"W","said":[],"phrase":"W","speaksIn":9,"breatheWithin":5,"ready":true}}"#.utf8))
         #expect(screen == .screen(ScreenState(word: "W", phrase: "W", speaksIn: 9, breatheWithin: 5)))
         #expect(BoardPhrase.board.count == PhraseBoard.phrases.count)
+        #expect(BoardPhrase.board(for: Vocabulary()) == BoardPhrase.board)
         #expect(BoardPhrase.board.first { $0.shortcut == "TY" }?.breaths == 5)
+    }
+
+    @Test func thePhoneSeesTheBoardTheMacWillSpeak() {
+        // The user changed what W says and took H off: the phone shows the edit and no H row.
+        var data = VocabularyData.seed()
+        if let i = data.entries.firstIndex(where: { $0.shortcut == "W" }) { data.entries[i].text = "Water please" }
+        data.entries.removeAll { $0.shortcut == "H" }
+        let board = BoardPhrase.board(for: Vocabulary(data: data))
+        #expect(board.first { $0.shortcut == "W" }?.text == "Water please")
+        #expect(!board.contains { $0.shortcut == "H" })
+        #expect(board.count == PhraseBoard.phrases.count - 1)
     }
 
     @Test func theScreenFollowsAShortcutCountdown() throws {
@@ -60,9 +72,11 @@ import Testing
         }
         let counting = screens.filter { $0.phrase != nil }
         #expect(!counting.isEmpty)
-        #expect(counting.allSatisfy { $0.phrase == "W" && $0.word == "W" })
+        #expect(counting.allSatisfy { $0.phrase == "W" && $0.phraseText == "I need water" && $0.word == "W" })
+        #expect(counting.allSatisfy { $0.ready }, "no countdown while a breath is forming")
         #expect(counting.allSatisfy { ($0.breatheWithin ?? 99) <= ($0.speaksIn ?? 0) })
         #expect(counting.first?.speaksIn == 12)
+        #expect(counting.first?.breatheWithin == 7, "7.5 s rounds down: a deadline never promises more")
         // About one change a second while counting down, not one per tick.
         #expect(counting.count < 40)
         #expect(screens.contains { $0.spoken == "I need water" && $0.said == ["I need water"] && $0.phrase == nil })

@@ -12,7 +12,8 @@
 | 2 | Final board (H "Please help me"), codes, vocabulary merge | ✅ done (`d42bc0a`) |
 | 3 | Mac → phone `board` / `screen` messages | ✅ done (`2726e37`) |
 | 4 | Bridge Talk + Phrase board sections | ✅ done (`1eb1ec5`) |
-| 5 | Docs and handoff | ✅ done |
+| 5 | Docs and handoff | ✅ done (`ccdfe2c`) |
+| – | Code-review fixes | ✅ done (see git log) |
 
 ## What shipped (2026-12-05)
 - **Decoder:** `MorseDecoder.Config` gains `phraseGap` and `breathLag`: beats 19 s / 4.5 s, once-a-second HR 28 s / 8.5 s, and spacebar 10 s / 0. `tick(…, holdForPhrase:)` uses the phrase gap only when the word so far is a shortcut. A letter is now reported on its own tick, so the engine knows the word is a shortcut before the gap is checked.
@@ -27,7 +28,7 @@
 - **Bridge:** `PhraseBoardView.swift` adds `TalkSection` and `PhraseBoardSection` with a countdown ring, shown in the Bridge tab once the board arrives. `BridgeModel` stores `board`, `screen` and `countdownFrom`, and clears them on disconnect.
 
 ## Verified by
-- `swift test`: 151 pass (134 before).
+- `swift test`: 153 pass (134 before).
 - Sim on beats:
   - `W{PAUSE 12}` speaks at letter + 12.0 s.
   - `W{PAUSE p}A` never speaks the phrase for p ≤ 6 on seeds 1–10. At p = 7–8 it can, which matches the promised window of 7.5 s after the letter.
@@ -48,7 +49,14 @@
 - No extra buzz when a phrase is spoken. Letters still buzz.
 - The board goes inside the Bridge tab's Form. f38b721 added a TabView, so a separate Talk tab would also be easy later.
 
+## Code-review fixes (2026-12-05)
+- The board sent to the phone comes from the live vocabulary (`BoardPhrase.board(for:)`), so edited phrases show as edited and a shortcut that no longer speaks a phrase isn't listed. Loading also gives a learned (said-twice) board phrase its board shortcut. A phrase the user wrote keeps its own shortcut.
+- When a phone links, the Mac sends the board and leaves the screen to the next `show` (within a tick), so an old screen can't overtake a newer one.
+- `phraseCountdown` is nil while a breath is forming (the phrase waits for it). `breatheWithin` rounds down because it's a deadline.
+- `ScreenState.phraseText` lets the phone's Talk section show the countdown for a learned phrase that isn't on the board.
+
 ## Gotchas
+- While still, a normal breath can briefly make the detector "pending", which hides the countdown for ~3 s (seen in the live fake-bridge run). That's correct, since the phrase waits, but it's visible. If it bothers people on the device, keep the row highlighted with a "waiting for your breath" caption instead.
 - The panel and the phone show the window to *start* a breath (`breatheWithin`), not the time until speech. Keep that, because detection lag is physiological.
 - `ScreenState` seconds round up, so 0 never shows before the phrase.
 - Sims for repeatable results need `--vocab <missing file>`, because the CLI otherwise loads the saved vocabulary.
