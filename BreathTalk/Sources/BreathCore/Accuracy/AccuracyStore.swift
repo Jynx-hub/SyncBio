@@ -65,6 +65,23 @@ public enum AccuracyStore {
         return (reports.sorted { $0.date < $1.date }, skipped)
     }
 
+    /// `sim-baseline-auto-20261205-142233.json`.
+    @discardableResult
+    public static func save(_ baseline: AccuracyBaselineReport, in directory: URL) throws -> URL {
+        try write(baseline, to: directory.appendingPathComponent("\(baselinePrefix)\(safeName(baseline.signal))-\(stamp(baseline.date)).json"))
+    }
+
+    /// The newest saved baseline for each simulated signal.
+    public static func latestBaselines(in directory: URL) -> [AccuracyBaselineReport] {
+        var latest: [String: AccuracyBaselineReport] = [:]
+        for url in jsonFiles(in: directory) where url.lastPathComponent.hasPrefix(baselinePrefix) {
+            guard let data = try? Data(contentsOf: url),
+                  let baseline = try? decoder.decode(AccuracyBaselineReport.self, from: data) else { continue }
+            if baseline.date >= latest[baseline.signal]?.date ?? .distantPast { latest[baseline.signal] = baseline }
+        }
+        return latest.values.sorted { $0.signal < $1.signal }
+    }
+
     static func jsonFiles(in directory: URL) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         return names.filter { $0.hasSuffix(".json") }.sorted().map { directory.appendingPathComponent($0) }
@@ -76,7 +93,7 @@ public enum AccuracyStore {
         let (reports, skipped) = loadAll(in: directory)
         let url = directory.appendingPathComponent(summaryName)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data(AccuracySummary.markdown(reports).utf8).write(to: url, options: .atomic)
+        try Data(AccuracySummary.markdown(reports, baselines: latestBaselines(in: directory)).utf8).write(to: url, options: .atomic)
         return (url, skipped)
     }
 }
@@ -104,7 +121,7 @@ public enum AccuracySummary {
                team.people, (team.people == 1 ? "person" : "people") as NSString, team.runs, (team.runs == 1 ? "" : "s") as NSString)
     }
 
-    public static func markdown(_ reports: [AccuracyReport]) -> String {
+    public static func markdown(_ reports: [AccuracyReport], baselines: [AccuracyBaselineReport] = []) -> String {
         var lines = ["# BreathTalk accuracy", ""]
         if let team = team(reports) {
             lines.append("**\(teamLine(team))**")
@@ -136,7 +153,28 @@ public enum AccuracySummary {
             ]
             lines.append("| " + cells.joined(separator: " | ") + " |")
         }
+        for baseline in baselines {
+            lines += ["", "## Simulator baseline (\(baseline.signal), \(baseline.seeds) simulated people of \(baseline.count) per cell, "
+                      + formatter.string(from: baseline.date) + ")", ""]
+            lines += baselineTable(baseline).map { "    " + $0 }
+            if let typical = baseline.typical {
+                lines += ["", String(format: "Typical noise (%.1f, %.0f%% missed beats): %.0f%% correct.", typical.noise,
+                                     typical.missed * 100, typical.summary.percent)]
+            }
+        }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The baseline as a fixed-width table, for the terminal and the summary.
+    public static func baselineTable(_ baseline: AccuracyBaselineReport) -> [String] {
+        var rows = ["noise  missed  % correct  symbol %  dot→dash  dash→dot  missed  extra  s/target  min/run"]
+        for cell in baseline.cells {
+            let s = cell.summary
+            rows.append(String(format: "%5.1f  %5.0f%%  %8.0f%%  %7.0f%%  %8d  %8d  %6d  %5d  %8@  %7.1f", cell.noise, cell.missed * 100,
+                               s.percent, s.symbolAccuracy, s.dotAsDash, s.dashAsDot, s.missedBreaths, s.extraBreaths,
+                               seconds(s.medianSecondsPerTarget) as NSString, cell.secondsPerRun / 60))
+        }
+        return rows
     }
 
     static func seconds(_ value: Double?) -> String {

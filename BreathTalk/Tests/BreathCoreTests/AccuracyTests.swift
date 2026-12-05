@@ -379,3 +379,50 @@ import Testing
         #expect(rows[1].contains("| 2/20 (stopped) |"))
     }
 }
+
+/// The same scoring on simulated people (kept short: a few small decks).
+@Suite struct AccuracySimulationTests {
+    @Test(arguments: [1, 2, 3] as [UInt64])
+    func aCleanSignalScoresEveryTarget(seed: UInt64) throws {
+        var physiology = SyntheticPhysiology.Config()
+        physiology.noise = 0
+        let run = try AccuracyBaseline.simulate(count: 6, seed: seed, physiology: physiology)
+        #expect(run.trials.count == 6)
+        #expect(run.trials.filter(\.correct).count == 6, "\(run.trials.map { "\($0.target.code)→\($0.typed)" })")
+        #expect(run.trials.allSatisfy { $0.closeReason == .complete && $0.strays == 0 })
+    }
+
+    @Test func typicalNoiseStillScoresMost() throws {
+        let run = try AccuracyBaseline.simulate(count: 6, seed: 1, physiology: SyntheticPhysiology.Config())
+        #expect(run.trials.count == 6)
+        #expect(run.trials.filter(\.correct).count >= 4)
+    }
+
+    @Test func aBaselineCellReportsSaneNumbers() throws {
+        let baseline = try AccuracyBaseline.run(noises: [1], missed: [0.02], seeds: 2, count: 6)
+        let cell = try #require(baseline.cells.first)
+        #expect(baseline.cells.count == 1 && baseline.typical == cell)
+        #expect(cell.runs == 2 && cell.summary.total == 12)
+        #expect((0...100).contains(cell.summary.percent))
+        #expect((cell.summary.medianSecondsPerTarget ?? 0) > 3)
+        #expect(cell.secondsPerRun > 30)
+        let table = AccuracySummary.baselineTable(baseline)
+        #expect(table.count == 2 && table[1].hasPrefix("  1.0      2%"))
+    }
+
+    @Test func theSummaryShowsTheLatestBaseline() throws {
+        let dir = AccuracyStoreTests.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cell = AccuracyBaselineReport.Cell(noise: 1, missed: 0.02, runs: 1, summary: .init(), secondsPerRun: 120)
+        try AccuracyStore.save(AccuracyBaselineReport(date: Date(timeIntervalSince1970: 1_800_000_000), signal: "auto", count: 20,
+                                                      seeds: 10, cells: [cell]), in: dir)
+        var newer = cell
+        newer.summary.percent = 90
+        try AccuracyStore.save(AccuracyBaselineReport(date: Date(timeIntervalSince1970: 1_800_000_600), signal: "auto", count: 20,
+                                                      seeds: 10, cells: [newer]), in: dir)
+        #expect(AccuracyStore.loadAll(in: dir).reports.isEmpty)
+        let text = try String(contentsOf: try AccuracyStore.writeSummary(in: dir).url, encoding: .utf8)
+        #expect(text.contains("## Simulator baseline (auto"))
+        #expect(text.contains("Typical noise (1.0, 2% missed beats): 90% correct."))
+    }
+}
