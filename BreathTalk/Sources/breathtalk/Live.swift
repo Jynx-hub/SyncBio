@@ -142,7 +142,7 @@ enum FakeBridge {
                 print("\(stamp()) disconnected: \(reason); retrying")
             case .message(.buzz):
                 state.buzzed()
-                print("\(stamp()) buzz (the Mac confirmed a letter)")
+                print("\(stamp()) buzz (the Mac confirmed a letter, or a word in the wave game)")
             case .message(.refused(let reason)):
                 state.refusal = reason
             case .message(.token), .message(.tokenFailed):

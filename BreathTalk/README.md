@@ -2,6 +2,8 @@
 
 Breathe Morse, hear your words. Deliberate breaths are found in the heart-rate signal from the Sensor Bio band and become dots and dashes, then letters, then words. Each word is spoken out loud as soon as it finishes. A phrase shortcut (breathe **W**, then pause) says a whole phrase ("I need water"), and suggestions let you finish a word early.
 
+There is also a **wave game** (`--game`) that picks whole words instead of spelling them: see [Word Waves](#word-waves).
+
 It runs as a Mac terminal program. The live band comes in through a small iPhone app, [`Bridge/`](Bridge/README.md), because the Sensor Bio SDK only runs on iOS. The full design is in [`docs/project/breathtalk-plan.md`](../docs/project/breathtalk-plan.md).
 
 ## Run it
@@ -33,6 +35,25 @@ Useful flags: `--fast` (4× speed), `--speed 0` (as fast as possible), `--mute`,
 - **Commands:** `..--` accepts the highlighted suggestion, `---.` highlights the next one, `.-.-` says the whole sentence again. `...---...` (or S·O·S) says "I need help now" twice.
 - **Phrase shortcuts** work at the start of a sentence: N No · M Please move me · W I need water · U I'm uncomfortable · R Can you repeat that? · Y Yes · P I'm in pain · B I need the bathroom · C Please call the nurse · F Please get my family · L I love you · TY Thank you.
 
+## Word Waves
+
+A breathing game that says whole words. Each round shows 4 words, and each word sits on its own wave line of 2 breaths: a **short** breath (deep 1–2 s inhale) is a narrow hill and a **long** breath (slow 5–6 s inhale) is a wide one. So the lines are short·short, short·long, long·short and long·long. Every breath moves the ball along the lines that still match it. After the second breath one line is left, and its word is spoken right away (the band buzzes).
+
+```bash
+swift run breathtalk sim --game "[..] [-.]"    # short·short, then long·short; says "Yes", then "help"
+swift run breathtalk keys --game               # hold space: under 3.5 s is short, longer is long
+swift run breathtalk live --game               # the live band
+swift run breathtalk sim --game --challenge "[..] [-.]"   # one word per round is the target; keeps score
+swift run breathtalk sim --game --choices 8 "[...] [-.-]" # 8 words a round, 3 breaths each
+```
+
+- **Which words:** a new sentence starts with Yes · No · I need water · I'm in pain. After a word, the words you've said after it before come first, then your most-used words. The likeliest word gets the quickest line (short·short).
+- **None of these?** Stay still. After 25 s (15 s on the spacebar) the next 4 words come up.
+- **Changed your mind halfway?** Stop. After 16 s (10 s on the spacebar) the ball goes back to the start.
+- A breath near the short/long cutoff counts as its likelier reading and is marked "unsure" on screen.
+- 45 s with no word ends the sentence. Your vocabulary learns from the game as it does from Morse (`keys` and `live` save it).
+- It takes about 2 breaths, roughly 20 s on heart rate, to say a whole word. Morse takes about that long per letter. On synthetic heartbeats at typical noise, `sim --game "[..] [-.]"` says the right two words on 10 of 10 seeds.
+
 ## The live band
 
 1. Put the SDK key in `BreathTalk/.env` as `SENSORBIO_SDK_KEY=sbsk_...` (gitignored).
@@ -52,6 +73,7 @@ No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swif
 | `Sources/BreathCore/Signal` | Biquad filter, running median, robust stats, beat cleaner, resampler |
 | `Sources/BreathCore/Pipeline` | Breath detector, dot/dash classifier, signal quality, the pipeline |
 | `Sources/BreathCore/Morse` | Morse table, gap-based decoder, commands |
+| `Sources/BreathCore/Game` | The wave game: rounds of word choices, breath patterns, timers, challenge score |
 | `Sources/BreathCore/Language` | Vocabulary, suggestions, phrase board, composer (speaks each word) |
 | `Sources/BreathCore/Sources` | Synthetic heartbeats, closed-loop simulated user, CSV parser, replay, spacebar timing |
 | `Sources/BreathCore/Engine` | `BreathTalkEngine`: the whole model in one object |

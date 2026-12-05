@@ -15,8 +15,8 @@ protocol Display: AnyObject {
 enum Describe {
     static func time(_ t: Double) -> String { String(format: "[%6.1fs]", t) }
 
-    static func symbol(_ symbol: Symbol, _ breath: BreathEvent) -> String {
-        let name = symbol.kind == .dot ? "dot  ·" : "dash –"
+    static func symbol(_ symbol: Symbol, _ breath: BreathEvent, game: Bool = false) -> String {
+        let name = game ? (symbol.kind == .dot ? "short" : "long ") : symbol.kind == .dot ? "dot  ·" : "dash –"
         let detail = breath.origin == .direct
             ? String(format: "held %.1f s", breath.width)
             : String(format: "climb %.1f s, rise %.1f s, width %.1f s, peak %.1fσ", breath.climb, breath.rise, breath.width, breath.peak)
@@ -32,6 +32,30 @@ enum Describe {
         case .invalid(let code): "no letter for \(code) (ignored)"
         case .wordGap: nil
         case .idle: "sentence over (long pause)"
+        }
+    }
+
+    /// A breath pattern as the wave game says it: "short·long".
+    static func pattern(_ pattern: [SymbolKind]) -> String {
+        pattern.map { $0 == .dot ? "short" : "long" }.joined(separator: "·")
+    }
+
+    static func game(_ event: GameEvent) -> String? {
+        switch event {
+        case .round(let choices, let page, let target):
+            let list = choices.enumerated().map { i, choice in
+                "\(i == target ? "▸ " : "")\(choice.text) (\(pattern(choice.pattern)))"
+            }.joined(separator: " · ")
+            return (page > 0 ? "new words, page \(page + 1): " : "words: ") + list
+        case .step(let symbol, let remaining):
+            let unsure = symbol.uncertain ? " (unsure: next time go clearly shorter or longer)" : ""
+            return "\(symbol.kind == .dot ? "short" : "long") breath → \(remaining.count) line\(remaining.count == 1 ? "" : "s") left\(unsure)"
+        case .picked(let choice, let hit):
+            return "picked \"\(choice.text)\"" + (hit == true ? "  ✓ target" : hit == false ? "  ✗ not the target" : "")
+        case .reset:
+            return "no next breath: the ball went back to the start"
+        case .idle:
+            return "sentence over (long pause)"
         }
     }
 
@@ -57,12 +81,14 @@ final class PlainDisplay: Display {
         let t = Describe.time(engine.now)
         switch output {
         case .symbol(let symbol, let breath):
-            print("\(t) \(Describe.symbol(symbol, breath))")
+            print("\(t) \(Describe.symbol(symbol, breath, game: engine.config.mode == .game))")
         case .decoded(let decoded):
             if let text = Describe.decoded(decoded, composer: engine.composer) { print("\(t) \(text)") }
             let suggestions = Describe.suggestions(engine.composer)
             if suggestions != lastSuggestions, !suggestions.isEmpty { print("\(t)   suggest: \(suggestions)") }
             lastSuggestions = suggestions
+        case .game(let event):
+            if let text = Describe.game(event) { print("\(t) \(text)") }
         case .effect(.speak(let text)):
             print("\(t) SPEAK \"\(text)\"")
         case .effect(.buzz):
@@ -94,6 +120,9 @@ final class PlainDisplay: Display {
     }
 }
 
+private let bold = "\u{1B}[1m", dim = "\u{1B}[2m", red = "\u{1B}[31m", green = "\u{1B}[32m", yellow = "\u{1B}[33m",
+            reset = "\u{1B}[0m"
+
 /// A live panel that redraws in place.
 final class PanelDisplay: Display {
     private var label = ""
@@ -108,8 +137,9 @@ final class PanelDisplay: Display {
 
     func show(_ output: EngineOutput, engine: BreathTalkEngine) {
         switch output {
-        case .symbol(let symbol, let breath): log.append(Describe.symbol(symbol, breath))
+        case .symbol(let symbol, let breath): log.append(Describe.symbol(symbol, breath, game: engine.config.mode == .game))
         case .decoded(let decoded): if let text = Describe.decoded(decoded, composer: engine.composer) { log.append(text) }
+        case .game(let event): if let text = Describe.game(event) { log.append(text) }
         case .effect(.speak(let text)): log.append("SPEAK \"\(text)\"")
         case .effect(.buzz): break
         case .signalChanged(let signal): log.append("source → \(signal.rawValue)")
@@ -137,19 +167,20 @@ final class PanelDisplay: Display {
 
     private func draw(_ engine: BreathTalkEngine) {
         lastDraw = Date()
-        let composer = engine.composer
+        let game = engine.config.mode == .game
         let detector = engine.pipeline.detector
         let now = engine.now
-        let bold = "\u{1B}[1m", dim = "\u{1B}[2m", red = "\u{1B}[31m", green = "\u{1B}[32m", yellow = "\u{1B}[33m", reset = "\u{1B}[0m"
         var lines: [String] = []
-        lines.append("\(bold)BreathTalk\(reset) · \(label)\(dim)   q or Ctrl-C quits\(reset)")
+        lines.append("\(bold)BreathTalk\(reset) · \(label)\(game ? " · wave game" : "")\(dim)   q or Ctrl-C quits\(reset)")
         if let status { lines.append("phone   \(status)") }
 
         if let held = engine.inhaleStartedAt {
             let seconds = now - held
-            let kind = engine.config.timedClassifier.classify(.direct(start: held, end: now)).kind == .dot ? "dot" : "dash"
-            lines.append(String(format: "breath  %@inhaling %.1f s%@ → %@  (dash from %.1f s)", bold, seconds, reset, kind,
-                                engine.config.timedClassifier.cutoff))
+            let classifier = engine.config.timedClassifier
+            let isDot = classifier.classify(.direct(start: held, end: now)).kind == .dot
+            let kind = game ? (isDot ? "short" : "long") : (isDot ? "dot" : "dash")
+            lines.append(String(format: "breath  %@inhaling %.1f s%@ → %@  (%@ from %.1f s)", bold, seconds, reset, kind,
+                                game ? "long" : "dash", classifier.cutoff))
         } else if engine.pipeline.quality.lastBeatTime != nil {
             let quality = engine.pipeline.quality.level(at: now)
             let color = quality == .bad ? red : quality == .fair ? yellow : green
@@ -163,12 +194,23 @@ final class PanelDisplay: Display {
             }
             lines.append("trace   " + sparkline(detector, width: 60, colors: (red, yellow, dim, reset)))
         } else {
-            let hint = label.hasPrefix("keys") ? "hold space to inhale: 1–2 s dot, 5–6 s dash"
+            let breaths = game ? "1–2 s short, 5–6 s long" : "1–2 s dot, 5–6 s dash"
+            let hint = label.hasPrefix("keys") ? "hold space to inhale: \(breaths)"
                 : label.hasPrefix("live") ? "waiting for beats: open the Bridge app, pair the band, tap Start"
                 : "waiting for heartbeat data…"
             lines.append("breath  \(dim)\(hint)\(reset)")
         }
 
+        lines += game ? gameLines(engine) : morseLines(engine)
+        lines.append("")
+        lines += log.reversed().map { "\(dim)\($0)\(reset)" }
+        Terminal.write("\u{1B}[H" + lines.map { $0 + "\u{1B}[K" }.joined(separator: "\n") + "\u{1B}[J")
+    }
+
+    private func morseLines(_ engine: BreathTalkEngine) -> [String] {
+        let composer = engine.composer
+        let now = engine.now
+        var lines: [String] = []
         var status = engine.isPending ? "\(yellow)breathing in…\(reset)" : "\(green)ready\(reset)"
         if let remaining = engine.decoder.letterGapRemaining(now: now) {
             status += String(format: " · letter closes in %.1f s", remaining)
@@ -189,9 +231,36 @@ final class PanelDisplay: Display {
         } else {
             lines.append("phrase  \(dim)\(PhraseBoard.phrases.map { "\($0.shortcut) \($0.text)" }.prefix(6).joined(separator: " · ")) …\(reset)")
         }
+        return lines
+    }
+
+    /// The wave game: a countdown, the challenge target and score, then one wave line per word with the ball on it.
+    private func gameLines(_ engine: BreathTalkEngine) -> [String] {
+        let game = engine.game
+        let now = engine.now
+        var lines: [String] = []
+        var status = engine.isPending ? "\(yellow)breathing in…\(reset)" : "\(green)ready\(reset)"
+        if engine.isSettling {
+            status = "\(yellow)settling\(reset) · the words wait until breaths can be found"
+        } else if let left = game.stepRemaining(now: now) {
+            status += " · next breath within \(Int(left.rounded(.up))) s, or the ball goes back"
+        } else if let left = game.refreshRemaining(now: now) {
+            status += " · new words in \(Int(left.rounded(.up))) s"
+        }
+        lines.append("status  " + status)
+        if game.config.challenge {
+            let target = game.target.flatMap { game.choices.indices.contains($0) ? game.choices[$0].text : nil }
+            let score = game.score
+            var tally = "\(score.hits)/\(score.hits + score.misses) hit · streak \(score.streak) (best \(score.bestStreak))"
+            if let seconds = score.secondsPerWord { tally += " · \(Int(seconds.rounded())) s a word" }
+            lines.append("target  \(yellow)▸\(reset) " + (target.map { "breathe \(bold)\"\($0)\"\(reset)" } ?? "–") + "   \(dim)\(tally)\(reset)")
+        }
         lines.append("")
-        lines += log.reversed().map { "\(dim)\($0)\(reset)" }
-        Terminal.write("\u{1B}[H" + lines.map { $0 + "\u{1B}[K" }.joined(separator: "\n") + "\u{1B}[J")
+        lines += WaveRows.rows(engine, style: (bold, dim, green, yellow, reset))
+        lines.append("")
+        lines.append("said    " + engine.composer.sentence.joined(separator: " · "))
+        lines.append("\(dim)narrow hill = short breath, wide hill = long; each breath moves the ball along the lines that match\(reset)")
+        return lines
     }
 
     private func sparkline(_ detector: BreathEventDetector, width: Int, colors: (String, String, String, String)) -> String {

@@ -13,6 +13,7 @@ public enum Effect: Sendable, Equatable {
 /// - A word finishes at the word gap, or on ACCEPT, and is spoken right away.
 /// - With nothing said yet, a phrase shortcut ("W") followed by the word gap speaks its phrase ("I need water").
 /// - ACCEPT takes the highlighted suggestion, NEXT moves the highlight, SPEAK says the whole sentence again.
+/// - In the wave game, `wordChoices()` deals each round's words and `say(choice:)` speaks the one picked.
 public final class Composer {
     public private(set) var vocabulary: Vocabulary
     /// What has been said so far in this sentence (words and phrases).
@@ -74,6 +75,28 @@ public final class Composer {
         }
     }
 
+    // MARK: The wave game
+
+    /// Word options for the wave game after what's been said so far, best first (the word just said is left out).
+    public func wordChoices() -> [VocabEntry] {
+        vocabulary.choices(after: lastWord, excluding: Set(sentence.suffix(1).map { $0.lowercased() }), now: clock())
+    }
+
+    /// Speaks a word or phrase the wave game picked, learning from it as spelling would.
+    public func say(choice: WaveChoice) -> [Effect] {
+        choice.isPhrase ? say(phrase: choice.text) : say(word: choice.text)
+    }
+
+    /// Ends the sentence: a sentence said twice becomes a phrase.
+    public func endSentence() {
+        guard !sentence.isEmpty else { return }
+        let words = sentence.flatMap { $0.split(separator: " ").map(String.init) }
+        if sentence.count >= 2 { vocabulary.learnSentence(words, now: clock()) }
+        sentence = []
+        save()
+        refreshSuggestions()
+    }
+
     private func accept() -> [Effect] {
         guard suggestions.indices.contains(selected) else { return finishWord() }
         let choice = suggestions[selected]
@@ -112,15 +135,6 @@ public final class Composer {
         currentWord = ""
         refreshSuggestions()
         return [.speak(PhraseBoard.emergency), .speak(PhraseBoard.emergency), .buzz]
-    }
-
-    private func endSentence() {
-        guard !sentence.isEmpty else { return }
-        let words = sentence.flatMap { $0.split(separator: " ").map(String.init) }
-        if sentence.count >= 2 { vocabulary.learnSentence(words, now: clock()) }
-        sentence = []
-        save()
-        refreshSuggestions()
     }
 
     private var lastWord: String? {

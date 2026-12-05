@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Observation
+import BreathCore
 import BreathLink
 import SensorBioSDK
 #if canImport(UIKit)
@@ -65,6 +66,9 @@ final class BridgeModel {
     }
     private(set) var log: [String] = []
 
+    /// The Game tab's wave game, on the same band streams the Mac gets (or the hold button).
+    let game = GameModel()
+
     @ObservationIgnored private let forwarder = Forwarder()
     @ObservationIgnored private var link: BridgeClient?
     @ObservationIgnored private var recording: Task<Void, Never>?
@@ -87,6 +91,7 @@ final class BridgeModel {
         macAddress = defaults.string(forKey: "macAddress") ?? ""
         linkCode = defaults.string(forKey: "linkCode") ?? ""
         buzzIntensity = defaults.object(forKey: "buzzIntensity") as? Int ?? 50
+        game.buzzBand = { [weak self] in self?.buzz() }
     }
 
     /// Every scene-phase change. Each is sent to the Mac as an event, so `breathtalk inspect` can line gaps up with it.
@@ -329,6 +334,13 @@ final class BridgeModel {
             .store(in: &subscriptions)
 
         let main = DispatchQueue.main
+        // The phone's own wave game (Game tab) reads the same streams, on the main queue.
+        let game = game
+        sensorBio.bbi.receive(on: main).sink { game.band(.bbi(t: $0.0, ms: $0.1)) }.store(in: &subscriptions)
+        sensorBio.ppg.receive(on: main).sink { game.band(.ppg(t: $0.0, value: Double($0.1))) }.store(in: &subscriptions)
+        sensorBio.snr.receive(on: main).sink { game.band(.snr(t: Int64($0.0), db: Double($0.1))) }.store(in: &subscriptions)
+        sensorBio.hr.receive(on: main).sink { game.band(.hr(t: Int64($0.0), bpm: $0.1)) }.store(in: &subscriptions)
+
         sensorBio.$session.receive(on: main)
             .sink { [weak self] session in self?.signedIn = session != nil; self?.sendStatus() }
             .store(in: &subscriptions)

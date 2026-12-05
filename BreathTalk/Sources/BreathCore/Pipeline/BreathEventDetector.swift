@@ -70,6 +70,9 @@ public struct BreathEventDetector: Sendable {
     /// True while the signal sits above the low threshold: a breath may be forming, so gap timers should wait.
     public var isPending: Bool { !candidate.isEmpty }
 
+    /// When the breath that may be forming crossed the low threshold, while one is.
+    public var pendingSince: Double? { candidate.first?.time }
+
     /// 0…1 through the quiet start; 1 once the noise level is set.
     public var settleProgress: Double {
         if sigma != nil { return 1 }

@@ -24,6 +24,14 @@ public enum PhraseBoard {
         Phrase(shortcut: "TY", text: "Thank you"),
     ]
 
+    /// The wave game's order for phrases with equal use, most urgent first, so a new user's first round is
+    /// Yes · No · I need water · I'm in pain. Use reorders them as it grows.
+    public static let gameOrder: [String] = [
+        "Yes", "No", "I need water", "I'm in pain",
+        "Please call the nurse", "I need the bathroom", "I'm uncomfortable", "Please move me",
+        "Please get my family", "Can you repeat that?", "Thank you", "I love you",
+    ]
+
     /// Spoken twice for SOS, breathed as one run (`...---...`) or spelled S·O·S.
     public static let emergency = "I need help now"
 

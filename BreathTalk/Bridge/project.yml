@@ -20,7 +20,8 @@ packages:
   SensorBioSDK:
     url: https://github.com/GetSensr-io/mobile_sensorbio_sdk_ios_binary.git
     exactVersion: 7.0.0
-  # This repo's Swift package, for the wire protocol and the link client (BreathLink).
+  # This repo's Swift package: the wire protocol and the link client (BreathLink), and the breath model (BreathCore)
+  # that runs the Game tab on the phone.
   BreathTalk:
     path: ..
 
@@ -45,6 +46,8 @@ targets:
         product: SensorBioSDK
       - package: BreathTalk
         product: BreathLink
+      - package: BreathTalk
+        product: BreathCore
     info:
       path: Sources/Info.plist
       properties:

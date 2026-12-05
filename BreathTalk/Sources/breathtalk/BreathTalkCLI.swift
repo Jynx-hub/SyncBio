@@ -3,7 +3,7 @@ import BreathCore
 import BreathLink
 
 let usage = """
-BreathTalk: breathe Morse, hear your words.
+BreathTalk: breathe Morse, or play the wave game, and hear your words.
 
 USAGE
   breathtalk sim "<script>"   Generated heartbeat data for a script, through the real breath detector
@@ -14,7 +14,16 @@ USAGE
   breathtalk inspect <file>   A recorded live session's streams: counts, gaps, coverage, battery, band and phone events
   breathtalk token            Check the SDK key by minting one sign-in token (not shown, never used)
   breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
-  breathtalk board            Phrase shortcuts, commands and the Morse table
+  breathtalk board            Phrase shortcuts, commands, the Morse table and the wave game
+
+WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
+  Each round shows 4 words, each on its own wave line of 2 breaths: short (1–2 s deep inhale) is a narrow hill,
+  long (5–6 s slow inhale) a wide one. Every breath moves the ball along the lines that still match; the last line
+  left is the word, spoken right away. Stay still and new words come; the next round follows what you said.
+  --game           Play the wave game instead of Morse
+  --choices N      4 words a round (2 breaths each, default) or 8 (3 breaths each)
+  --challenge      One word per round is the target; keeps score
+  In sim scripts, [..] [-.] breathes short·short, then long·short.
 
 SCRIPTS (sim, sweep)
   Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {SOS} send those codes,
@@ -152,7 +161,10 @@ struct BreathTalkCLI {
                 physiology.missedBeatRate = try options.double("missed") ?? 0
                 let seedValue = try options.int("seed") ?? 1
                 guard seedValue >= 0 else { throw CLIError("--seed must be 0 or more") }
-                let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: UInt64(seedValue))
+                // The simulated user waits for what the Mac will show: letters in Morse, picks in the wave game.
+                var engine = BreathTalkEngine.Config()
+                try applyGame(&options, to: &engine)
+                let simulation = try BreathSimulation.run(script: script, physiology: physiology, seed: UInt64(seedValue), engine: engine)
                 samples = simulation.events.compactMap { if case .sample(let s) = $0 { s } else { nil } }
                 label = "\"\(script)\""
             }
@@ -172,6 +184,7 @@ struct BreathTalkCLI {
         case "token":
             try await LiveCommands.checkToken(&options)
         case "sweep":
+            if options.flag("game") { throw CLIError("sweep measures Morse decoding; for the wave game, run sim --game") }
             let script = options.positional.first ?? "HELLO"
             let trials = try options.int("trials") ?? 10
             let config = try engineConfig(&options)
@@ -254,6 +267,7 @@ struct BreathTalkCLI {
     /// `timed` is for the spacebar: `--cutoff` then sets the hold length that splits dots from dashes.
     static func engineConfig(_ options: inout Options, timed: Bool = false) throws -> BreathTalkEngine.Config {
         var config = timed ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
+        try applyGame(&options, to: &config)
         let feature = try options.string("feature").map { name in
             guard let feature = SymbolClassifier.Feature(rawValue: name) else { throw CLIError("--feature is inhale, climb, rise or width") }
             guard !timed else { throw CLIError("--feature is for heart-rate input; spacebar breaths are timed directly") }
@@ -286,6 +300,24 @@ struct BreathTalkCLI {
         return config
     }
 
+    /// `--game`, `--choices 4|8`, `--challenge`: the wave game instead of Morse.
+    static func applyGame(_ options: inout Options, to config: inout BreathTalkEngine.Config) throws {
+        if options.flag("game") { config.mode = .game }
+        let choices = try options.int("choices")
+        let challenge = options.flag("challenge")
+        if config.mode != .game, choices != nil || challenge { throw CLIError("--choices and --challenge go with --game") }
+        if let choices {
+            guard choices == 4 || choices == 8 else { throw CLIError("--choices is 4 (2 breaths a word) or 8 (3 breaths)") }
+            config.game.breathsPerWord = choices == 8 ? 3 : 2
+        }
+        if challenge {
+            config.game.challenge = true
+            // sim repeats with its --seed; everywhere else the targets change from run to run.
+            let seed = try options.int("seed") ?? Int(Date().timeIntervalSince1970)
+            config.game.seed = UInt64(max(0, seed))
+        }
+    }
+
     /// What a simulated band streams: `--streams` if given, else whatever `--signal` uses (beats for auto).
     static func simulatedStreams(_ options: inout Options, signal: SignalMode) throws -> Set<HeartSignal> {
         if options.string("streams") != nil {
@@ -304,6 +336,12 @@ struct BreathTalkCLI {
     }
 
     static func printBoard() {
+        print("WAVE GAME (--game): each word in a round has its own line of breaths")
+        for (pattern, rank) in zip(WaveGame.patterns(breaths: 2), ["likeliest word", "2nd", "3rd", "4th"]) {
+            let code = String(pattern.map(\.rawValue))
+            print("  \(code)  \(Describe.pattern(pattern).padding(toLength: 12, withPad: " ", startingAt: 0)) \(rank)")
+        }
+        print("  First round: \(PhraseBoard.gameOrder.prefix(4).joined(separator: " · ")). Stay still for new words.\n")
         print("PHRASES: breathe the shortcut, then pause until the word ends, with nothing said yet")
         for phrase in PhraseBoard.phrases {
             let code = phrase.shortcut.compactMap { MorseTable.code(for: $0) }.joined(separator: " ")

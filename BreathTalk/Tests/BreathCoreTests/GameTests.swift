@@ -1,0 +1,208 @@
+import Foundation
+import Testing
+@testable import BreathCore
+
+private let short = Symbol(kind: .dot)
+private let long = Symbol(kind: .dash)
+
+private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry(text: $0) } }
+
+@Suite struct WaveGameTests {
+    let six = entries(["yes", "no", "water", "pain", "help", "nurse"])
+
+    @Test func patternsAreUniqueAndQuickestFirst() {
+        #expect(WaveGame.patterns(breaths: 2) == [[.dot, .dot], [.dot, .dash], [.dash, .dot], [.dash, .dash]])
+        let three = WaveGame.patterns(breaths: 3)
+        #expect(three.count == 8)
+        #expect(Set(three.map { String($0.map(\.rawValue)) }).count == 8)
+        #expect(three.first == [.dot, .dot, .dot])
+        #expect(three.last == [.dash, .dash, .dash])
+    }
+
+    @Test func dealGivesTheLikeliestWordTheQuickestLine() {
+        var game = WaveGame()
+        guard case .round(let choices, 0, nil) = game.deal(six, now: 0) else { Issue.record("no round"); return }
+        #expect(choices.map(\.text) == ["yes", "no", "water", "pain"])
+        #expect(choices.map(\.code) == ["..", ".-", "-.", "--"])
+    }
+
+    @Test func twoBreathsPickAWord() {
+        var game = WaveGame()
+        _ = game.deal(six, now: 0)
+        #expect(game.receive(long, at: 5) == [.step(long, remaining: [2, 3])])
+        let out = game.receive(short, at: 12)
+        #expect(out == [.step(short, remaining: [2]), .picked(WaveChoice(text: "water", isPhrase: false, pattern: [.dash, .dot]), hit: nil)])
+        #expect(game.choices.isEmpty)
+        #expect(game.breaths.isEmpty)
+    }
+
+    @Test func anUnsureBreathCountsAsItsLikelierReading() {
+        var game = WaveGame()
+        _ = game.deal(six, now: 0)
+        let unsure = Symbol(kind: .dot, uncertain: true, measure: 2.3)
+        #expect(game.receive(unsure, at: 5) == [.step(unsure, remaining: [0, 1])])
+        #expect(game.breaths == [.dot])
+    }
+
+    @Test func halfAWordThenNothingSendsTheBallBack() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        _ = game.receive(short, at: 10)
+        #expect(game.tick(now: 25.9, pending: false).isEmpty)
+        #expect(game.tick(now: 30, pending: true).isEmpty, "a breath may be forming")
+        #expect(game.tick(now: 30, pending: false) == [.reset])
+        #expect(game.breaths.isEmpty)
+        #expect(game.choices.map(\.text) == ["yes", "no", "water", "pain"], "same words, ball back at the start")
+    }
+
+    @Test func aQuietRoundShowsTheNextPageAndWrapsAround() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        #expect(game.tick(now: 24.9, pending: false).isEmpty)
+        guard case .round(let next, 1, _) = game.tick(now: 25, pending: false).first else { Issue.record("no page 2"); return }
+        #expect(next.map(\.text) == ["help", "nurse"])
+        guard case .round(let first, 0, _) = game.tick(now: 50, pending: false).first else { Issue.record("no wrap"); return }
+        #expect(first.map(\.text) == ["yes", "no", "water", "pain"])
+    }
+
+    @Test func settlingHoldsTheTimers() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        game.hold(now: 30)
+        #expect(game.tick(now: 54, pending: false).isEmpty)
+        #expect(game.refreshRemaining(now: 54) == 1)
+    }
+
+    @Test func aLongQuietAfterAWordEndsTheSentence() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        _ = game.receive(short, at: 5)
+        _ = game.receive(short, at: 10)
+        _ = game.deal(six, now: 10)
+        #expect(game.tick(now: 54, pending: false).allSatisfy { if case .round = $0 { true } else { false } })
+        #expect(game.tick(now: 55, pending: false) == [.idle])
+        #expect(game.tick(now: 200, pending: false).allSatisfy { $0 != .idle }, "idle is said once")
+    }
+
+    @Test func aLineWithNoWordStartsTheWordAgain() {
+        var game = WaveGame()
+        _ = game.deal(entries(["yes", "no", "water"]), now: 0)
+        #expect(game.receive(long, at: 5) == [.step(long, remaining: [2])])
+        #expect(game.receive(long, at: 12) == [.step(long, remaining: []), .reset])
+        #expect(game.choices.count == 3)
+    }
+
+    @Test func eightChoicesTakeThreeBreaths() {
+        var game = WaveGame(config: WaveGame.Config(breathsPerWord: 3))
+        _ = game.deal(entries((1...10).map { "w\($0)" }), now: 0)
+        #expect(game.choices.count == 8)
+        _ = game.receive(long, at: 5)
+        _ = game.receive(short, at: 12)
+        let out = game.receive(long, at: 20)
+        #expect(out.last == .picked(WaveChoice(text: "w6", isPhrase: false, pattern: [.dash, .dot, .dash]), hit: nil))
+    }
+
+    @Test func challengeScoresHitsAndMisses() {
+        var game = WaveGame(config: WaveGame.Config(challenge: true, seed: 7))
+        _ = game.deal(six, now: 0)
+        let target = try! #require(game.target)
+        for kind in game.choices[target].pattern { _ = game.receive(Symbol(kind: kind), at: 10) }
+        #expect(game.score.hits == 1)
+        #expect(game.score.streak == 1)
+
+        _ = game.deal(six, now: 20)
+        let other = game.choices[game.choices.indices.first { $0 != game.target }!]
+        var last: [GameEvent] = []
+        for kind in other.pattern { last = game.receive(Symbol(kind: kind), at: 30) }
+        #expect(last.last == .picked(other, hit: false))
+        #expect(game.score.misses == 1)
+        #expect(game.score.streak == 0)
+        #expect(game.score.bestStreak == 1)
+        #expect(game.score.accuracy == 0.5)
+        #expect(game.score.secondsPerWord == 10)
+    }
+}
+
+@Suite struct WaveChoiceTests {
+    @Test func aNewSentenceStartsWithTheMostUrgentPhrases() {
+        let composer = Composer(store: InMemoryVocabularyStore())
+        #expect(composer.wordChoices().prefix(4).map(\.text) == ["Yes", "No", "I need water", "I'm in pain"])
+    }
+
+    @Test func midSentenceWordsComeBeforePhrases() {
+        let choices = Vocabulary().choices(after: "need", excluding: ["need"])
+        #expect(choices.prefix(4).map(\.text) == ["water", "pain", "help", "nurse"])
+        #expect(!choices.prefix(8).contains { $0.isPhrase || $0.shortcut != nil })
+    }
+
+    @Test func wordsSaidAfterThisOneComeFirst() {
+        var vocabulary = Vocabulary()
+        vocabulary.learnWord("i", previous: nil)
+        vocabulary.learnWord("cold", previous: "i")
+        #expect(vocabulary.choices(after: "i").first?.text == "cold")
+    }
+
+    @Test func thePickedWordIsSpokenAndLearned() {
+        let composer = Composer(store: InMemoryVocabularyStore())
+        #expect(composer.say(choice: WaveChoice(text: "water", isPhrase: false, pattern: [.dot, .dot])) == [.speak("water")])
+        #expect(composer.sentence == ["water"])
+        #expect(!composer.wordChoices().contains { $0.text == "water" }, "the word just said isn't offered again")
+    }
+}
+
+/// The game through the whole engine: breaths in, picked words spoken.
+@Suite struct WaveGameEngineTests {
+    private func gameConfig(_ base: BreathTalkEngine.Config = .init(), breaths: Int = 2) -> BreathTalkEngine.Config {
+        var config = base
+        config.mode = .game
+        config.game = WaveGame.Config(breathsPerWord: breaths)
+        return config
+    }
+
+    private func spoken(_ events: [SourceEvent], config: BreathTalkEngine.Config) -> [String] {
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        return events.flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
+    }
+
+    @Test func spacebarBreathsPickTwoWords() {
+        // short·short = "Yes" (first round), then long·short = the third word after it ("help").
+        var events: [SourceEvent] = []
+        for (start, held) in [(0.0, 1.5), (4.0, 1.5), (9.0, 5.5), (18.0, 1.5)] {
+            events.append(.activity(true, at: start))
+            events.append(.breath(.direct(start: start, end: start + held)))
+        }
+        events.append(.tick(25))
+        #expect(spoken(events, config: gameConfig(.directInput)) == ["Yes", "help"])
+    }
+
+    @Test func aPickBuzzesTheBand() {
+        let engine = BreathTalkEngine(config: gameConfig(.directInput), composer: Composer(store: InMemoryVocabularyStore()))
+        var out: [EngineOutput] = []
+        for (start, held) in [(0.0, 1.5), (4.0, 1.5)] {
+            out += engine.handle(.activity(true, at: start))
+            out += engine.handle(.breath(.direct(start: start, end: start + held)))
+        }
+        #expect(out.contains(.effect(.buzz)))
+        #expect(engine.game.choices.count == 4, "the next round is dealt right away")
+    }
+
+    @Test func theBallFollowsAHeldBreath() {
+        let engine = BreathTalkEngine(config: gameConfig(.directInput), composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.activity(true, at: 1))
+        _ = engine.handle(.tick(2))
+        #expect(engine.ball == WaveGame.Ball(segment: 0, forming: 1, height: 1, leaning: .dot))
+        _ = engine.handle(.tick(6))
+        #expect(engine.ball.leaning == .dash)
+    }
+
+    @Test(arguments: 1...3)
+    func generatedHeartbeatsPickTwoWords(seed: UInt64) throws {
+        let source = try ScriptedSource(script: "[..] [-.]", seed: seed, engine: gameConfig())
+        #expect(spoken(source.allEvents(), config: gameConfig()) == ["Yes", "help"])
+    }
+
+    @Test func generatedHeartbeatsPickFromEight() throws {
+        let source = try ScriptedSource(script: "[...] [-.-]", engine: gameConfig(breaths: 3))
+        #expect(spoken(source.allEvents(), config: gameConfig(breaths: 3)) == ["Yes", "doctor"])
+    }
+}
