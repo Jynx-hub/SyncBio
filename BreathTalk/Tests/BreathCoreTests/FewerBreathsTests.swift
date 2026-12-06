@@ -121,6 +121,34 @@ private let questionFixtures: [(question: String, options: [String], yesNo: Bool
         #expect(phrase == nil || water! < phrase!)
     }
 
+    @Test func aWordSaidOnceShowsWhereItWasSaid() {
+        var v = Vocabulary()
+        for (word, previous) in [("my", nil), ("back", "my"), ("hurts", "back")] as [(String, String?)] {
+            v.learnWord(word, previous: previous, now: t0)
+        }
+        v.learnSentence(["my", "back", "hurts"], now: t0)
+        #expect(!v.choices(after: "back", now: t0).contains { $0.text == "hurts" }, "hidden: said once, maybe a typo")
+        let context = RankingContext(sentence: ["my", "back"])
+        #expect(v.choices(after: "back", now: t0, context: context).first?.text == "hurts")
+        #expect(!v.choices(after: nil, now: t0, context: RankingContext()).prefix(8).contains { $0.text == "hurts" })
+    }
+
+    @Test func historyAtTheStartKeepsTheBoardOnTheFirstPage() {
+        var v = Vocabulary()
+        for sentence in [["i", "feel", "cold"], ["i", "want", "more"], ["i", "am", "tired"]] {
+            var previous: String?
+            for word in sentence {
+                v.learnWord(word, previous: previous, now: t0)
+                previous = word
+            }
+            v.learnSentence(sentence, now: t0)
+        }
+        #expect(!v.choices(after: nil, now: t0).prefix(4).contains { $0.text == "i" })
+        let first = v.choices(after: nil, now: t0, context: RankingContext()).prefix(4).map(\.text)
+        #expect(first.contains("i"))
+        #expect(first.contains("Yes") && first.contains("I need water"), "\(first) vs plain \(v.choices(after: nil, now: t0).prefix(4).map(\.text))")
+    }
+
     @Test func aStaleQuestionStopsSteering() throws {
         let v = Vocabulary()
         let heard = try #require(HeardQuestion(transcript: "Tea or coffee?", at: t0))
@@ -185,5 +213,29 @@ private let questionFixtures: [(question: String, options: [String], yesNo: Bool
         #expect(engine.composer.heard?.alternatives == ["tea", "coffee"])
         _ = engine.resolveReply(.ended)
         #expect(Array(engine.game.choices.prefix(2).map(\.text)) == ["tea", "coffee"])
+    }
+}
+
+@Suite struct WordCostTests {
+    @Test func contextNeedsFewerBreathsAndPicks() {
+        let before = WordCost.run(context: false)
+        let after = WordCost.run(context: true)
+        #expect(before.words == 66 && after.words == 66)
+        #expect(before.spelledBreaths == after.spelledBreaths)
+        #expect(after.morseBreaths < before.morseBreaths)
+        #expect(after.firstChoice > before.firstChoice)
+        #expect(after.firstPage >= before.firstPage)
+        #expect(after.notOffered < before.notOffered)
+        // Measured 2026-12-05 (before → after): morse 7.5 → 6.3 breaths/word, game first choice 26% → 39%, first
+        // page 47% → 62%. A ranking change that loses ground shows up here.
+        #expect(after.morsePerWord <= 6.4)
+        #expect(after.firstChoiceRate >= 0.37)
+        #expect(after.firstPageRate >= 0.60)
+    }
+
+    @Test func beforeIsTheVocabularyRankingAlone() {
+        // Pins "before" to the plain ranking, so the eval keeps measuring against dev's behaviour.
+        let before = WordCost.run(context: false)
+        #expect(before.firstChoice == 17 && before.firstPage == 31 && before.notOffered == 16)
     }
 }

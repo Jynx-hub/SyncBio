@@ -22,6 +22,8 @@ USAGE
   breathtalk pace             Breathe to cues on the live band for ~4 min, then score which band signal follows
                               the breath (live's link options; --speak says the cues)
   breathtalk pace-report <file>  Score a recorded pace run again (--csv FILE writes every signal, for plotting)
+  breathtalk word-cost         Breaths and picks per word on sample sentences, ranking before vs after context
+                              (--passes N, default 2; local only)
 
 ACCURACY (accuracy [live|keys|sim|baseline|summary])
   live (default) --name N  The band through the Bridge app; 5–6 minutes (--count 16 for under 5)
@@ -255,6 +257,8 @@ struct BreathTalkCLI {
             let csv = options.string("csv")
             try options.checkAllUsed()
             try PaceCommand.report(path: path, csv: csv)
+        case "word-cost":
+            try WordCostCommand.run(&options)
         default:
             throw CLIError("unknown command \"\(command)\"; run breathtalk help")
         }

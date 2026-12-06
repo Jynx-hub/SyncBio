@@ -7,16 +7,27 @@ extension Vocabulary {
     struct ContextScorer {
         let context: RankingContext
         let heard: HeardQuestion?
-        let continuations: [String: Int]
+        /// The rest of every saved sentence that starts with the sentence so far, and how often it was said.
+        let rests: [(words: [String], count: Int)]
         let morse: Bool
+
+        /// How often sentences said before went on with `words` from here.
+        func saidNext(_ words: [String]) -> Int {
+            rests.reduce(0) { $0 + ($1.words.starts(with: words) ? $1.count : 0) }
+        }
 
         /// Extra score for `entry`. `morse` adds the mid-sentence phrase penalty: once a sentence has started a phrase's
         /// shortcut can't fire (its shortcut tier, up to +100, means nothing) and a phrase rarely continues a sentence,
         /// so words should lead there.
         func bonus(_ entry: VocabEntry) -> Double {
-            guard !context.isEmpty, let first = entry.words.first else { return 0 }
+            guard !context.isNone, let first = entry.words.first else { return 0 }
             var bonus = 0.0
-            if let said = continuations[first] { bonus += 35 + 8 * log2(1 + Double(said)) }
+            let said = saidNext(entry.words)
+            if said > 0 {
+                // Mid-sentence the saved sentences are specific. At the start many begin the same way ("I …"), so
+                // it is a nudge that leaves the board phrases on the first page.
+                bonus += context.sentence.isEmpty ? 2 + 3 * log2(1 + Double(said)) : 35 + 8 * log2(1 + Double(said))
+            }
             if let heard {
                 if heard.alternativeWords.contains(first) {
                     bonus += 45
@@ -30,11 +41,18 @@ extension Vocabulary {
             if morse, !context.sentence.isEmpty, entry.isPhrase { bonus -= 80 }
             return bonus
         }
+
+        /// A learned word said only once is normally hidden (it may be a typo). It shows when the context points right
+        /// at it: it came next in a sentence said before, or the caregiver offered it.
+        func revives(_ entry: VocabEntry) -> Bool {
+            guard !context.isNone, !entry.isPhrase, let first = entry.words.first else { return false }
+            return saidNext([first]) > 0 || (heard?.alternativeWords.contains(first) ?? false)
+        }
     }
 
     func contextScorer(_ context: RankingContext, now: Date, morse: Bool = false) -> ContextScorer {
         ContextScorer(context: context, heard: context.heard.flatMap { $0.isFresh(now: now) ? $0 : nil },
-                      continuations: continuationCounts(context.sentence), morse: morse)
+                      rests: context.history ? sentenceRests(after: context.sentence) : [], morse: morse)
     }
 
     /// Offered options the vocabulary doesn't have ("juice"), as temporary entries for this question only. They are
@@ -48,17 +66,13 @@ extension Vocabulary {
         }
     }
 
-    /// For the sentence so far, the next word (uppercased) of every saved sentence that starts with it, and how many
-    /// times the most-said such sentence was said.
-    func continuationCounts(_ sentence: [String]) -> [String: Int] {
+    /// The rest of every saved sentence that starts with `sentence` (empty: every saved sentence), uppercased words.
+    func sentenceRests(after sentence: [String]) -> [(words: [String], count: Int)] {
         let said = sentence.map { Self.letters($0) }.filter { !$0.isEmpty }
-        guard !said.isEmpty else { return [:] }
-        var next: [String: Int] = [:]
-        for (key, count) in data.sentenceCounts {
+        return data.sentenceCounts.compactMap { key, count in
             let words = key.split(separator: " ").map { Self.letters($0) }.filter { !$0.isEmpty }
-            guard words.count > said.count, words.starts(with: said) else { continue }
-            next[words[said.count]] = max(next[words[said.count]] ?? 0, count)
+            guard words.count > said.count, words.starts(with: said) else { return nil }
+            return (Array(words.dropFirst(said.count)), count)
         }
-        return next
     }
 }

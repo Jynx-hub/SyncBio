@@ -93,20 +93,23 @@ public struct HeardQuestion: Sendable, Equatable {
     }
 }
 
-/// What the ranking may use besides the vocabulary itself: the sentence so far and the caregiver's question.
-/// `.none` ranks exactly as the vocabulary always has.
+/// What the ranking may use besides the vocabulary itself: the sentence so far, sentences said before, and the
+/// caregiver's question. `.none` ranks exactly as the vocabulary always has.
 public struct RankingContext: Sendable, Equatable {
     /// Words said so far in this sentence, phrases split into words.
     public var sentence: [String] = []
     /// The caregiver's question, while fresh.
     public var heard: HeardQuestion? = nil
+    /// Use sentences said before (`VocabularyData.sentenceCounts`), including at the start of a sentence.
+    public var history = true
 
-    public init(sentence: [String] = [], heard: HeardQuestion? = nil) {
+    public init(sentence: [String] = [], heard: HeardQuestion? = nil, history: Bool = true) {
         self.sentence = sentence
         self.heard = heard
+        self.history = history
     }
 
-    public static let none = RankingContext()
+    public static let none = RankingContext(history: false)
 
-    public var isEmpty: Bool { sentence.isEmpty && heard == nil }
+    public var isNone: Bool { self == .none }
 }

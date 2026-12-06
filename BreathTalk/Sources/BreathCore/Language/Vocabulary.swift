@@ -121,7 +121,7 @@ public struct Vocabulary: Sendable {
         let prefixCost = MorseTable.breaths(prefix)
         let scorer = contextScorer(context, now: now, morse: true)
         var scored: [(Suggestion, Double)] = []
-        for entry in data.entries.filter(isVisible) + heardCandidates(context, now: now) {
+        for entry in data.entries.filter({ isVisible($0) || scorer.revives($0) }) + heardCandidates(context, now: now) {
             guard let match = match(entry, prefix: prefix) else { continue }
             let saved = MorseTable.breaths(entry.text) - prefixCost - Self.acceptCost
             guard saved > 0 else { continue }
@@ -137,11 +137,13 @@ public struct Vocabulary: Sendable {
                           context: RankingContext = .none) -> [Suggestion] {
         var followers = data.bigrams[previousWord.lowercased()] ?? [:]
         let scorer = contextScorer(context, now: now)
-        for word in scorer.continuations.keys where followers[word.lowercased()] == nil { followers[word.lowercased()] = 0 }
+        if !context.sentence.isEmpty {
+            for rest in scorer.rests where followers[rest.words[0].lowercased()] == nil { followers[rest.words[0].lowercased()] = 0 }
+        }
         guard !followers.isEmpty else { return [] }
         let scored: [(Suggestion, Double)] = followers.compactMap { word, count in
             guard let entry = data.entries.first(where: { !$0.isPhrase && $0.text.lowercased() == word }),
-                  isVisible(entry) else { return nil }
+                  isVisible(entry) || scorer.revives(entry) else { return nil }
             let saved = MorseTable.breaths(word) - Self.acceptCost
             guard saved > 0 else { return nil }
             return (Suggestion(text: entry.text, isPhrase: false, breathsSaved: saved, match: .nextWord),
@@ -162,7 +164,8 @@ public struct Vocabulary: Sendable {
         let urgency = Dictionary(PhraseBoard.gameOrder.enumerated().map { ($1.lowercased(), $0) }, uniquingKeysWith: min)
         let scorer = contextScorer(context, now: now)
         var scored: [(entry: VocabEntry, score: Double, order: Int)] = []
-        for (index, entry) in (data.entries + heardCandidates(context, now: now)).enumerated() where isVisible(entry) {
+        for (index, entry) in (data.entries + heardCandidates(context, now: now)).enumerated()
+            where isVisible(entry) || scorer.revives(entry) {
             let key = entry.text.lowercased()
             guard !excluding.contains(key) else { continue }
             var s = 8 * log2(1 + Double(entry.useCount))
