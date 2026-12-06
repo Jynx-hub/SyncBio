@@ -168,6 +168,8 @@ public struct ViewBreath: Codable, Sendable, Equatable {
     public var peak: Double
     public var origin: String
     public var text: String
+    /// How much to trust the breath, 0…1 (`BreathConfidence`); nil from older engines.
+    public var confidence: Double? = nil
 }
 
 public struct ViewDecoded: Codable, Sendable, Equatable {

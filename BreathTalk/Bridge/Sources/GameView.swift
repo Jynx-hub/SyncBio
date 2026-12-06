@@ -225,6 +225,11 @@ struct GameView: View {
                      + " · \(game.bandSamples) samples")
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
+                if let confidence = game.lastConfidence, confidence < 0.5 {
+                    Text("Last breath was hard to read (\(Int((confidence * 100).rounded()))% sure): snug the band")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             } else {
                 Button("Start streaming the band") { bridge.startStreaming() }
                     .buttonStyle(.borderedProminent)

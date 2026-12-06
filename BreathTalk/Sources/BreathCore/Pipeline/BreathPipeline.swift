@@ -16,6 +16,8 @@ public struct BreathPipeline: Sendable {
     public private(set) var quality = QualityGate()
     /// Smoothed heart rate for display.
     public private(set) var heartRate: Double?
+    /// How much of recent time the active source's samples cover (`BeatCoverage`).
+    public private(set) var coverage = BeatCoverage()
     /// Whether any sample has arrived, so the detector is settling or settled rather than waiting for the band.
     public private(set) var sawSamples = false
     private let cleanerConfig: BBICleaner.Config
@@ -45,6 +47,7 @@ public struct BreathPipeline: Sendable {
             // Judge quality before this reading counts, so the first readings after a dropout can't complete a breath.
             let level = quality.level(at: time)
             quality.recordBeat(time: time)
+            coverage.record(time: time, covering: 1)
             guard let bpm = hrCleaner.clean(bpm: bpm) else { return [] }
             return level == .bad ? [] : detect(resampler.push(time: time, bpm: bpm), bpm: bpm)
         case .snr(let time, let db):
@@ -78,6 +81,7 @@ public struct BreathPipeline: Sendable {
         // Judge quality before this beat counts, so the first beats after a dropout can't complete a breath.
         let level = quality.level(at: time)
         quality.recordBeat(time: time)
+        coverage.record(time: time, covering: ms / 1000)
         var events: [BreathEvent] = []
         for beat in cleaner.clean(time: time, ms: ms) {
             events += detect(resampler.push(time: beat.time, ms: beat.ms), bpm: 60_000 / beat.ms)
@@ -89,6 +93,10 @@ public struct BreathPipeline: Sendable {
         heartRate = heartRate.map { $0 + 0.2 * (bpm - $0) } ?? bpm
         var events: [BreathEvent] = []
         for point in points { events += detector.push(time: point.time, bpm: point.bpm) }
+        for i in events.indices {
+            events[i].confidence = BreathConfidence.score(events[i], coverage: coverage, sigma: detector.sigma,
+                                                          threshold: detector.thresholdHigh)
+        }
         return events
     }
 }

@@ -56,6 +56,8 @@ final class GameModel {
     /// The last breath counted at its peak and heart rate is still falling: the next breath should wait.
     private(set) var relaxing = false
     private(set) var heartRate: Double?
+    /// How much to trust the last breath, 0…1 (`BreathConfidence`), on the band.
+    private(set) var lastConfidence: Double?
     /// Seconds held so far, while the hold button is down.
     private(set) var held: Double?
     private(set) var bandSamples = 0
@@ -338,7 +340,9 @@ final class GameModel {
                 if let text = Self.describe(event, replyRound: engine.game.replyMenu != nil, started: engine.game.started,
                                             settling: engine.isSettling) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
-            case .symbol, .decoded: break
+            case .symbol(_, let breath):
+                if breath.origin == .detected { lastConfidence = breath.confidence }
+            case .decoded: break
             }
         }
         refresh()

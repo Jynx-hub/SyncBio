@@ -433,10 +433,16 @@ function draw() {
       for (let k = x0 - h; k < x1; k += 14) { ctx.beginPath(); ctx.moveTo(k, h); ctx.lineTo(k + h, 0); ctx.stroke(); }
       ctx.restore();
     }
-    ctx.fillStyle = "rgb(" + color + ")"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    // A breath read from a patchy stretch of beats (confidence under 0.5) is drawn dim.
+    const weak = br.confidence != null && br.confidence < 0.5;
+    ctx.fillStyle = "rgba(" + color + "," + (weak ? 0.4 : 1) + ")"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "800 " + (padTop * 0.9) + "px -apple-system, sans-serif";
     const markX = Math.min(w - padTop * 0.6, Math.max(padTop * 0.6, (x0 + x1) / 2));
     ctx.fillText((br.kind === "dot" ? "•" : "—") + (br.uncertain ? "?" : ""), markX, padTop * 0.45);
+    if (br.confidence != null) {
+      ctx.font = (padTop * 0.3) + "px -apple-system, sans-serif";
+      ctx.fillText(Math.round(br.confidence * 100) + "%", markX, padTop * 0.95);
+    }
     ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
   }
 

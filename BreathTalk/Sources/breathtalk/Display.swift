@@ -25,7 +25,13 @@ enum Describe {
         let detail = breath.origin == .direct
             ? String(format: "held %.1f s", breath.width)
             : String(format: "climb %.1f s, rise %.1f s, width %.1f s, peak %.1fσ", breath.climb, breath.rise, breath.width, breath.peak)
-        return "breath → \(name)  (\(detail))\(symbol.uncertain ? "  uncertain" : "")"
+        return "breath → \(name)  (\(detail))\(symbol.uncertain ? "  uncertain" : "")" + confidence(breath)
+    }
+
+    /// Appended to a detected breath's line: "  confidence 0.82" (`BreathConfidence`).
+    static func confidence(_ breath: BreathEvent) -> String {
+        guard breath.origin == .detected, let confidence = breath.confidence else { return "" }
+        return String(format: "  confidence %.2f", confidence)
     }
 
     static func decoded(_ output: DecoderOutput, composer: Composer) -> String? {

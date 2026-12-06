@@ -37,7 +37,7 @@ public final class LiveViewModel {
             let view = ViewBreath(t: t, start: breath.start, end: breath.end, kind: Self.kind(symbol.kind),
                                   uncertain: symbol.uncertain, measure: symbol.measure, width: breath.width,
                                   peak: breath.peak, origin: breath.origin == .direct ? "direct" : "detected",
-                                  text: text ?? "")
+                                  text: text ?? "", confidence: breath.confidence)
             breaths.append(view)
             breaths.removeAll { $0.end < t - breathSeconds }
             record(t, "breath", view.text)
