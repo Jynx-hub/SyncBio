@@ -96,6 +96,8 @@ public struct FreeSpeechComposer: Sendable {
     private var actions: [Action] = []
     private var labels: [String] = []
     private var preview: Action?
+    private var preferredWords: [String] = []
+    private var knownWords: [String] = []
     private var wordPage = 0
     private var matchPage = 0
     private var alphabet = "abcdefghijklmnopqrstuvwxyz0123456789-'"
@@ -109,8 +111,28 @@ public struct FreeSpeechComposer: Sendable {
     public var directDictionaryEntry: Bool { screen == .dictionary }
     public var cards: [Card] { zip(labels, Self.menuCodes).map { Card(label: $0.0, code: $0.1) } }
     public func search(_ query: String) -> [BreathDictionary.Entry] { dictionary.search(query) }
+    /// Refresh only at a clean word-menu boundary. An in-progress code always keeps its meaning.
+    public mutating func personalize(preferred: [String], known: [String]) {
+        guard screen == .words, pattern.isEmpty, candidate == nil else { return }
+        preferredWords = Self.validWords(preferred)
+        knownWords = Self.validWords(known)
+        wordPage = 0
+        rebuild()
+    }
+    private static func validWords(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values.map { $0.lowercased() }.filter { word in
+            !word.isEmpty && word.count <= 64 && word.allSatisfy { allCharacters.contains($0) } && seen.insert(word).inserted
+        }
+    }
+    private var rankedWords: [String] {
+        Self.validWords(preferredWords + dictionary.ranked(after: words).map(\.word) + knownWords)
+    }
+    public func searchWords(_ query: String) -> [String] {
+        Self.validWords(dictionary.search(query).map(\.word) + knownWords.filter { $0.hasPrefix(query.lowercased()) })
+    }
     public mutating func start() { resetInput(); armed = true }
-    public mutating func stop() { armed = false; resetInput(); screen = .words; rebuild() }
+    public mutating func stop() { armed = false; resetInput(); prefix = ""; wordPage = 0; screen = .words; rebuild() }
     public mutating func resetInput() { pattern = ""; preview = nil; candidate = nil }
     public mutating func feed(_ symbol: Character, reliable: Bool = true) -> Event {
         guard armed else { return .ignored }
@@ -147,8 +169,8 @@ public struct FreeSpeechComposer: Sendable {
         case .clear: words = []; prefix = ""; wordPage = 0; screen = .words
         case .search: prefix = ""; matchPage = 0; screen = .search
         case .searchControls: screen = .searchControls
-        case .nextWords: wordPage = (wordPage + 1) % max(1, (dictionary.entries.count + 2) / 3); screen = .words
-        case .nextMatches: matchPage = (matchPage + 1) % max(1, (dictionary.search(prefix).count + 1) / 2); screen = .search
+        case .nextWords: wordPage = (wordPage + 1) % max(1, (rankedWords.count + 2) / 3); screen = .words
+        case .nextMatches: matchPage = (matchPage + 1) % max(1, (searchWords(prefix).count + 1) / 2); screen = .search
         case .addLetter: alphabet = Self.allCharacters; screen = .alphabet
         case .group(let group):
             if group.count == 1 { guard prefix.count < 64 else { return .invalid }; prefix += group; matchPage = 0; screen = .search }
@@ -165,12 +187,12 @@ public struct FreeSpeechComposer: Sendable {
         var items: [(String, Action)] = []
         switch screen {
         case .words:
-            items = dictionary.ranked(after: words).dropFirst(wordPage * 3).prefix(3).map { ($0.word, .word($0.word)) }
+            items = rankedWords.dropFirst(wordPage * 3).prefix(3).map { ($0, .word($0)) }
             items.append(("Controls", .controls))
         case .controls: items = [("Speak", .speak), ("Search / spell", .search), ("Undo word", .undo), ("More controls", .more)]
         case .more: items = [("More words", .nextWords), ("Dictionary code", .dictionary), ("Clear draft", .clear), ("Back", .words)]
         case .search:
-            items = dictionary.search(prefix).dropFirst(matchPage * 2).prefix(2).map { ($0.word, .word($0.word)) }
+            items = searchWords(prefix).dropFirst(matchPage * 2).prefix(2).map { ($0, .word($0)) }
             items += [("Add letter", .addLetter), ("Search controls", .searchControls)]
         case .searchControls: items = [("Next matches", .nextMatches), ("Delete letter", .backspace), ("Use spelling", .usePrefix), ("Back to draft", .words)]
         case .alphabet:
