@@ -22,3 +22,7 @@ BreathTalk/Bridge/Config/Signing.local.xcconfig
 # Conversation tab: the local log of picked replies (conversation text), never in git
 breathcode/.local/
 *conversation_log*.json
+# Conversation tab: recorded audio never goes in git
+*.wav
+*.m4a
+*.caf
