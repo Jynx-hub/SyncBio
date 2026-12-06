@@ -110,6 +110,15 @@ raised, so they peak lower. On an unlucky calibration the threshold ends up abov
 and nothing in the app recovers from that. A real patient would be locked out of breath picking the same way, until
 they recalibrate or tap. The two misreads are the same gap at a smaller margin.
 
+**Tried, not adopted: calibrating from the smallest big breath** (`proposals/calibration-smallest-big-breath.patch`,
+which uses `min(bigPeaks)` in place of the median in `BigBreathCalibration.compute`). It was re-run free on the five
+failing seeds with rule cards, and 3/5 now pass (29, 45, 33). Seed 25 still read H·B as H·H. Seed 42 still never
+started: calibration saved **10.0σ** (the top of `BigBreathCalibration.range`), and in-use start breaths peaked at
+**5.6–9.5σ**. Even the smallest calibration breath was far above every in-use breath. The gap is bigger than "rested vs
+raised heart rate". The likely cause: the threshold is stored in σ units, and σ (the detector's noise estimate) is low
+right after settling but grows once deliberate breathing starts, so the same breath measures fewer σ later. That is a
+detection-design change (a threshold that follows σ, or a recalibration at the start gate), so it is left to Steven.
+
 **Offline check** (`SimulatedWearerCrossOffTests`' wearer, 600 trials each at noise 1.0, fixed thresholds, no
 calibration):
 
