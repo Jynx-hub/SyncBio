@@ -9,8 +9,21 @@ from breath_language import CODES, encode_responses
 from conversation import (DEFAULT_LOG, ConversationLog, context_lines, keywords, merge_cards, rank_with_history,
                           similar_exchanges)
 from offline_replies import offline_replies
+from transcriber import (CARE_WORDS, HINT_PROMPT, FakeTranscriber, OpenAITranscriber, audio_kind, check_audio)
+import io
+import wave
 
 REPO = Path(__file__).resolve().parents[2]
+
+
+def wav_bytes(seconds=0.2, rate=16000):
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b'\x00\x00' * int(seconds * rate))
+    return buf.getvalue()
 
 
 def exchange(partner, picked, i=0):
@@ -114,6 +127,64 @@ class HistoryTests(unittest.TestCase):
 
     def test_keywords_drop_filler(self):
         self.assertEqual(keywords('Do you want some water or juice?'), {'water', 'juice'})
+
+
+class FakeOpenAI:
+    """Records what would have been sent; never touches the network."""
+    def __init__(self, text='Do you want water?'):
+        self.text, self.calls, self.options = text, [], None
+        outer = self
+        class Transcriptions:
+            def create(self, **kwargs):
+                outer.calls.append(kwargs)
+                return type('R', (), {'text': outer.text})()
+        self.audio = type('A', (), {'transcriptions': Transcriptions()})()
+
+    def with_options(self, **options):
+        self.options = options
+        return self
+
+
+class TranscriberTests(unittest.TestCase):
+    def test_gpt_transcribe_gets_the_hint_prompt_and_care_keywords(self):
+        client = FakeOpenAI('  Do you want   water? ')
+        text = OpenAITranscriber(client).transcribe(wav_bytes(), 'audio/wav')
+        self.assertEqual(text, 'Do you want water?')
+        call = client.calls[0]
+        self.assertEqual(call['model'], 'gpt-transcribe')
+        self.assertEqual(call['prompt'], "A caregiver talking to a patient who can't speak; short questions about needs, "
+                                         "comfort, food, drink, pain, family.")
+        self.assertEqual(call['extra_body'], {'keywords': list(CARE_WORDS)})
+        for word in ('water', 'juice', 'nurse', 'pain', 'bathroom', 'blanket', 'tired', 'hungry', 'yes', 'no'):
+            self.assertIn(word, CARE_WORDS)
+        self.assertEqual(call['file'][0], 'conversation.wav')
+        self.assertEqual(client.options, {'timeout': 15, 'max_retries': 0})
+
+    def test_other_models_get_keywords_folded_into_the_prompt(self):
+        client = FakeOpenAI()
+        OpenAITranscriber(client, model='gpt-4o-mini-transcribe').transcribe(b'', 'audio/mp4')
+        call = client.calls[0]
+        self.assertNotIn('extra_body', call)
+        self.assertTrue(call['prompt'].startswith(HINT_PROMPT))
+        self.assertIn('juice', call['prompt'])
+        self.assertEqual(call['file'][0], 'conversation.m4a')
+
+    def test_fake_transcriber(self):
+        fake = FakeTranscriber('Are you cold?')
+        self.assertEqual(fake.transcribe(b'x', 'audio/wav'), 'Are you cold?')
+        self.assertEqual(fake.calls, 1)
+
+    def test_audio_checks(self):
+        self.assertEqual(check_audio(wav_bytes(), 'audio/wav'), 'wav')
+        self.assertEqual(check_audio(wav_bytes(), 'audio/x-wav'), 'wav')
+        self.assertEqual(check_audio(b'\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00', 'audio/m4a'), 'm4a')
+        self.assertIsNone(audio_kind('text/plain'))
+        with self.assertRaises(ValueError):
+            check_audio(b'RIFF' + b'\x00' * 60, 'audio/wav')  # no WAVE tag
+        with self.assertRaises(ValueError):
+            check_audio(wav_bytes(), 'audio/mp4')  # declared m4a, is WAV
+        with self.assertRaises(ValueError):
+            check_audio(b'hello', 'text/plain')
 
 
 if __name__ == '__main__':
