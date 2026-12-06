@@ -5,12 +5,13 @@ import Testing
 @Suite struct DetectorTests {
     /// Flat heart rate with raised-cosine bumps (full width at half max = `fwhm`), on the detector's 10 Hz grid.
     private func run(bumps: [(center: Double, fwhm: Double, height: Double)], until end: Double, sigma: Double? = 1,
-                     atPeak: Bool = false, extra: (Double) -> Double = { _ in 0 },
+                     atPeak: Bool = false, early: Bool = false, extra: (Double) -> Double = { _ in 0 },
                      onEvent: (BreathEventDetector) -> Void = { _ in }) -> (events: [BreathEvent], detector: BreathEventDetector) {
         var config = BreathEventDetector.Config()
         config.fixedSigma = sigma
         config.reportAtPeak = atPeak
         var detector = BreathEventDetector(config: config)
+        detector.earlyConfirm = early
         var events: [BreathEvent] = []
         var t = 0.0
         while t <= end {
@@ -146,6 +147,60 @@ import Testing
         }
         #expect(events.isEmpty)
         #expect(pendingLate == 0)  // the baseline caught up
+    }
+
+    // Early confirmation (scan picks): the same breaths, reported sooner.
+
+    @Test func earlyConfirmReportsTheSameBreathsSooner() {
+        // A short breath, a typical band breath, and a slower one.
+        let bumps: [(center: Double, fwhm: Double, height: Double)] = [(40, 3, 15), (70, 4, 15), (100, 6, 15)]
+        let usual = run(bumps: bumps, until: 130, atPeak: true).events
+        let early = run(bumps: bumps, until: 130, atPeak: true, early: true).events
+        #expect(early.count == 3 && usual.count == 3)
+        for (e, u) in zip(early, usual) {
+            #expect(e.start == u.start, "the same start, so scan looks up the same word")
+            #expect(e.end <= u.end)
+        }
+        // Reported this soon after the peak (the bump's center): 1.5 s, 1.7 s and 2.2 s, against 2.1 s, 2.5 s and 3.3 s
+        // waiting for the trace to fall to 0.6 of it. The slow one confirms early only with the 1.5 s window.
+        #expect(early[0].end <= usual[0].end - 0.4)
+        #expect(early[1].end <= usual[1].end - 0.4)
+        #expect(early[2].end <= usual[2].end - 0.8)
+        #expect(early[0].end - 40 <= 1.7)
+        #expect(early[1].end - 70 <= 1.9)
+        #expect(early[2].end - 100 <= 2.4)
+    }
+
+    @Test(arguments: [
+        [(40.0, 1.0, 6.0), (43.0, 2.5, 15.0)],
+        [(40.0, 1.5, 6.0), (43.5, 3.0, 15.0)],
+        [(40.0, 1.0, 8.0), (44.0, 4.0, 15.0)],
+    ])
+    func earlyConfirmCountsABumpBeforeADeepBreathOnce(bumps: [(Double, Double, Double)]) {
+        let bumps = bumps.map { (center: $0.0, fwhm: $0.1, height: $0.2) }
+        let usual = run(bumps: bumps, until: 90, atPeak: true).events
+        let early = run(bumps: bumps, until: 90, atPeak: true, early: true).events
+        #expect(early.count == usual.count)
+        #expect(early.map(\.start) == usual.map(\.start))
+    }
+
+    @Test func earlyConfirmStillCountsAHumpOnTheWayDownOnce() {
+        #expect(run(bumps: [(40, 3, 15), (43, 1.5, 3)], until: 80, atPeak: true, early: true).events.count == 1)
+        let wobble = run(bumps: [(40, 6, 15)], until: 80, atPeak: true, early: true,
+                         extra: { t in abs(t - 41) < 1 ? -4 * cos(.pi * (t - 41) / 2) : 0 })
+        #expect(wobble.events.count == 1)
+    }
+
+    @Test func earlyConfirmLeavesSittingUpAndALastingRiseOut() {
+        // The overshoot of `sittingUpIsNotABreath` falls too slowly to confirm within the window.
+        let sittingUp = run(bumps: [], until: 160, atPeak: true, early: true, extra: { t in
+            t < 40 ? 0 : (10 + 10 * exp(-(t - 40) / 6)) * min(1, (t - 40) / 3)
+        })
+        #expect(sittingUp.events.isEmpty)
+        // A step that stays up never falls at all.
+        let step = run(bumps: [], until: 160, atPeak: true, early: true, extra: { t in t < 40 ? 0 : 15 })
+        #expect(step.events.isEmpty)
+        #expect(!step.detector.isPending)
     }
 
     @Test func aPerfectlySteadyStartStillDetects() {

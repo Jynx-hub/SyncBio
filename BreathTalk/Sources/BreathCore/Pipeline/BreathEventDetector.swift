@@ -59,6 +59,13 @@ public struct BreathEventDetector: Sendable {
         /// 6–12 s every 20 s or so, and making the time up never let it finish.
         public var settleGapSeconds = 2.0
         public var settleGapPauseSeconds = 5.0
+        /// Scan picks only (`earlyConfirm`): a peak is also confirmed once the trace falls below this fraction of it
+        /// within `earlyConfirmSeconds` of the peak. A breath falls that fast; an overshoot that levels off doesn't.
+        /// Tuned on sim and the band replays of 2026-12-05: 0.85 and 1 s reported the same breaths as before, about
+        /// 0.6 s sooner on sim, but real band breaths mostly fall slower (replay picks: median 2.0 s after the peak).
+        /// 1.5 s brings that to 1.1 s, at the cost of 2 slow rises in 30 recordings that 1 s never confirmed (1.2 s: 1).
+        public var earlyConfirmRatio = 0.85
+        public var earlyConfirmSeconds = 1.5
 
         public init() {}
     }
@@ -70,6 +77,10 @@ public struct BreathEventDetector: Sendable {
     }
 
     public let config: Config
+    /// Confirms peaks by `earlyConfirmRatio` too. A scan pick only needs to know a breath happened (the choice is
+    /// looked up from its start), so it needn't wait for the trace to fall to `splitDipRatio`. Not in `Config`: the
+    /// engine switches it as a scan game starts and stops.
+    public var earlyConfirm = false
     public private(set) var sigma: Double?
     /// The σ this run's own settle measured, before any prior's clamp; nil until the settle ends.
     public private(set) var measuredSigma: Double?
@@ -145,6 +156,10 @@ public struct BreathEventDetector: Sendable {
     /// True while the trace falls back after a breath that already counted at its peak (`reportAtPeak`): still
     /// pending, but nothing new is forming.
     public var isRelaxing: Bool { !candidate.isEmpty && reportedPeak != nil }
+
+    /// True once the breath forming now went unconfirmed past `peakConfirmSeconds` (`reportAtPeak`): more like a new
+    /// heart rate level than a breath, it can only count when the candidate closes.
+    public var isLate: Bool { !candidate.isEmpty && segmentLate }
 
     /// When the breath that may be forming started (the low threshold crossing, or the dip after a breath that already
     /// counted), while one is.
@@ -252,7 +267,9 @@ public struct BreathEventDetector: Sendable {
             segmentPeak = point
         }
         guard let peak = segmentPeak, peak.value >= high else { return [] }
-        guard point.value < config.splitDipRatio * peak.value else {
+        let early = earlyConfirm && point.time - peak.time <= config.earlyConfirmSeconds
+            && point.value < config.earlyConfirmRatio * peak.value
+        guard early || point.value < config.splitDipRatio * peak.value else {
             if point.time - peak.time > config.peakConfirmSeconds { segmentLate = true }
             return []
         }

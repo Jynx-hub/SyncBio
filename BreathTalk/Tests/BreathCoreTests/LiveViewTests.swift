@@ -115,6 +115,27 @@ import BreathLink
         #expect(!String(decoding: model.snapshot(plain).json, as: UTF8.self).contains("\"lit\""))
     }
 
+    @Test func scanModeCarriesTheWordBeingRead() throws {
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        config.game.select = .scan
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        let model = LiveViewModel(label: "sim", source: .sim)
+        var t = 0.0
+        var seen: [Int?] = []
+        while t < 60 {
+            if t >= 40, !engine.game.started { _ = engine.start() }
+            let bpm = 70 + (abs(t - 52) < 3 ? 15 * (1 + cos(.pi * (t - 52) / 3)) / 2 : 0)
+            t += 60 / bpm
+            _ = engine.handle(.sample(.bbi(time: t, ms: 60_000 / bpm)))
+            let game = try #require(try decode(ViewSnapshot.self, model.snapshot(engine)).state.game)
+            #expect(game.reading == engine.scanReading)
+            seen.append(game.reading)
+        }
+        #expect(seen.contains { $0 != nil } && seen.last == .some(nil))
+        #expect(!String(decoding: model.snapshot(engine).json, as: UTF8.self).contains("\"reading\""))
+    }
+
     @Test(arguments: [
         (QualityGate.Level.good, 10.0 as Double?, nil as Double?, 100 as Int?),
         (.good, 7.5, nil, 67),

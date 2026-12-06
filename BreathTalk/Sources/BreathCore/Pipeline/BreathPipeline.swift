@@ -40,6 +40,9 @@ public struct BreathPipeline: Sendable {
 
     public var isPending: Bool { detector.isPending }
 
+    /// Switches the detector's early peak confirmation (`BreathEventDetector.earlyConfirm`).
+    public mutating func setEarlyConfirm(_ on: Bool) { detector.earlyConfirm = on }
+
     /// The source feeding the detector, once one has been chosen.
     public var activeSignal: HeartSignal? { selector.active }
 

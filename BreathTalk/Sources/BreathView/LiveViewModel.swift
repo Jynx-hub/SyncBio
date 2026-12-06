@@ -183,6 +183,7 @@ public final class LiveViewModel {
             stepRemaining: game.stepRemaining(now: engine.now), refreshRemaining: game.refreshRemaining(now: engine.now))
             .scanning(game, now: engine.now)
         view.started = game.started
+        view.reading = engine.scanReading
         return view
     }
 

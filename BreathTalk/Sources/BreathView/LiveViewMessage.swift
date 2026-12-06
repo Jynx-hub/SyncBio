@@ -126,6 +126,8 @@ public struct ViewGame: Codable, Sendable, Equatable {
     public var confirm: [String]? = nil
     /// False until one deep breath or Go starts the game (the page shows its Go button until then).
     public var started: Bool? = nil
+    /// Scan mode: the choice the breath forming now will pick, while the detector reads it (`scanReading`).
+    public var reading: Int? = nil
 }
 
 /// Everything on screen except the wave points, which travel as deltas.
