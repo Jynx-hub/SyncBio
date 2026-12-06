@@ -64,6 +64,9 @@ public final class BreathTalkEngine {
         public var undo: UndoGesture? = .default
         /// A started scan game reports each breath sooner after its peak (`confirmsScanEarly`).
         public var scanEarlyConfirm = true
+        /// The fused breath signal (`--signal fused`, `RespiratoryFusion`): heart rate plus PPG pulse size, baseline and
+        /// beat rate, weighted by how well each is tracking. Nil (the default) feeds the detector heart rate alone.
+        public var fusion: RespiratoryFusion.Config?
 
         public init() {}
 
@@ -106,7 +109,8 @@ public final class BreathTalkEngine {
         var detector = config.detector
         let usesWidth = config.heartRateClassifier.feature == .width || config.perSecondHRClassifier.feature == .width
         if config.mode == .game, !usesWidth { detector.reportAtPeak = true }
-        return BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal, watch: config.watch)
+        return BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal, watch: config.watch,
+                              fusion: config.fusion)
     }
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }

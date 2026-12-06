@@ -79,6 +79,7 @@ enum DemoCommands {
             physiology.noise = try options.double("noise") ?? 1
             physiology.missedBeatRate = try options.double("missed") ?? 0
             physiology.streams = try BreathTalkCLI.simulatedStreams(&options, signal: engine.signal)
+            BreathTalkCLI.fusionSim(&physiology, config: engine, options: &options)
             physiology.hrSmoothingSeconds = try BreathTalkCLI.hrSmoothing(&options)
             let seed = try options.int("seed") ?? 1
             guard seed >= 0 else { throw CLIError("--seed must be 0 or more") }

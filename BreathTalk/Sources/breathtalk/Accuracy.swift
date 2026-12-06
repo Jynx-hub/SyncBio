@@ -66,6 +66,7 @@ enum AccuracyCommand {
             body.noise = try options.double("noise") ?? 1
             body.missedBeatRate = try options.double("missed") ?? 0
             body.streams = try BreathTalkCLI.simulatedStreams(&options, signal: config.signal)
+            BreathTalkCLI.fusionSim(&body, config: config, options: &options)
             body.hrSmoothingSeconds = try BreathTalkCLI.hrSmoothing(&options)
             physiology = body
             let deck = AccuracyDeck.make(count: count, seed: deckSeed)
@@ -168,6 +169,7 @@ enum AccuracyCommand {
         config.mode = .morse
         var physiology = SyntheticPhysiology.Config()
         physiology.streams = try BreathTalkCLI.simulatedStreams(&options, signal: config.signal)
+        BreathTalkCLI.fusionSim(&physiology, config: config, options: &options)
         physiology.hrSmoothingSeconds = try BreathTalkCLI.hrSmoothing(&options)
         try options.checkAllUsed()
 

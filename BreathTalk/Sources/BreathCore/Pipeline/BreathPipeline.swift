@@ -26,11 +26,15 @@ public struct BreathPipeline: Sendable {
     /// Whether any sample has arrived, so the detector is settling or settled rather than waiting for the band.
     public private(set) var sawSamples = false
     private let cleanerConfig: BBICleaner.Config
+    /// The fused breath signal (`--signal fused`): nil runs heart rate alone, as always.
+    public private(set) var fusion: RespiratoryFusion?
+    private var fusionPPG = FusionPPG()
 
     public init(detector: BreathEventDetector.Config = .init(), cleaner: BBICleaner.Config = .init(), signal: SignalMode = .auto,
-                watch: SignalWatch.Config = .init()) {
+                watch: SignalWatch.Config = .init(), fusion: RespiratoryFusion.Config? = nil) {
         self.watch = SignalWatch(config: watch)
         cleanerConfig = cleaner
+        self.fusion = fusion.map { RespiratoryFusion(config: $0) }
         self.cleaner = BBICleaner(config: cleaner)
         hrCleaner = HRCleaner()
         self.resampler = BeatResampler(rate: detector.sampleRate)
@@ -65,7 +69,9 @@ public struct BreathPipeline: Sendable {
             return []
         case .ppg(let time, let value):
             var events: [BreathEvent] = []
-            for found in ppgBeats.push(time: time, value: value) where use(.ppg, at: found.time) {
+            let found = ppgBeats.push(time: time, value: value)
+            if fusion != nil { events += fusePPG(time: time, value: value, beats: found) }
+            for found in found where use(.ppg, at: found.time) {
                 events += beat(time: found.time, ms: found.ms)
             }
             return events
@@ -101,8 +107,17 @@ public struct BreathPipeline: Sendable {
 
     private mutating func detect(_ points: [(time: Double, bpm: Double)], bpm: Double) -> [BreathEvent] {
         heartRate = heartRate.map { $0 + 0.2 * (bpm - $0) } ?? bpm
-        var events: [BreathEvent] = []
         if let newest = coverage.lastTime { observe(now: newest) }
+        if fusion != nil {
+            for point in points { fusion?.push(.hr, time: point.time, value: point.bpm) }
+            return fused()
+        }
+        return pushDetector(points)
+    }
+
+    /// Runs points through the detector, then the signal checks: settle notices, confidence, and the weak-signal hold.
+    private mutating func pushDetector(_ points: [(time: Double, bpm: Double)]) -> [BreathEvent] {
+        var events: [BreathEvent] = []
         let before = (restarts: detector.settleRestarts, settled: detector.sigma != nil)
         for point in points {
             let gaps = detector.settleGapPauses, previous = detector.trace.last?.time
@@ -147,4 +162,37 @@ public struct BreathPipeline: Sendable {
             notices.append(.noisyAccepted(sigma: sigma, threshold: threshold))
         }
     }
+
+    // MARK: Fusion (only with `fusion` set)
+
+    /// The PPG side of the fused signal: pulse sizes, the slow baseline, and PPG beat rate unless PPG beats are the
+    /// detector's source already.
+    private mutating func fusePPG(time: Double, value: Double, beats: [PPGBeatDetector.Beat]) -> [BreathEvent] {
+        // PPG beats show the band is delivering, so a gap in `bbi` alone doesn't silence what the PPG carries.
+        let level = quality.level(at: time)
+        for point in fusionPPG.baseline.push(time: time, value: value) { fusion?.push(.baseline, time: point.time, value: point.value) }
+        for beat in beats {
+            quality.recordBeat(time: beat.time)
+            fusion?.push(.pulse, time: beat.time, value: beat.amplitude)
+            guard selector.active != .ppg else { continue }
+            for clean in fusionPPG.cleaner.clean(time: beat.time, ms: beat.ms) {
+                for point in fusionPPG.resampler.push(time: clean.time, ms: clean.ms) { fusion?.push(.ppgRate, time: point.time, value: point.bpm) }
+            }
+        }
+        let events = fused()
+        return level == .bad ? [] : events
+    }
+
+    /// Fused points that are ready, through the detector.
+    private mutating func fused() -> [BreathEvent] {
+        guard let points = fusion?.drain() else { return [] }
+        return pushDetector(points.map { (time: $0.time, bpm: $0.bpm) })
+    }
+}
+
+/// The PPG-derived inputs of `RespiratoryFusion` that `BreathPipeline` keeps besides its own source.
+struct FusionPPG: Sendable {
+    var baseline = PPGBaselineTracker()
+    var cleaner = BBICleaner()
+    var resampler = BeatResampler(rate: 10)
 }

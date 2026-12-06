@@ -157,7 +157,10 @@ public final class BreathSimulation {
         var rng = SeededRandom(seed: seed)
         body = SyntheticPhysiology(config: physiology, rng: &rng)
         heartRate = BandHREmulator(smoothingSeconds: physiology.hrSmoothingSeconds)
-        ppg = SyntheticPPG(seed: seed)
+        var ppgConfig = SyntheticPPG.Config()
+        ppgConfig.pulsePerLitre = physiology.ppgPulsePerLitre
+        ppgConfig.baselinePerLitre = physiology.ppgBaselinePerLitre
+        ppg = SyntheticPPG(config: ppgConfig, seed: seed)
         self.rng = rng
         self.engine = BreathTalkEngine(config: engine)
     }
@@ -288,7 +291,9 @@ public final class BreathSimulation {
             nextNormalBreath = time + period
         }
         let streams = body.config.streams
-        for sample in body.advance(rng: &rng) {
+        let samples = body.advance(rng: &rng)
+        ppg.lungVolume = body.volume
+        for sample in samples {
             if streams.contains(.ppg) { for value in ppg.push(sample) { record(.sample(value)) } }
             if streams.contains(.hr) { for hr in heartRate.push(sample) { record(.sample(hr)) } }
             if case .bbi = sample, !streams.contains(.bbi) { continue }
