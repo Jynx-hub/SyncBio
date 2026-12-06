@@ -354,6 +354,7 @@ public final class BreathTalkEngine {
         guard config.mode == .game, game.breaths.isEmpty, game.replyMenu == nil, let id = state.menu_id,
               let cards = state.responses,
               let round = game.dealReplies(menuID: id, cards: cards, transcript: state.transcript, now: now) else { return [] }
+        composer.hear(state.transcript)  // the question steers the words dealt after the menu
         return [.game(round)]
     }
 

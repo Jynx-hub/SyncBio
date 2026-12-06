@@ -129,3 +129,61 @@ private let questionFixtures: [(question: String, options: [String], yesNo: Bool
         #expect(v.choices(after: nil, now: later, context: context).map(\.text) == v.choices(after: nil, now: later).map(\.text))
     }
 }
+
+@Suite struct ComposerContextTests {
+    final class Clock: @unchecked Sendable {
+        var now = Date(timeIntervalSince1970: 1_000_000)
+    }
+
+    @Test func aHeardQuestionSteersUntilTheSentenceEnds() {
+        let clock = Clock()
+        let composer = Composer(store: InMemoryVocabularyStore(), clock: { clock.now })
+        let plain = composer.wordChoices().map(\.text)
+        composer.hear("Would you like water or juice?")
+        #expect(Array(composer.wordChoices().prefix(2).map(\.text)) == ["water", "juice"])
+        composer.endSentence()
+        #expect(composer.heard == nil)
+        #expect(composer.wordChoices().map(\.text) == plain)
+    }
+
+    @Test func aHeardQuestionGoesStale() {
+        let clock = Clock()
+        let composer = Composer(store: InMemoryVocabularyStore(), clock: { clock.now })
+        let plain = composer.wordChoices().map(\.text)
+        composer.hear("Tea or coffee?")
+        #expect(composer.wordChoices().first?.text == "tea")
+        clock.now += 181
+        #expect(composer.wordChoices().map(\.text) == plain)
+    }
+
+    @Test func heardWordsArentSavedUntilSaid() {
+        let store = InMemoryVocabularyStore()
+        let composer = Composer(store: store)
+        composer.hear("Would you like water or juice?")
+        let juice = composer.wordChoices().first { $0.text == "juice" }
+        #expect(juice != nil)
+        _ = composer.say(choice: WaveChoice(text: "water", isPhrase: false, pattern: [.dot, .dot]))
+        #expect(store.saved?.entries.contains { $0.text == "juice" } == false)
+        _ = composer.say(choice: WaveChoice(text: "juice", isPhrase: false, pattern: [.dot, .dash]))
+        #expect(store.saved?.entries.contains { $0.text == "juice" } == true)
+    }
+
+    @Test func contextOffRanksAsTheVocabularyAlone() {
+        let composer = Composer(store: InMemoryVocabularyStore())
+        composer.ranksWithContext = false
+        composer.hear("Would you like water or juice?")
+        #expect(composer.wordChoices().map(\.text) == Vocabulary().choices(after: nil).map(\.text))
+    }
+
+    @Test func theEngineHearsTheMenusQuestion() {
+        let cards = [ReplyState.Card(code: "..", text: "Tea, please."), ReplyState.Card(code: ".-", text: "Coffee, please.")]
+        let engine = BreathTalkEngine(config: { var c = BreathTalkEngine.Config.directInput; c.mode = .game; return c }(),
+                                      composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        let state = ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1", responses: cards, transcript: "Tea or coffee?")
+        #expect(engine.dealReplies(state).count == 1)
+        #expect(engine.composer.heard?.alternatives == ["tea", "coffee"])
+        _ = engine.resolveReply(.ended)
+        #expect(Array(engine.game.choices.prefix(2).map(\.text)) == ["tea", "coffee"])
+    }
+}
