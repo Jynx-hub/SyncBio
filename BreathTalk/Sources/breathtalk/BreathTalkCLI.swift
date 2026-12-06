@@ -55,7 +55,7 @@ PROFILES (--profile with live, sim, replay, demo, accuracy; --game too)
   A profile keeps a person's resting noise level, breath size and dot/dash timing from an earlier clean warm-up, so
   breaths count after 10 s instead of 30, and a fidget in the warm-up can't push the threshold above their breaths
   (σ at most 3 bpm and within 0.5–1.5× the saved one; threshold at most 8 bpm). Saved only after a clean warm-up
-  (σ ≤ 4 bpm, ≥ 70% of samples), blended half and half with what was saved.
+  (σ ≤ 3 bpm, ≥ 50% of samples), blended half and half with what was saved.
   --profile NAME       Start from NAME's profile (a-z, 0-9, _ and -; a new name starts as usual and is created)
   --save-profile       sim, replay, demo, accuracy sim: update the profile too (live and accuracy live do by default)
   --no-save-profile    live, accuracy live: read the profile but don't update it
