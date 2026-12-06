@@ -15,7 +15,7 @@ struct ConversationView: View {
                 Section {
                     recordButton
                     if let message = model.message {
-                        Text(message).font(.callout).foregroundStyle(.secondary)
+                        Text(ConversationCrossOffView.startWording(message)).font(.callout).foregroundStyle(.secondary)
                     }
                 } footer: {
                     Text("Audio is sent to OpenAI on the Mac for transcription.")
@@ -26,10 +26,15 @@ struct ConversationView: View {
                         if let transcript = ex.transcript {
                             Text("“\(transcript)”").font(.title3)
                         }
-                        ForEach(ex.cards ?? []) { card in
-                            cardRow(card, picked: ex.picked)
+                        if model.crossPanelVisible {
+                            ConversationCrossOffView(model: model, cards: ex.cards ?? [], picked: ex.picked)
+                                .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                                .listRowBackground(Color.clear)
+                        } else {
+                            ForEach(ex.cards ?? []) { card in
+                                cardRow(card, picked: ex.picked)
+                            }
                         }
-                        if model.crossPickable { crossStrip }
                         if model.stage == .cards, model.pickMode == .codes, !(model.pattern.isEmpty) {
                             LabeledContent("Breathed", value: ConversationExchange.codeGlyphs(model.pattern))
                                 .font(.system(.body, design: .monospaced))
@@ -40,25 +45,13 @@ struct ConversationView: View {
                             Spacer()
                             if ex.aiPending == true { ProgressView().controlSize(.mini); Text("AI…") }
                         }
-                    } footer: {
+                    } footer: { if !model.crossPanelVisible {
                         Text(model.crossPickable
                              ? "Take one big breath (or press Go) to start. Then, on each of the two beats, breathe (B) or hold (H): the card with that code is said. Sitting still picks the last code. Tapping a card also works."
                              : model.breathPickable
                              ? "Breathe the card's code (• short, — long), then one short breath to say it. A long breath goes back."
                              : "Tap a card to say it.")
-                    }
-                    if model.crossPickable {
-                        Section {
-                            HStack {
-                                Button { model.go() } label: { Label("Go", systemImage: "play.fill") }
-                                    .disabled(model.cross?.started == true)
-                                Spacer()
-                                Button { model.resetRound() } label: { Label("Reset", systemImage: "arrow.counterclockwise") }
-                                    .disabled(model.cross?.started != true)
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                    }
+                    } }
                     if model.stage == .picked || model.stage == .cards {
                         Section {
                             Button("Clear", role: .destructive) { model.clear() }
@@ -213,6 +206,7 @@ struct ConversationView: View {
         }
     }
 
+    // Unused since the cross-off panel (ConversationCrossOffView) took over: delete after the bt/fists merge.
     /// One cell per beat: what each judged beat read, the open one pulsing through its length, "holding" while a breath
     /// that began in it may still be forming.
     private var crossStrip: some View {
@@ -239,6 +233,7 @@ struct ConversationView: View {
         .padding(.vertical, 4)
     }
 
+    // Unused since the cross-off panel: delete after the bt/fists merge.
     private var crossStatus: String {
         guard let state = model.cross else { return "" }
         if let warning = state.signalWarning { return warning }
