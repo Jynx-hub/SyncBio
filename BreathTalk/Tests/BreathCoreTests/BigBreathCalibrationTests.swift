@@ -100,6 +100,34 @@ import Testing
         [.signal(.smallBreath(peak: peak, min: Calibration.measuringMinPeak))]
     }
 
+    @Test func sessionTimerFollowsTheSessionClock() {
+        var session = BigBreathCalibrationSession()
+        session.update(now: 5, settling: true, outputs: [], formingPeak: nil)
+        #expect(session.settleElapsed == 0)
+        #expect(session.progress == 0)
+        session.update(now: 17, settling: true, outputs: [], formingPeak: nil)
+        #expect(session.settleElapsed == 12)
+        #expect(session.progress == 0, "settle has no fixed length, so progress stays at 0")
+        session.update(now: 20, settling: false, outputs: [], formingPeak: nil)
+        #expect(session.phase == .normal(remaining: 20))
+        #expect(session.progress == 0)
+        session.update(now: 30, settling: false, outputs: [], formingPeak: nil)
+        #expect(session.phase == .normal(remaining: 10))
+        #expect(session.progress == 10 / session.measuringDuration)
+        session.update(now: 40, settling: false, outputs: [], formingPeak: nil)
+        #expect(session.phase == .big(index: 0, remaining: 8))
+        #expect(session.progress == 20 / session.measuringDuration)
+        session.update(now: 44, settling: false, outputs: [], formingPeak: nil)
+        #expect(session.phase == .big(index: 0, remaining: 4))
+        #expect(session.progress == 24 / session.measuringDuration)
+        session.update(now: 48, settling: false, outputs: [], formingPeak: nil)
+        #expect(session.phase == .rest(next: 1, remaining: 4))
+        #expect(session.progress == 28 / session.measuringDuration)
+        session.update(now: 50, settling: false, outputs: [], formingPeak: nil)
+        #expect(session.phase == .rest(next: 1, remaining: 2))
+        #expect(session.progress == 30 / session.measuringDuration)
+    }
+
     @Test func sessionRunsEveryPhaseAndCountsALatePeakInsideTheGrace() {
         var session = BigBreathCalibrationSession()
         session.update(now: 0, settling: true, outputs: small(30), formingPeak: nil)

@@ -95,6 +95,39 @@ public struct BigBreathCalibrationSession: Sendable {
     public private(set) var phase: Phase = .settling
     /// The largest detected peak of each big window so far (nil: none detected), in order.
     public private(set) var bigPeaksSoFar: [Double?] = []
+    /// Seconds on the session clock since settling began (0 until the first `update`). Counts up; settle has no fixed length.
+    public private(set) var settleElapsed: Double = 0
+
+    /// Planned length of the scripted steps after settle (normal + big windows + the rests between them).
+    public var measuringDuration: Double {
+        timing.normalSeconds
+            + Double(timing.bigCount) * timing.bigWindowSeconds
+            + Double(max(0, timing.bigCount - 1)) * timing.restSeconds
+    }
+
+    /// How far the scripted steps have run, 0…1, from the session clock (`phase` remaining). 0 while settling, 1 when done.
+    public var progress: Double {
+        let total = measuringDuration
+        guard total > 0 else { if case .done = phase { return 1 }; return 0 }
+        let elapsed: Double
+        switch phase {
+        case .settling:
+            return 0
+        case .normal(let remaining):
+            elapsed = timing.normalSeconds - remaining
+        case .big(let index, let remaining):
+            elapsed = timing.normalSeconds
+                + Double(index) * (timing.bigWindowSeconds + timing.restSeconds)
+                + timing.bigWindowSeconds - remaining
+        case .rest(let next, let remaining):
+            elapsed = timing.normalSeconds
+                + Double(next) * (timing.bigWindowSeconds + timing.restSeconds)
+                - remaining
+        case .done:
+            return 1
+        }
+        return min(1, max(0, elapsed / total))
+    }
 
     private var normalPeaks: [Double] = []
     private var normalRises: [Double] = []
@@ -104,6 +137,8 @@ public struct BigBreathCalibrationSession: Sendable {
     private var windowPeak: Double?
     /// When the current phase ends.
     private var phaseEnd = 0.0
+    /// Session clock when settling first appeared, for `settleElapsed`.
+    private var settleStartedAt: Double?
 
     public init(timing: Timing = Timing()) {
         self.timing = timing
@@ -111,6 +146,8 @@ public struct BigBreathCalibrationSession: Sendable {
 
     public mutating func update(now: Double, settling: Bool, outputs: [EngineOutput], formingPeak: Double?) {
         if case .settling = phase {
+            if settleStartedAt == nil { settleStartedAt = now }
+            settleElapsed = max(0, now - (settleStartedAt ?? now))
             guard !settling else { return }
             phaseEnd = now + timing.normalSeconds
             phase = .normal(remaining: timing.normalSeconds)

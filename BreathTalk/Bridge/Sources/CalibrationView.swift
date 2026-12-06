@@ -48,7 +48,8 @@ struct CalibrationView: View {
         HStack {
             Text("Big-breath level").font(.title2.bold())
             Spacer()
-            if streaming, let countdown = model.countdown { ring(countdown) }
+            // The ring is the step countdown (normal / big / rest). Settling uses the large elapsed timer below.
+            if streaming, let countdown = model.countdown, countdown.total > 0 { ring(countdown) }
         }
     }
 
@@ -72,6 +73,7 @@ struct CalibrationView: View {
 
     private var measuring: some View {
         VStack(spacing: 18) {
+            progressBar
             if let warning = model.warning {
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
@@ -82,6 +84,7 @@ struct CalibrationView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .accessibilityAddTraits(.isHeader)
+            if streaming { timer }
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                 pacedCircle(at: timeline.date)
             }
@@ -91,6 +94,26 @@ struct CalibrationView: View {
                 .multilineTextAlignment(.center)
             steps
         }
+    }
+
+    private var progressBar: some View {
+        ProgressView(value: model.overallProgress)
+            .tint(Self.tint)
+            .accessibilityLabel("Calibration progress")
+            .accessibilityValue("\(Int((model.overallProgress * 100).rounded())) percent")
+    }
+
+    /// Seconds from the session clock: elapsed while settling, a countdown on every later step.
+    private var timer: some View {
+        VStack(spacing: 4) {
+            Text("\(model.timerSeconds)")
+                .font(.system(size: 72, weight: .bold, design: .rounded).monospacedDigit())
+            Text(model.timerCaption)
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(model.timerCaption)
     }
 
     private func pacedCircle(at date: Date) -> some View {

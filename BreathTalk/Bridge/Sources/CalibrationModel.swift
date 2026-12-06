@@ -80,6 +80,37 @@ final class CalibrationModel {
         return text.prefix(1).uppercased() + text.dropFirst() + "."
     }
 
+    /// Overall progress through the scripted steps (0 while settling, 1 when done), from the session clock.
+    var overallProgress: Double { session.progress }
+
+    /// The large on-screen number: elapsed seconds while settling, seconds left otherwise.
+    var timerSeconds: Int {
+        switch phase {
+        case .settling:
+            Int(session.settleElapsed.rounded(.down))
+        case .normal(let remaining), .big(_, let remaining), .rest(_, let remaining):
+            Int(remaining.rounded(.up))
+        case .done:
+            0
+        }
+    }
+
+    /// Caption under the large timer, driven by the session phase (not a wall clock).
+    var timerCaption: String {
+        switch phase {
+        case .settling:
+            "Settling… \(timerSeconds) s"
+        case .normal:
+            "Breathe normally"
+        case .big(let index, _):
+            "Big breath \(index + 1) of \(timing.bigCount)"
+        case .rest:
+            "Rest"
+        case .done:
+            ""
+        }
+    }
+
     /// A band event from the Game tab (main queue).
     func band(_ event: SourceEvent) {
         update(engine.handle(event))
@@ -116,10 +147,8 @@ final class CalibrationModel {
         switch phase {
         case .settling:
             measuring = false
-            let detector = engine.pipeline.detector
-            let total = detector.effectiveSettleSeconds
-            countdown = engine.isSettling
-                ? GameModel.Countdown(label: "settling", seconds: total * (1 - detector.settleProgress), total: total) : nil
+            // Elapsed, not a remaining estimate: settle has no fixed length. total 0 hides the header ring.
+            countdown = GameModel.Countdown(label: "Settling…", seconds: session.settleElapsed, total: 0)
         case .normal(let remaining):
             measuring = true
             countdown = GameModel.Countdown(label: "normal", seconds: remaining, total: timing.normalSeconds)
