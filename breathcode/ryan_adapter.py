@@ -26,7 +26,8 @@ class RyanAdapter:
         """Ryan's eight-second microphone capture and cloud transcription."""
         return self.namespace['transcribe_audio'](self.namespace['record_audio']())
 
-    def suggest(self, transcript):
+    def suggest(self, transcript, context=()):
+        """`context`: lines about past exchanges, given to the AI as data and never kept in the history."""
         if not isinstance(transcript, str) or not transcript.strip():
             raise ValueError('nonempty transcript required')
         transcript = transcript.strip()
@@ -34,7 +35,7 @@ class RyanAdapter:
             raise ValueError('transcript too long')
         self.namespace['history'].append('Other speaker: ' + transcript)
         if self.optimizer is not None:
-            return self.optimizer.suggest(self.namespace['history'])
+            return self.optimizer.suggest(list(context) + list(self.namespace['history']))
         # Legacy injected namespace for offline tests only.
         replies = self.namespace['predict_responses']()
         if not isinstance(replies, list) or not all(isinstance(x, str) for x in replies):
