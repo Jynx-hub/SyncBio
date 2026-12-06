@@ -1,9 +1,11 @@
+#if os(macOS)
 import Darwin
 import Foundation
 
 /// Who, if anyone, is already listening on a TCP port. `BridgeServer` reuses its local endpoint, so a second `live`
 /// run could bind the link port next to one still going and the phone would land on either. Checked before starting;
-/// it only reads, and never stops anything.
+/// it only reads, and never stops anything. macOS only: it runs `lsof` through `Process`, which iOS doesn't have, and
+/// BreathLink is also linked into the Bridge app.
 public enum PortCheck {
     public struct Holder: Sendable, Equatable {
         public var pid: Int32?
@@ -86,3 +88,4 @@ public enum PortCheck {
         return result != 0 && errno == EADDRINUSE
     }
 }
+#endif

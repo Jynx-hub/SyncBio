@@ -1,3 +1,4 @@
+#if os(macOS)
 import Darwin
 import Foundation
 import Testing
@@ -41,3 +42,4 @@ import Testing
         if let pid = holder.pid { #expect(pid == getpid()) }
     }
 }
+#endif
