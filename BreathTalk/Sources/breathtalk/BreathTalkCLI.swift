@@ -46,10 +46,19 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   --select M       How a word is picked: code (default) breathes its line; scan lights the words one at a time
                    and one breath of any length picks the lit one (detection only, no short/long)
   --dwell S        scan: seconds each word stays lit (default 5 on beats, 6 on --signal hr, 2.5 on keys)
+                   crossoff: a steady beat; each beat, breathe (B) or hold (H). Options whose code doesn't match are
+                   crossed off until one is left (4 options = 2 beats, 8 = 3). Doing nothing (all H) picks the last
+                   option once, then the game waits for a start again
+  --beat S         crossoff: seconds per beat (default 6 on beats, 7 on --signal hr, 3 on keys)
+  --min-peak SIGMA crossoff: only breaths peaking at this many σ or more count (default \(CrossOffOptions.defaultMinPeak) on the band; 0 = every
+                   breath). Smaller ones are ignored, so normal breathing reads as a hold; a big one starts the game
+  --inhale-exhale  crossoff, EXPERIMENTAL: beats read inhale (I) or exhale (E), guessed from heart rate; a beat with
+                   neither repeats
   Enter            One deep breath starts the game; Enter (Return) does the same without one, like the phone's Go
                    (live, keys, demo; prints "started (Go)")
   In sim scripts, [..] [-.] breathes short·short, then long·short; {PICK 3} picks the third word either way
-  (scan: waits for it to light, then one breath); {BREATHE} is one short breath now.
+  (scan: waits for it to light, then one breath; crossoff: a breath in each B beat, normal breathing in each H
+  beat); {BREATHE} is one short breath now.
 
 LIVE SCREEN (--web with sim, keys, replay, live, demo)
   A big page for a projector on http://localhost:7470 (this Mac only): the wave, each breath marked dot or dash,
@@ -511,9 +520,9 @@ struct BreathTalkCLI {
             config.game.breathsPerWord = choices == 8 ? 3 : 2
         }
         if let name = options.string("select") {
-            guard let select = SelectMode(rawValue: name) else { throw CLIError("--select is code or scan") }
-            if select == .scan, config.mode != .game {
-                throw CLIError("--select scan picks from the wave game's rounds (--game); Morse spelling keeps short and long breaths")
+            guard let select = SelectMode(rawValue: name) else { throw CLIError("--select is code, scan or crossoff") }
+            if select != .code, config.mode != .game {
+                throw CLIError("--select \(name) picks from the wave game's rounds (--game); Morse spelling keeps short and long breaths")
             }
             config.game.select = select
         }
@@ -522,6 +531,23 @@ struct BreathTalkCLI {
             guard dwell.isFinite, dwell >= 1 else { throw CLIError("--dwell is 1 second or more") }
             config.gameTiming.scanDwell = dwell
             config.perSecondHRGameTiming.scanDwell = dwell
+        }
+        if let beat = try options.double("beat") {
+            guard config.game.select == .crossoff else { throw CLIError("--beat goes with --game --select crossoff") }
+            guard beat.isFinite, beat >= 1 else { throw CLIError("--beat is 1 second or more") }
+            config.gameTiming.beatSeconds = beat
+            config.perSecondHRGameTiming.beatSeconds = beat
+        }
+        if let minPeak = try options.double("min-peak") {
+            guard config.game.select == .crossoff else { throw CLIError("--min-peak goes with --game --select crossoff") }
+            guard minPeak.isFinite, minPeak >= 0 else { throw CLIError("--min-peak is a peak size in σ, 0 or more (0 = every breath)") }
+            config.crossOffMinPeak = minPeak == 0 ? nil : minPeak
+        } else if config.game.select == .crossoff {
+            config.crossOffMinPeak = CrossOffOptions.defaultMinPeak
+        }
+        if options.flag("inhale-exhale") {
+            guard config.game.select == .crossoff else { throw CLIError("--inhale-exhale goes with --game --select crossoff") }
+            config.game.inhaleExhale = true
         }
         if challenge {
             config.game.challenge = true

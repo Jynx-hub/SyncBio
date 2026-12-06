@@ -55,6 +55,15 @@ public final class BreathTalkEngine {
         public var deepBreathFactor = 3.0
         /// The same for a timed breath (hold button, spacebar): held at least this long, in seconds.
         public var deepBreathHold = 4.0
+        /// Cross-off on the band: only a breath whose peak reaches this many σ counts (as B, or as the start); a smaller
+        /// one is left out, so normal breathing reads as a hold. Nil counts every detected breath. Timed breaths
+        /// (hold button, keys) ignore it. On the PPG recording of 2026-12-06 normal breaths peaked at 1–5σ, deliberate
+        /// big ones at 6–14σ.
+        public var crossOffMinPeak: Double?
+        /// The noise level (σ, bpm) the minimum peak is measured against never counts above this. A warm-up taken
+        /// while breathing or on a loose band froze σ at 16 bpm on 2026-12-06 (the other runs: 5–8), which put 6σ
+        /// beyond any breath, so every breath read as small and nothing counted.
+        public var crossOffSigmaCap = 8.0
         /// The game's ball runs this many seconds ahead of the shown trace while heart rate climbs (its rise rate
         /// times this), so it lifts as a breath starts instead of once the rise gets high. 0 draws the level alone.
         public var ballLeadSeconds = BreathTalkEngine.ballLead
@@ -82,12 +91,16 @@ public final class BreathTalkEngine {
     public let config: Config
     public private(set) var pipeline: BreathPipeline
     public private(set) var decoder: MorseDecoder
-    public private(set) var game: WaveGame
+    public internal(set) var game: WaveGame
     public let composer: Composer
     /// Latest time seen on the source's clock.
     public private(set) var now = 0.0
     /// When the current direct inhale started (key held), if one is in progress.
     public private(set) var inhaleStartedAt: Double?
+    /// Cross-off: suggested replies (the phone's Conversation cards) to offer before the fixed list, read at each deal.
+    public var suggestedOptions: [String] = []
+    /// Cross-off: offer only `suggestedOptions`, not the fixed list after them (reply cards: nothing but the replies).
+    public var suggestedOnly = false
 
     /// `pipeline` carries on one already running (made by `makePipeline` with the same config), so a new game on the
     /// same band doesn't settle again.
@@ -208,7 +221,7 @@ public final class BreathTalkEngine {
     /// The trace as it was `traceDelay` seconds ago, interpolated between its points, or its newest point if that's older.
     /// The trace grows a beat at a time, so its newest point would move the ball once a beat, and carrying that point on
     /// along its slope overshoots at every turn.
-    private var traceShown: Double? {
+    var traceShown: Double? {
         let trace = pipeline.detector.trace
         let time = now - Self.traceDelay
         guard let i = trace.lastIndex(where: { $0.time <= time }) else { return trace.first?.value }
@@ -243,7 +256,7 @@ public final class BreathTalkEngine {
     /// On the band recordings of 2026-12-05 the newest beat was already 1–1.5 s old (median) when it landed. A little
     /// further back, points have nearly always arrived: there the 99th-percentile step between 50 ms ticks fell 6–15×
     /// against the newest point, for about half a second more lag. 2 s gained little more.
-    private static let traceDelay = 1.75
+    static let traceDelay = 1.75
 
     public func handle(_ event: SourceEvent) -> [EngineOutput] {
         var out: [EngineOutput] = []
@@ -291,6 +304,11 @@ public final class BreathTalkEngine {
             : pipeline.activeSignal == .hr ? config.perSecondHRClassifier : config.heartRateClassifier
         let symbol = classifier.classify(breath)
         if let undone = undo(symbol, breath) { return undone }
+        if let crossed = crossOffAccept(symbol, breath) { return crossed }
+        if isCrossOff, breath.origin == .detected, let min = config.crossOffMinPeak {
+            let measured = breath.peak * crossOffPeakScale
+            if measured < min { return [.signal(.smallBreath(peak: measured, min: min))] }
+        }
         switch config.mode {
         case .morse:
             if morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true {
@@ -306,6 +324,8 @@ public final class BreathTalkEngine {
     /// never is, however high its rise: short ones reached 3.9× on the band.
     private func isDeep(_ breath: BreathEvent, _ symbol: Symbol) -> Bool {
         if breath.origin == .direct { return breath.end - breath.start >= config.deepBreathHold }
+        // Cross-off with a minimum peak: a breath that got this far passed it, and a big breath starts the game, long or not.
+        if isCrossOff, config.crossOffMinPeak != nil { return true }
         // Uncapped: the threshold cap makes breaths easier to count, not the start.
         guard symbol.kind == .dash, let sigma = pipeline.detector.sigma, let threshold = pipeline.detector.uncappedThresholdHigh else { return false }
         return breath.peak * sigma >= config.deepBreathFactor * threshold
@@ -331,19 +351,21 @@ public final class BreathTalkEngine {
             return out
         case .game:
             // The new words shouldn't page past while the detector can't find breaths yet, or the signal is too weak.
-            if isSettling || isHolding {
+            // Cross-off, once started (Go or a breath): the beat still runs, so the 7 s timer isn't reset every tick
+            // while the band settles in the background (`GameModel` shows the game's timers after Go).
+            if isSettling || isHolding, !(isCrossOff && game.started) {
                 game.hold(now: now)
                 return []
             }
             // A breath counted at its peak: the step and page timers start once heart rate is back down ("ready"),
             // as they did when breaths counted there.
             if isRelaxing { game.relax(now: now) }
-            return play(game.tick(now: now, pending: isPending))
+            return play(game.tick(now: now, pending: isPending, formingSince: crossOffForming, level: crossOffLevel))
         }
     }
 
     /// Reports the game's events, speaking a picked word and dealing the next round's words.
-    private func play(_ events: [GameEvent]) -> [EngineOutput] {
+    func play(_ events: [GameEvent]) -> [EngineOutput] {
         var out: [EngineOutput] = []
         for event in events {
             out.append(.game(event))
@@ -372,7 +394,7 @@ public final class BreathTalkEngine {
     }
 
     private func deal() -> [EngineOutput] {
-        [.game(game.deal(composer.wordChoices(), now: now))]
+        [.game(game.deal(isCrossOff ? crossOffOptions() : composer.wordChoices(), now: now))]
     }
 
     // For `undo` (UndoGesture.swift).

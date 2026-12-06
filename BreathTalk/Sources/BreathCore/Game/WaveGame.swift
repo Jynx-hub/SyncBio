@@ -71,6 +71,8 @@ public struct WaveGame: Sendable {
         public var seed: UInt64 = 1
         /// Breathe each choice's line (`code`), or one breath picks the lit choice (`scan`).
         public var select = SelectMode.code
+        /// Cross-off, EXPERIMENTAL: beats read inhale / exhale (guessed from heart rate) instead of breath / hold.
+        public var inhaleExhale = false
 
         public init(breathsPerWord: Int = 2, challenge: Bool = false, seed: UInt64 = 1) {
             self.breathsPerWord = breathsPerWord
@@ -93,6 +95,15 @@ public struct WaveGame: Sendable {
         public var scanDwell = 5.0
         public var scanLookback = 1.5
         public var scanCycles = 2
+        /// Cross-off: seconds per beat, and how long after a beat closes a breath that began in it may still show up
+        /// (heart rate shows a breath a few seconds after the inhale starts). The beat holds while a breath that began
+        /// in it may be forming. 6 s: in `sim`, 5 s beats merged a breath in one beat with one in the next (heart rate
+        /// is still falling from the first), 26/32 picks right against 31/32 at 6 s.
+        public var beatSeconds = 6.0
+        public var beatGrace = 3.0
+        /// Cross-off: how far before a breath's detected start to look up its beat. Smaller than scan's: the player
+        /// breathes just after a beat opens, so a long lookback would push those breaths into the beat before.
+        public var beatLookback = 0.5
 
         public init(stepTimeout: Double, refreshAfter: Double) {
             self.stepTimeout = stepTimeout
@@ -105,8 +116,10 @@ public struct WaveGame: Sendable {
         public static let heartRate = Timing(stepTimeout: 16, refreshAfter: 15)
         /// The band's once-a-second heart rate shows every breath ~4 s later (Morse's gaps are 12 s / 24 s here).
         public static let perSecondHeartRate = Timing(stepTimeout: 24, refreshAfter: 22).scan(dwell: 6, lookback: 3)
+            .beat(seconds: 7, grace: 4.5, lookback: 1)
         /// Breaths timed directly (spacebar, hold button): no detection lag.
         public static let direct = Timing(stepTimeout: 10, refreshAfter: 10).scan(dwell: 2.5, lookback: 0.3)
+            .beat(seconds: 3, grace: 0.5, lookback: 0)
     }
 
     /// Challenge-mode tally, plus how long words take in any mode.
@@ -153,7 +166,7 @@ public struct WaveGame: Sendable {
     public private(set) var choices: [WaveChoice] = []
     public private(set) var page = 0
     /// Breaths counted in the word being picked.
-    public private(set) var breaths: [SymbolKind] = []
+    public internal(set) var breaths: [SymbolKind] = []
     /// Challenge mode: the choice to reach this round.
     public private(set) var target: Int?
     public private(set) var score = Score()
@@ -168,23 +181,29 @@ public struct WaveGame: Sendable {
     /// Whether the game has started: a deep breath or Go (`start`). Breaths before it don't count, so ordinary
     /// breathing while the game waits can't pick a word. Every reply menu, and the game after any 45 s quiet spell,
     /// waits for its own start, so a breath already on its way when they appear can't pick one either.
-    public private(set) var started = false
+    public internal(set) var started = false
     /// Every word option for the current context, best first; pages are slices of it.
-    private var options: [VocabEntry] = []
+    var options: [VocabEntry] = []
     /// When this page appeared, or the ball last went back; the page timer counts from here.
     private var dealtAt = 0.0
     /// When this round's first words appeared, for timing words.
     private var roundStartedAt = 0.0
     /// End of the last breath counted in this word.
-    private var lastBreath: Double?
+    var lastBreath: Double?
     /// The last breath or pick, for the idle rule.
-    private var lastActivity = 0.0
-    private var pickedSinceIdle = false
+    var lastActivity = 0.0
+    var pickedSinceIdle = false
     private var rng: SeededRandom
     /// Scan mode: the highlight over the choices (or over Say it / Back once the ball reached a reply).
     public private(set) var cursor: ScanCursor?
     /// Set while a scan pick feeds the lit choice's line through `receive`.
     private var feedingScan = false
+    /// Cross-off: the round's beats (`CrossOffGame.swift`), and each beat's verdict for the screens.
+    public internal(set) var beats: CrossOffRound?
+    public internal(set) var verdicts: [CrossOffVerdict] = []
+    var verdictSerial = 0
+    /// Set while a cross-off verdict feeds its symbol through `receive`.
+    var feedingCrossOff = false
 
     public init(config: Config = Config(), timing: Timing = .heartRate) {
         self.config = config
@@ -206,14 +225,14 @@ public struct WaveGame: Sendable {
 
     /// Seconds until the next page of words appears, or nil while a word is part-way.
     public func refreshRemaining(now: Double) -> Double? {
-        guard started, replyMenu == nil, breaths.isEmpty, !choices.isEmpty else { return nil }
+        guard started, replyMenu == nil, breaths.isEmpty, !choices.isEmpty, config.select != .crossoff else { return nil }
         if let cursor { return cursor.remaining(untilSteps: cursor.count * timing.scanCycles, at: now) }
         return max(0, timing.refreshAfter - (now - max(dealtAt, lastBreath ?? -.infinity)))
     }
 
     /// Seconds until a part-way word goes back to the start, or nil when none is part-way.
     public func stepRemaining(now: Double) -> Double? {
-        guard replyMenu == nil, !breaths.isEmpty, let last = lastBreath else { return nil }
+        guard replyMenu == nil, !breaths.isEmpty, let last = lastBreath, config.select != .crossoff else { return nil }
         return max(0, timing.stepTimeout - (now - last))
     }
 
@@ -235,6 +254,7 @@ public struct WaveGame: Sendable {
     /// `startedAt` is when the breath began (scan mode looks up the choice lit then); it defaults to `time`.
     public mutating func receive(_ symbol: Symbol, at time: Double, deep: Bool = false, startedAt: Double? = nil) -> [GameEvent] {
         if config.select == .scan, !feedingScan, started { return receiveScan(symbol, at: time, startedAt: startedAt ?? time) }
+        if config.select == .crossoff, !feedingCrossOff, started { return receiveCrossOff(symbol, at: time, startedAt: startedAt ?? time) }
         lastActivity = max(lastActivity, time)
         guard !choices.isEmpty else { return [] }
         if !started {
@@ -280,12 +300,15 @@ public struct WaveGame: Sendable {
     }
 
     /// Advances the timers. While a breath may be forming (`pending`), nothing fires. Before the start nothing runs:
-    /// no paging, no idle.
-    public mutating func tick(now: Double, pending: Bool) -> [GameEvent] {
+    /// no paging, no idle. Cross-off runs its beat instead (`tickCrossOff`), from when the breath forming now began
+    /// and the trace level.
+    public mutating func tick(now: Double, pending: Bool, formingSince: Double? = nil,
+                              level: (time: Double, value: Double)? = nil) -> [GameEvent] {
         guard started else {
             hold(now: now)
             return []
         }
+        if config.select == .crossoff { return tickCrossOff(now: now, formingSince: formingSince, level: level) }
         // The highlight holds while a breath may be forming, and scans reply cards too.
         advanceCursor(now: now, pending: pending)
         // A reply round waits on the reply server: it has its own timeouts, and resets through `syncReply`.
@@ -375,12 +398,16 @@ public struct WaveGame: Sendable {
         roundStartedAt = now
         lastActivity = now
         if lastBreath != nil { lastBreath = now }
+        // Cross-off, once started: the beat is already running. Restarting it here froze the ring at a full beat
+        // while the band settled.
+        if config.select == .crossoff, started { return }
         resetCursor(now: now)
     }
 
     /// Holds the step and page timers at `now` while heart rate falls back after a breath that counted at its peak, so
     /// they count from "ready". Word times and the idle rule keep counting.
     public mutating func relax(now: Double) {
+        relaxCrossOff(now: now)
         if lastBreath != nil {
             lastBreath = now
         } else {
@@ -388,7 +415,7 @@ public struct WaveGame: Sendable {
         }
     }
 
-    private mutating func show(page requested: Int, now: Double) -> GameEvent {
+    mutating func show(page requested: Int, now: Double) -> GameEvent {
         let count = config.choiceCount
         let pages = max(1, (options.count + count - 1) / count)
         page = requested % pages
@@ -444,6 +471,15 @@ extension WaveGame.Timing {
         timing.scanLookback = lookback
         return timing
     }
+
+    /// The same timing with its cross-off beat and grace.
+    public func beat(seconds: Double, grace: Double, lookback: Double? = nil) -> WaveGame.Timing {
+        var timing = self
+        timing.beatSeconds = seconds
+        timing.beatGrace = grace
+        if let lookback { timing.beatLookback = lookback }
+        return timing
+    }
 }
 
 extension WaveGame {
@@ -462,6 +498,9 @@ extension WaveGame {
     /// No breath for this long ends the sentence or stops the game. Scanning takes one breath per word, so it waits
     /// for two quiet pages and a step instead of the breath-per-few-seconds limit.
     var idleAfter: Double {
+        if config.select == .crossoff {
+            return max(timing.idleAfter, Double(2 * crossOffNeeded + 1) * timing.beatSeconds + timing.beatGrace)
+        }
         guard let cursor, config.select == .scan else { return timing.idleAfter }
         return max(timing.idleAfter, (2 * Double(cursor.count * timing.scanCycles) + 1) * timing.scanDwell)
     }
@@ -469,6 +508,7 @@ extension WaveGame {
     mutating func resetCursor(now: Double) {
         cursor = config.select == .scan && !choices.isEmpty
             ? ScanCursor(count: choices.count, dwell: timing.scanDwell, now: now) : nil
+        resetBeats(now: now)
     }
 
     mutating func advanceCursor(now: Double, pending: Bool) {

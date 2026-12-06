@@ -170,9 +170,9 @@ public final class BreathSimulation {
     private func perform(_ tokens: [BreathScript.Token]) {
         breatheNormally(for: timing.leadIn)
         breatheNormally(until: { self.engine.pipeline.detector.sigma != nil }, timeout: 30)
-        // The wave game waits for a start: the simulated user presses Go once the band is ready. Scanning starts with
+        // The wave game waits for a start: the simulated user presses Go once the band is ready. Scan and cross-off start with
         // the deep breath instead, as on the band, so a replay of these beats (sim's panel) starts too.
-        if engine.config.mode == .game, engine.config.game.select == .scan {
+        if engine.config.mode == .game, engine.config.game.select != .code {
             // A breath that wasn't deep enough: try again, as a person would.
             for _ in 0..<3 where !engine.game.started {
                 breatheDeliberately(dash: true)
@@ -225,7 +225,9 @@ public final class BreathSimulation {
     private func pick(_ index: Int) {
         let lettersBefore = lettersSeen
         let game = engine.game
-        if game.cursor != nil, !game.isConfirmScan {
+        if game.config.select == .crossoff, game.choices.indices.contains(index) {
+            pickCrossOff(game.choices[index].pattern)
+        } else if game.cursor != nil, !game.isConfirmScan {
             breatheNormally(until: {
                 let game = self.engine.game
                 guard game.scanLit == index, !self.engine.isPending, let left = game.scanStepRemaining(now: self.engine.now)
@@ -248,6 +250,19 @@ public final class BreathSimulation {
         }
         breatheNormally(until: { self.lettersSeen > lettersBefore && !self.engine.isPending }, timeout: timing.letterTimeout)
         breatheNormally(for: timing.reaction)
+    }
+
+    /// Cross-off: for each beat of the code, wait for its window to open (and a moment to react), then one short
+    /// deliberate breath for B, or carry on breathing normally through it for H.
+    private func pickCrossOff(_ pattern: [SymbolKind]) {
+        for (beat, kind) in pattern.enumerated() {
+            breatheNormally(until: {
+                let game = self.engine.game
+                guard let round = game.beats, round.clock.open == beat else { return false }
+                return game.timing.beatSeconds - round.clock.remaining(at: self.engine.now) >= self.timing.reaction
+            }, timeout: 4 * engine.game.timing.beatSeconds)
+            if kind == .dot { breatheDeliberately(dash: false) }
+        }
     }
 
     private func vary(_ x: Double) -> Double { x * (1 + timing.jitter * rng.gaussian()) }

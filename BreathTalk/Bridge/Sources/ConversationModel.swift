@@ -15,12 +15,37 @@ import BreathLink
 final class ConversationModel {
     enum Stage: Equatable { case idle, recording, sending, cards, picked }
 
+    /// How a card is picked with the band. Breath / hold (the default) is the Game tab's cross-off: each card shows a
+    /// code of beats, B = breathe and H = hold, and the card whose code you give is said. It runs on the phone with
+    /// the Game tab's detection and needs no Mac link. Dots & dashes is the reply server's own code (• short, — long,
+    /// then a short breath to confirm), through `breathtalk live`.
+    enum PickMode: String, CaseIterable, Identifiable {
+        case breathHold = "Breath / hold"
+        case codes = "Dots & dashes"
+        var id: String { rawValue }
+    }
+
     /// The reply server, over Tailscale ("100.81.217.63:8765").
     var serverAddress: String {
         didSet { UserDefaults.standard.set(serverAddress, forKey: "conversationServer") }
     }
     /// The typed fallback: the question, without audio.
     var typed = ""
+    var pickMode: PickMode {
+        didSet {
+            guard pickMode != oldValue else { return }
+            UserDefaults.standard.set(pickMode.rawValue, forKey: "conversationPickMode")
+            resetBreaths()
+            guard stage == .cards, exchange?.picked == nil else { return }
+            if pickMode == .breathHold {
+                armCross(exchange?.cards ?? [])
+                message = cardsMessage(exchange, replaced: false)
+            } else {
+                disarmCross()
+                message = exchange.flatMap { cardsMessage($0, replaced: false) }
+            }
+        }
+    }
 
     private(set) var stage = Stage.idle
     private(set) var exchange: ConversationExchange?
@@ -35,6 +60,11 @@ final class ConversationModel {
     private(set) var bandSamples = 0
     /// The band's detector has measured the room's noise, so breaths can be read.
     private(set) var bandSettled = false
+    /// Breath / hold picking, while cards are up: each card's code, and what the round shows (`CardCrossOff`).
+    private(set) var crossCodes: [CardCodes.Assignment] = []
+    private(set) var cross: CardCrossOff.State?
+    /// Seconds left in the open beat.
+    private(set) var crossRemaining: Double?
     /// The phone's own copy of each exchange (Documents/conversation_log.json); the Mac keeps the main log.
     var keepPhoneLog: Bool {
         didSet { UserDefaults.standard.set(keepPhoneLog, forKey: "conversationPhoneLog") }
@@ -44,6 +74,8 @@ final class ConversationModel {
     @ObservationIgnored var sendToMac: (BridgeMessage) -> Void = { _ in }
     /// Whether `breathtalk live` is linked, so breaths can reach the server (set by the Bridge).
     @ObservationIgnored var isLinked: () -> Bool = { false }
+    /// The big-breath filter (σ) for breath / hold picking: the Game tab's setting (set by the Bridge).
+    @ObservationIgnored var minPeak: () -> Double = { CrossOffOptions.defaultMinPeak }
 
     @ObservationIgnored private let recorder = ConversationRecorder()
     @ObservationIgnored private let voice = ConversationVoice()
@@ -61,11 +93,19 @@ final class ConversationModel {
     /// Exchanges already spoken, so a pick heard from both the relay and a poll is said once.
     @ObservationIgnored private var spoken = Set<String>()
     @ObservationIgnored private var polling: Task<Void, Never>?
+    /// Breath / hold picking: the round on the cards, the band's pipeline (kept settling while no round runs, so a round
+    /// starts settled), and the timer that moves the beat on.
+    @ObservationIgnored private var round: CardCrossOff?
+    @ObservationIgnored private var bandPipeline = CardCrossOff.makePipeline()
+    @ObservationIgnored private var ticking: Task<Void, Never>?
+    /// How the pick being sent to the server was made, for the phone's own log.
+    @ObservationIgnored private var pendingVia: String?
 
     init() {
         let defaults = UserDefaults.standard
         serverAddress = defaults.string(forKey: "conversationServer") ?? ConversationClient.defaultAddress
         keepPhoneLog = defaults.object(forKey: "conversationPhoneLog") as? Bool ?? true
+        pickMode = defaults.string(forKey: "conversationPickMode").flatMap(PickMode.init(rawValue:)) ?? .breathHold
         started = clock.now
         engine = BreathTalkEngine(config: BreathTalkEngine.Config(),
                                   composer: Composer(store: InMemoryVocabularyStore()))
@@ -79,8 +119,12 @@ final class ConversationModel {
     private var now: Double { (clock.now - started) / .seconds(1) }
     private var client: ConversationClient? { ConversationClient(address: serverAddress) }
 
-    /// Cards are up and breathing a code can pick one.
-    var breathPickable: Bool { context != nil && exchange?.picked == nil && stage == .cards }
+    /// Cards are up and breathing the server's dots-and-dashes code can pick one.
+    var breathPickable: Bool { pickMode == .codes && context != nil && exchange?.picked == nil && stage == .cards }
+    /// Cards are up and a breath / hold round is running on them.
+    var crossPickable: Bool { pickMode == .breathHold && round != nil && exchange?.picked == nil && stage == .cards }
+    /// The card's breath / hold code ("B·H"), or nil for a card with no code (a repeat, or a fifth).
+    func crossLabel(_ card: ConversationCard) -> String? { crossCodes.first { $0.slot == card.slot }?.label }
 
     // MARK: Asking
 
@@ -175,6 +219,7 @@ final class ConversationModel {
         }
         resetBreaths()
         context = nil
+        disarmCross()
     }
 
     // MARK: Cards
@@ -193,13 +238,23 @@ final class ConversationModel {
             resetBreaths()
             context = new.menuState.flatMap(ContextSession.init(state:))
         }
+        // Breath / hold: new cards mean new codes, so a round on the old ones starts over. A poll that changed nothing keeps it.
+        let recoded = pickMode == .breathHold && armCross(new.cards ?? [])
         // A poll that changed nothing leaves the breath prompts on screen.
-        if fresh || menuChanged { message = cardsMessage(new, replaced: !fresh && new.source == "ai") }
+        if fresh || menuChanged || (recoded && !fresh) {
+            message = cardsMessage(new, replaced: !fresh && (new.source == "ai" || recoded))
+        }
         if fresh, new.exchangeID != nil { startPolling() }
     }
 
-    private func cardsMessage(_ ex: ConversationExchange, replaced: Bool) -> String? {
+    private func cardsMessage(_ ex: ConversationExchange?, replaced: Bool) -> String? {
+        guard let ex else { return nil }
         if let error = ex.error, ex.exchangeID == nil { return error }
+        if pickMode == .breathHold {
+            if replaced { return "AI replies added: the codes changed, start again" }
+            if ex.heard == false { return "Didn't catch that (\(ex.error ?? "no words")): ask again, or tap a card" }
+            return "Take one big breath (or press Go), then on each beat breathe (B) or hold (H)"
+        }
         if replaced { return "AI replies added: start the code again" }
         if ex.heard == false { return "Didn't catch that (\(ex.error ?? "no words")): ask again, or pick a card" }
         if ex.menuID == nil { return "Tap a card (a Word Waves round holds the breath menu)" }
@@ -224,29 +279,39 @@ final class ConversationModel {
     }
 
     /// The fallback pick, for no band.
-    func tap(_ card: ConversationCard) {
+    func tap(_ card: ConversationCard) { choose(card, via: "tap") }
+
+    /// Says a card: through the server, so it logs the pick and closes the menu, or on the phone alone when the server
+    /// can't be reached. `via` is "tap" or "breathhold" (the phone's log; the server records either as a tap).
+    private func choose(_ card: ConversationCard, via: String) {
         guard let ex = exchange, ex.picked == nil else { return }
+        disarmCross()
         guard let id = ex.exchangeID, let client else {
             // Offline cards: the Mac can't log it, so the phone just says it.
-            finish(ConversationPick(card, via: "tap"),
-                   exchange: ex)
+            finish(ConversationPick(card, via: via), exchange: ex)
             return
         }
+        pendingVia = via
         Task {
             do {
                 adopt(try await client.pick(exchangeID: id, slot: card.slot))
             } catch {
                 message = "\(error.localizedDescription): saying it on the phone only"
-                finish(ConversationPick(card, via: "tap"), exchange: ex)
+                finish(ConversationPick(card, via: via), exchange: ex)
             }
         }
     }
 
-    private func finish(_ pick: ConversationPick, exchange ex: ConversationExchange) {
+    private func finish(_ served: ConversationPick, exchange ex: ConversationExchange) {
         polling?.cancel()
         polling = nil
         context = nil
         resetBreaths()
+        disarmCross()
+        // A breath / hold pick the server logged as a tap is the phone's own breath / hold pick.
+        let pick = pendingVia.map { ConversationPick(slot: served.slot, code: served.code, text: served.text,
+                                                     source: served.source, via: $0) } ?? served
+        pendingVia = nil
         stage = .picked
         previewSlot = pick.slot
         let key = ex.exchangeID ?? "offline-\(ex.transcript ?? "")-\(pick.slot)"
@@ -256,6 +321,80 @@ final class ConversationModel {
         if keepPhoneLog { PhoneConversationLog.append(ex, pick: pick) }
     }
 
+    // MARK: Breath / hold picking
+
+    /// Runs a cross-off round on the cards, unless one is already running on these same cards. True when an earlier
+    /// round was replaced by one on new cards.
+    @discardableResult
+    private func armCross(_ cards: [ConversationCard]) -> Bool {
+        if let round, round.sameCards(as: cards) { return false }
+        let replaced = round != nil
+        disarmCross()
+        guard let new = CardCrossOff(cards: cards, minPeak: minPeak(), pipeline: bandPipeline) else { return false }
+        round = new
+        crossCodes = new.assignments
+        new.handle(.tick(now))
+        refreshCross()
+        ticking = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let self, let round = self.round else { return }
+                self.applyCross(round.handle(.tick(self.now)))
+            }
+        }
+        return replaced
+    }
+
+    /// Ends the round (a pick, new cards, a mode change) and keeps its band pipeline settled for the next one.
+    private func disarmCross() {
+        ticking?.cancel()
+        ticking = nil
+        if let round { bandPipeline = round.engine.pipeline }
+        round = nil
+        crossCodes = []
+        cross = nil
+        crossRemaining = nil
+    }
+
+    private func applyCross(_ update: CardCrossOff.Update) {
+        if let picked = update.picked {
+            previewSlot = picked.slot
+            message = "Picked “\(picked.text)” (\(picked.label))"
+            refreshCross()
+            if let card = exchange?.cards?.first(where: { $0.slot == picked.slot }) { choose(card, via: "breathhold") }
+            return
+        }
+        if let text = update.message { message = text }
+        refreshCross()
+    }
+
+    private func refreshCross() {
+        guard let round else { return }
+        let state = round.state
+        if state != cross { cross = state }
+        crossRemaining = round.beatRemaining()
+    }
+
+    /// Starts the round without a big breath.
+    func go() {
+        guard let round else { return }
+        applyCross(round.go())
+    }
+
+    /// Clears the beats so far and starts the first beat again.
+    func resetRound() {
+        guard let round else { return }
+        applyCross(round.reset())
+    }
+
+    /// The no-band test button: a big deliberate breath that began a second ago, as the band's detector would report it.
+    func testBigBreath() {
+        guard let round else { return }
+        let end = now
+        applyCross(round.handle(.breath(BreathEvent(start: end - 1.5, end: end, width: 1.5, rise: 0.75, climb: 0.75,
+                                                    peak: 12, origin: .detected))))
+    }
+
     // MARK: Breaths
 
     /// A band sample (main queue), the same message the Bridge forwards to the Mac.
@@ -263,13 +402,20 @@ final class ConversationModel {
         bandSamples += 1
         lastBandSample = now
         for event in session.receive(message, at: now) {
+            // Breath / hold: the round reads the band; with no round the band's pipeline just keeps settling.
+            if let round {
+                applyCross(round.handle(event))
+            } else if case .sample(let sample) = event {
+                _ = bandPipeline.ingest(sample)
+            }
             for output in engine.handle(event) {
                 if case .symbol(let symbol, _) = output {
                     breath(String(symbol.kind.rawValue), uncertain: symbol.uncertain)
                 }
             }
         }
-        bandSettled = !engine.isSettling
+        bandSettled = pickMode == .breathHold ? (round?.engine.pipeline ?? bandPipeline).detector.sigma != nil
+            : !engine.isSettling
         // Dots and dashes only: once the detector has settled, stop the engine spelling letters out of them.
         if engine.morseEnabled, bandSettled { engine.setMorseRouting(false) }
     }

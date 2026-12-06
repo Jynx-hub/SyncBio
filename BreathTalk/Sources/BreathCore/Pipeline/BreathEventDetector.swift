@@ -168,6 +168,12 @@ public struct BreathEventDetector: Sendable {
         return candidate[segmentStart].time
     }
 
+    /// How high the breath forming now has risen so far (bpm above baseline), while one is forming.
+    public var pendingPeakBpm: Double? {
+        guard pendingSince != nil else { return nil }
+        return candidate[segmentStart...].map(\.value).max()
+    }
+
     /// 0…1 through the quiet start; 1 once the noise level is set.
     public var settleProgress: Double {
         if sigma != nil { return 1 }

@@ -21,7 +21,13 @@ enum Describe {
 
     static func time(_ t: Double) -> String { String(format: "[%6.1fs]", t) }
 
-    static func symbol(_ symbol: Symbol, _ breath: BreathEvent, game: Bool = false) -> String {
+    static func symbol(_ symbol: Symbol, _ breath: BreathEvent, game: Bool = false, crossOff: Bool = false, inhaleExhale: Bool = false) -> String {
+        if crossOff {
+            let detail = breath.origin == .direct
+                ? String(format: "held %.1f s", breath.width)
+                : String(format: "climb %.1f s, rise %.1f s, width %.1f s, peak %.1fσ", breath.climb, breath.rise, breath.width, breath.peak)
+            return CrossOffScreen.breathLine(symbol, inhaleExhale: inhaleExhale, direct: breath.origin == .direct, detail: detail) + confidence(breath)
+        }
         let name = game ? (symbol.kind == .dot ? "short" : "long ") : symbol.kind == .dot ? "dot  ·" : "dash –"
         let detail = breath.origin == .direct
             ? String(format: "held %.1f s", breath.width)
@@ -50,6 +56,29 @@ enum Describe {
     /// A breath pattern as the wave game says it: "short·long".
     static func pattern(_ pattern: [SymbolKind]) -> String {
         pattern.map { $0 == .dot ? "short" : "long" }.joined(separator: "·")
+    }
+
+    /// The wave game's event lines; cross-off words them in beats (B/H), never as hills or short/long.
+    static func game(_ event: GameEvent, crossOff game: WaveGame?) -> String? {
+        guard let game else { return Describe.game(event) }
+        switch event {
+        case .round:
+            return nil  // the crossoff: line lists the options and their codes
+        case .step:
+            return nil  // the beat verdict line says what counted and what was crossed off
+        case .picked(let choice, let hit):
+            return "picked \"\(choice.text)\"" + (hit == true ? "  ✓ target" : hit == false ? "  ✗ not the target" : "")
+        case .reset:
+            return "round cleared: beats start over"
+        case .preview(let choice):
+            return "reply \"\(choice.text)\": next beat B says it, H cancels"
+        case .replyBreath(let symbol):
+            return CrossOffScreen.replyBreathLine(symbol, inhaleExhale: game.config.inhaleExhale)
+        case .started:
+            return CrossOffScreen.startedLine(game)
+        default:
+            return Describe.game(event)
+        }
     }
 
     static func game(_ event: GameEvent) -> String? {
@@ -106,6 +135,10 @@ final class PlainDisplay: Display {
     private var lastLit: (index: Int, confirm: Bool)?
     /// Scan mode: the start of the breath last reported as being read (`scanReading`), so each shows once.
     private var lastReading: Double?
+    /// Cross-off: the last beat verdict printed, the late breaths reported this round, the breath last read.
+    private var lastVerdict = 0
+    private var lastLate = 0
+    private var lastBeatReading: Double?
     var status: String?
 
     func start(label: String) {
@@ -116,14 +149,16 @@ final class PlainDisplay: Display {
         let t = Describe.time(engine.now)
         switch output {
         case .symbol(let symbol, let breath):
-            print("\(t) \(Describe.symbol(symbol, breath, game: engine.config.mode == .game))")
+            print("\(t) \(Describe.symbol(symbol, breath, game: engine.config.mode == .game, crossOff: engine.isCrossOffGame, inhaleExhale: engine.game.config.inhaleExhale))")
         case .decoded(let decoded):
             if let text = Describe.decoded(decoded, composer: engine.composer) { print("\(t) \(text)") }
             let suggestions = Describe.suggestions(engine.composer)
             if suggestions != lastSuggestions, !suggestions.isEmpty { print("\(t)   suggest: \(suggestions)") }
             lastSuggestions = suggestions
         case .game(let event):
-            if let text = Describe.game(event) { print("\(t) \(text)") }
+            printVerdicts(engine)
+            if let text = Describe.game(event, crossOff: engine.isCrossOffGame ? engine.game : nil) { print("\(t) \(text)") }
+            if engine.config.game.select == .crossoff { crossOff(event, engine: engine, t: t) }
             if case .round(let choices, _, _) = event, let dwell = engine.game.cursor?.dwell {
                 print(String(format: "%@ scan: %d options, %.1f s each; one breath picks the lit one", t, choices.count, dwell))
                 lastLit = nil
@@ -160,6 +195,17 @@ final class PlainDisplay: Display {
             }
             lastLit = (lit.index, lit.confirm)
         }
+        printVerdicts(engine)
+        if let round = engine.game.beats {
+            if round.late > lastLate, let window = round.lastLateWindow {
+                print("\(Describe.time(engine.now)) late breath ignored (began in beat window \(window + 1))")
+            }
+            lastLate = round.late
+        }
+        if let beat = engine.crossOffReadingBeat, let since = engine.pipeline.detector.pendingSince ?? engine.inhaleStartedAt {
+            if lastBeatReading != since { print("\(Describe.time(engine.now)) reading… beat \(beat + 1)") }
+            lastBeatReading = since
+        }
         if let index = engine.scanReading, let since = detector.pendingSince, index < engine.game.choices.count {
             if lastReading != since { print("\(Describe.time(engine.now)) reading… \"\(engine.game.choices[index].text)\"") }
             lastReading = since
@@ -168,6 +214,37 @@ final class PlainDisplay: Display {
         if let status, engine.now >= nextStatus {
             print("\(Describe.time(engine.now)) phone \(status)")
             nextStatus = engine.now + 10
+        }
+    }
+
+    /// Cross-off's own lines: the options and their codes, and the all-hold guard.
+    private func crossOff(_ event: GameEvent, engine: BreathTalkEngine, t: String) {
+        let game = engine.game
+        switch event {
+        case .round(let choices, _, _) where !choices.isEmpty:
+            let list = choices.map { "\($0.text) (\(CrossOffCodes.label($0.pattern, inhaleExhale: game.config.inhaleExhale)))" }
+            print(String(format: "%@ crossoff: %d options, %d beats of %.1f s: ", t, choices.count, choices[0].pattern.count,
+                         game.timing.beatSeconds) + list.joined(separator: " · "))
+            lastLate = 0
+        case .picked where !game.started && game.replyMenu == nil:
+            print("\(t) all holds: the next word waits for a start (Go or a deep breath)")
+        default:
+            break
+        }
+    }
+
+    /// Cross-off: one line per beat judged since the last call.
+    private func printVerdicts(_ engine: BreathTalkEngine) {
+        for verdict in engine.game.verdicts where verdict.serial > lastVerdict {
+            lastVerdict = verdict.serial
+            let t = Describe.time(engine.now)
+            if verdict.symbol == .neutral {
+                print("\(t) beat \(verdict.beat + 1): N (no clear inhale or exhale) → beat repeats")
+                continue
+            }
+            let count = verdict.breaths > 0 ? " (\(verdict.breaths) breath\(verdict.breaths == 1 ? "" : "s"))" : ""
+            let crossed = verdict.crossedOff.isEmpty ? "" : " · crossed off: " + verdict.crossedOff.joined(separator: ", ")
+            print("\(t) beat \(verdict.beat + 1): \(verdict.symbol.rawValue)\(count) → \(verdict.left) left\(crossed)")
         }
     }
 
@@ -187,6 +264,8 @@ final class PanelDisplay: Display {
     private var label = ""
     private var log: [String] = []
     private var lastDraw = Date.distantPast
+    /// Cross-off: the last beat verdict added to the log.
+    private var lastVerdict = 0
     var status: String?
 
     func start(label: String) {
@@ -196,9 +275,13 @@ final class PanelDisplay: Display {
 
     func show(_ output: EngineOutput, engine: BreathTalkEngine) {
         switch output {
-        case .symbol(let symbol, let breath): log.append(Describe.symbol(symbol, breath, game: engine.config.mode == .game))
+        case .symbol(let symbol, let breath):
+            log.append(Describe.symbol(symbol, breath, game: engine.config.mode == .game, crossOff: engine.isCrossOffGame,
+                                       inhaleExhale: engine.game.config.inhaleExhale))
         case .decoded(let decoded): if let text = Describe.decoded(decoded, composer: engine.composer) { log.append(text) }
-        case .game(let event): if let text = Describe.game(event) { log.append(text) }
+        case .game(let event):
+            if let text = Describe.game(event, crossOff: engine.isCrossOffGame ? engine.game : nil) { log.append(text) }
+            if engine.isCrossOffGame { logVerdicts(engine) }
         case .effect(.speak(let text)): log.append("SPEAK \"\(text)\"")
         case .effect(.buzz): break
         case .effect(.cueStart): log.append("\(green)settled\(reset), \(Describe.startHint(engine))")
@@ -219,6 +302,7 @@ final class PanelDisplay: Display {
     func frame(_ engine: BreathTalkEngine) {
         // 20 Hz: smooth enough for the wave game's ball, light enough for any terminal.
         guard Date().timeIntervalSince(lastDraw) >= 0.05 else { return }
+        if engine.isCrossOffGame { logVerdicts(engine) }
         draw(engine)
     }
 
@@ -228,13 +312,23 @@ final class PanelDisplay: Display {
         print("spoken: " + (spoken.isEmpty ? "(nothing)" : spoken.map { "\"\($0)\"" }.joined(separator: ", ")))
     }
 
+    /// Cross-off: one log line per beat judged since the last call.
+    private func logVerdicts(_ engine: BreathTalkEngine) {
+        for verdict in engine.game.verdicts where verdict.serial > lastVerdict {
+            lastVerdict = verdict.serial
+            log.append(CrossOffScreen.verdictLine(verdict))
+        }
+        if log.count > 6 { log.removeFirst(log.count - 6) }
+    }
+
     private func draw(_ engine: BreathTalkEngine) {
         lastDraw = Date()
         let game = engine.config.mode == .game
         let detector = engine.pipeline.detector
         let now = engine.now
         var lines: [String] = []
-        lines.append("\(bold)BreathTalk\(reset) · \(label)\(game ? " · wave game" : "")\(dim)   q or Ctrl-C quits\(tag.map { " · " + $0 } ?? "")\(reset)")
+        let crossOff = engine.isCrossOffGame
+        lines.append("\(bold)BreathTalk\(reset) · \(label)\(game ? (crossOff ? " · cross-off game" : " · wave game") : "")\(dim)   q or Ctrl-C quits\(tag.map { " · " + $0 } ?? "")\(reset)")
         if let status { lines.append("phone   \(status)") }
 
         if let held = engine.inhaleStartedAt {
@@ -242,8 +336,15 @@ final class PanelDisplay: Display {
             let classifier = engine.config.timedClassifier
             let isDot = classifier.classify(.direct(start: held, end: now)).kind == .dot
             let kind = game ? (isDot ? "short" : "long") : (isDot ? "dot" : "dash")
-            lines.append(String(format: "breath  %@inhaling %.1f s%@ → %@  (%@ from %.1f s)", bold, seconds, reset, kind,
-                                game ? "long" : "dash", classifier.cutoff))
+            if crossOff {
+                let note = engine.game.config.inhaleExhale
+                    ? (seconds >= classifier.cutoff ? "counts as E (exhale)" : "counts as I (inhale)")
+                    : "counts as B (breath), any length"
+                lines.append(String(format: "breath  %@pressed %.1f s%@ → %@", bold, seconds, reset, note))
+            } else {
+                lines.append(String(format: "breath  %@inhaling %.1f s%@ → %@  (%@ from %.1f s)", bold, seconds, reset, kind,
+                                    game ? "long" : "dash", classifier.cutoff))
+            }
         } else if engine.pipeline.quality.lastBeatTime != nil {
             let quality = engine.pipeline.quality.level(at: now)
             let color = quality == .bad ? red : quality == .fair ? yellow : green
@@ -262,13 +363,15 @@ final class PanelDisplay: Display {
             lines.append("trace   " + Self.sparkline(detector, width: 60, colors: (red, yellow, dim, reset)))
         } else {
             let breaths = game ? "1–2 s short, 5–6 s long" : "1–2 s dot, 5–6 s dash"
-            let hint = label.hasPrefix("keys") ? "hold space to inhale: \(breaths)"
+            let hint = label.hasPrefix("keys") && crossOff ? "hold space during a beat = breath (B), do nothing = hold (H)"
+                : label.hasPrefix("keys") ? "hold space to inhale: \(breaths)"
                 : label.hasPrefix("live") ? "waiting for beats: open the Bridge app, pair the band, tap Start"
                 : "waiting for heartbeat data…"
             lines.append("breath  \(dim)\(hint)\(reset)")
         }
 
-        lines += game ? gameLines(engine) : morseLines(engine)
+        lines += crossOff ? CrossOffScreen.lines(engine, keys: label.hasPrefix("keys"), style: .ansi)
+            : game ? gameLines(engine) : morseLines(engine)
         lines.append("")
         lines += log.reversed().map { "\(dim)\($0)\(reset)" }
         Terminal.write("\u{1B}[H" + lines.map { $0 + "\u{1B}[K" }.joined(separator: "\n") + "\u{1B}[J")
