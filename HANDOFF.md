@@ -109,29 +109,13 @@
 - **Back-to-back B beats are hardest:** the second breath comes with HR still up; at high noise it can peak just under threshold.
 
 <!-- AUTO-SNAPSHOT:BEGIN (written by .claude/hooks/precompact-snapshot.sh — do not edit by hand) -->
-## Auto-snapshot before context refresh (2026-12-06 13:42 CST, trigger: auto)
-**Branch:** `demo` · **HEAD:** `81dea0f E2E report: batch 2 after the σ fix, 48/50 (96%)`
+## Auto-snapshot before context refresh (2026-12-06 14:39 CST, trigger: auto)
+**Branch:** `demo` · **HEAD:** `c39856f HANDOFF: 7b-7e done, DONE`
 **Unpushed commits:**
 ```
 ```
 **Uncommitted changes:**
 ```
- M BreathTalk/Bridge/Sources/BridgeApp.swift
- M BreathTalk/Bridge/Sources/BridgeModel.swift
- M BreathTalk/Bridge/Sources/BridgeView.swift
- M BreathTalk/Bridge/Sources/CalibrationModel.swift
- M BreathTalk/Bridge/Sources/ConversationModel.swift
- M BreathTalk/Bridge/Sources/FakeBand.swift
- M BreathTalk/Bridge/Sources/GameModel.swift
- M BreathTalk/Bridge/UITests/BridgeFlowUITests.swift
- M BreathTalk/Sources/BreathCore/Conversation/CardCrossOff.swift
- M BreathTalk/Sources/BreathCore/Engine/BreathTalkEngine.swift
- M BreathTalk/Sources/BreathCore/Game/BigBreathCalibration.swift
- M BreathTalk/Sources/BreathCore/Game/WaveGame.swift
- M BreathTalk/Tests/BreathCoreTests/BigBreathCalibrationTests.swift
- M BreathTalk/Tests/BreathCoreTests/SimulatedWearerCrossOffTests.swift
-?? BreathTalk/Tests/BreathCoreTests/PhoneCalibrationRealBandTests.swift
-?? BreathTalk/Tests/BreathCoreTests/TmpRealReplay.swift
 ```
 <!-- AUTO-SNAPSHOT:END -->
 
