@@ -59,6 +59,9 @@ final class FakeBand {
     private var lastDeliberate = -100.0
     /// Beats already acted on, so each beat gets one decision: "game:<round>:<beat>" / "reply:<exchange>:<cards>:<beat>".
     private var acted: Set<String> = []
+    /// Code attempts per round: the open beat going back (a code no option has, or an undo) starts a new attempt, whose
+    /// beats need deciding again. Keyed "game:<round>" / "reply:<exchange>:<cards>".
+    private var attempts: [String: (attempt: Int, lastBeat: Int)] = [:]
     private(set) var deliberateBreaths = 0
 
     init(options: Options, game: GameModel, conversation: ConversationModel) {
@@ -164,7 +167,7 @@ final class FakeBand {
         let code = choice.pattern.map { BeatSymbol.symbol(for: $0, inhaleExhale: false) }
         // The open beat, not the beats judged so far: a verdict lands a beat late while the reader waits on a forming
         // breath.
-        guard code.indices.contains(beat), act("game:\(game.roundSerial):\(beat)") else { return }
+        guard code.indices.contains(beat), act("game:\(game.roundSerial):\(attempt("game:\(game.roundSerial)", beat)):\(beat)") else { return }
         if code[beat] == .breath { breatheDeliberately() }
     }
 
@@ -184,12 +187,21 @@ final class FakeBand {
         }
         guard let beat = cross.beat, let fraction = cross.beatFraction, Self.breathWindow.contains(fraction) else { return }
         let code = assignment.code
-        guard code.indices.contains(beat), act("reply:\(exchange):\(beat)") else { return }
+        guard code.indices.contains(beat), act("reply:\(exchange):\(attempt("reply:\(exchange)", beat)):\(beat)") else { return }
         if code[beat] == .breath { breatheDeliberately() }
     }
 
     /// True the first time `key` is seen.
     private func act(_ key: String) -> Bool { acted.insert(key).inserted }
+
+    /// The attempt `beat` belongs to in `round`.
+    private func attempt(_ round: String, _ beat: Int) -> Int {
+        var entry = attempts[round] ?? (0, beat)
+        if beat < entry.lastBeat { entry.attempt += 1 }
+        entry.lastBeat = beat
+        attempts[round] = entry
+        return entry.attempt
+    }
 
     /// A big, slow, deliberate breath: about 3 L over 2 s, the kind cross-off counts as B.
     private func breatheDeliberately() {
