@@ -240,7 +240,7 @@ function renderChips() {
     box.append(chip(S.heartRate && !stale ? "ok" : "", [b("HR"), t(" " + (S.heartRate ? Math.round(S.heartRate) + " bpm" : "–") + (S.activeSignal ? " · " + S.activeSignal : ""))]));
     const cls = q.level === "good" ? "ok" : q.level === "fair" ? "warn" : q.level === "bad" ? "bad" : "";
     const score = q.score != null ? " " + q.score : "";
-    const snr = q.snrDb != null ? " · " + fmt(q.snrDb) + " dB" : "";
+    const snr = q.snrDb != null ? " · " + fmt(q.snrDb) + " dB" : q.snrUnknown ? " · SNR unknown" : "";
     box.append(chip(cls, [b("Signal"), t(score + " " + q.level + snr)]));
   }
 }
@@ -248,7 +248,14 @@ function renderChips() {
 function renderBanners() {
   const q = S.quality, link = S.link;
   const bad = $("bad");
-  if (q.bad && meta.source !== "keys") {
+  const sig = S.signal;
+  const pct = x => x != null ? Math.round(x * 100) + "%" : "–";
+  if (sig && sig.state === "holding" && meta.source !== "keys") {
+    // The signal checks hold breaths back: say why, and what was dropped.
+    bad.replaceChildren(t("Weak signal, adjust the band"),
+      el("small", null, "beat coverage " + pct(sig.coverage) + " over 10 s · " + sig.heldBreaths + " breath" + (sig.heldBreaths === 1 ? "" : "s") + " held back"));
+    bad.classList.add("show");
+  } else if (q.bad && meta.source !== "keys") {
     let why = "";
     if (q.beatAgeSeconds != null && q.beatAgeSeconds > 5) why = "no heartbeats for " + Math.round(q.beatAgeSeconds) + " s";
     else if (q.snrDb != null) why = "SNR " + fmt(q.snrDb) + " dB";
@@ -266,8 +273,13 @@ function renderBanners() {
   } else waiting.classList.remove("show");
 
   const settle = $("settle");
-  if (S.settling) {
-    $("settleText").textContent = "Settling: breathe normally " + Math.floor(S.settleProgress * S.settleSeconds) + " / " + Math.round(S.settleSeconds) + " s";
+  if (S.settling && sig && sig.state === "waitingForSteadyBeats") {
+    $("settleText").textContent = "Adjust the band: waiting for steady beats (coverage " + pct(sig.coverage) + " over 10 s)";
+    $("settleBar").style.width = "0%";
+    settle.classList.add("show");
+  } else if (S.settling) {
+    $("settleText").textContent = "Settling: breathe normally " + Math.floor(S.settleProgress * S.settleSeconds) + " / " + Math.round(S.settleSeconds) + " s"
+      + (sig && sig.settleRestarts ? " · noisy, warming up again (" + sig.settleRestarts + ")" : "");
     $("settleBar").style.width = (100 * S.settleProgress).toFixed(1) + "%";
     settle.classList.add("show");
   } else settle.classList.remove("show");
@@ -304,7 +316,7 @@ function renderMorse() {
     row.append(c);
   });
   if (!S.suggestions.length) row.append(el("span", "dim", "–"));
-  row.append(el("span", null, "..-- accept · ---. next · .-.- speak")); row.lastChild.id = "hint";
+  row.append(el("span", null, "..-- accept · ---. next · .-.- speak · ---- undo")); row.lastChild.id = "hint";
 }
 
 // ---------- wave game ----------
@@ -334,7 +346,8 @@ function ballPoint(ball, g, pattern) {
 function renderGame() {
   const g = S.game;
   let status = S.pending ? "breathing in…" : "ready";
-  if (S.settling) status = "settling: the words wait until breaths can be found";
+  if (S.signal && S.signal.state === "holding") status = "weak signal: the words wait until the signal is back";
+  else if (S.settling) status = "settling: the words wait until breaths can be found";
   else if (g.lit != null) {
     const label = g.confirm ? g.confirm[g.lit] : g.choices[g.lit] ? g.choices[g.lit].text : "";
     status = S.pending ? "holding while your breath shows…"
@@ -457,10 +470,16 @@ function draw() {
       for (let k = x0 - h; k < x1; k += 14) { ctx.beginPath(); ctx.moveTo(k, h); ctx.lineTo(k + h, 0); ctx.stroke(); }
       ctx.restore();
     }
-    ctx.fillStyle = "rgb(" + color + ")"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    // A breath read from a patchy stretch of beats (confidence under 0.5) is drawn dim.
+    const weak = br.confidence != null && br.confidence < 0.5;
+    ctx.fillStyle = "rgba(" + color + "," + (weak ? 0.4 : 1) + ")"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "800 " + (padTop * 0.9) + "px -apple-system, sans-serif";
     const markX = Math.min(w - padTop * 0.6, Math.max(padTop * 0.6, (x0 + x1) / 2));
     ctx.fillText((br.kind === "dot" ? "•" : "—") + (br.uncertain ? "?" : ""), markX, padTop * 0.45);
+    if (br.confidence != null) {
+      ctx.font = (padTop * 0.3) + "px -apple-system, sans-serif";
+      ctx.fillText(Math.round(br.confidence * 100) + "%", markX, padTop * 0.95);
+    }
     ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
   }
 

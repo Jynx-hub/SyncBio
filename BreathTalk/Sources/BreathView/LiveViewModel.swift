@@ -37,7 +37,7 @@ public final class LiveViewModel {
             let view = ViewBreath(t: t, start: breath.start, end: breath.end, kind: Self.kind(symbol.kind),
                                   uncertain: symbol.uncertain, measure: symbol.measure, width: breath.width,
                                   peak: breath.peak, origin: breath.origin == .direct ? "direct" : "detected",
-                                  text: text ?? "")
+                                  text: text ?? "", confidence: breath.confidence)
             breaths.append(view)
             breaths.removeAll { $0.end < t - breathSeconds }
             record(t, "breath", view.text)
@@ -84,6 +84,10 @@ public final class LiveViewModel {
         case .signalChanged(let signal):
             record(t, "signal", "source → \(signal.rawValue)")
             return LiveViewMessage("signal", ViewSignal(t: t, source: signal.rawValue))
+        case .signal(let notice):
+            return note(notice.text, engine: engine)
+        case .undo(let result):
+            return note(result.text, engine: engine)
         }
     }
 
@@ -127,7 +131,8 @@ public final class LiveViewModel {
         let beatAge = gate.lastBeatTime.map { max(0, now - $0) }
         let quality = ViewQuality(level: level.rawValue, bad: level == .bad, snrDb: snr, beatAgeSeconds: beatAge,
                                   score: QualityScore.score(level: level, snrDb: snr, beatAge: beatAge,
-                                                            staleSeconds: gate.staleSeconds))
+                                                            staleSeconds: gate.staleSeconds),
+                                  snrUnknown: gate.snrUnknown(at: now) ? true : nil)
         // A shortcut word waits out the longer phrase gap, as the terminal and the phone count it.
         let wordGap = engine.decoder.wordGapRemaining(now: now, holdForPhrase: composer.phraseCandidate != nil)
         let phrase = engine.phraseCountdown.map {
@@ -148,7 +153,20 @@ public final class LiveViewModel {
             suggestions: composer.suggestions.map { ViewSuggestion(text: $0.text, isPhrase: $0.isPhrase, breathsSaved: $0.breathsSaved) },
             selected: composer.selected, phrase: phrase,
             game: engine.config.mode == .game ? Self.game(engine) : nil,
-            link: link)
+            link: link, signal: Self.signal(engine))
+    }
+
+    /// The signal checks: waiting for steady beats, reading or holding, and the beat coverage behind it.
+    static func signal(_ engine: BreathTalkEngine) -> ViewSignalState {
+        let pipeline = engine.pipeline
+        let watch = pipeline.watch
+        let state = watch.isHolding ? "holding" : watch.isWaitingForSteadyBeats ? "waitingForSteadyBeats" : "reading"
+        let end = engine.now - watch.config.deliveryLag
+        let coverage = pipeline.coverage.firstTime == nil ? nil
+            : pipeline.coverage.coverage(from: end - watch.config.steadySeconds, to: end)
+        let gap = pipeline.coverage.lastTime.map { max(0, engine.now - $0) }
+        return ViewSignalState(state: state, coverage: coverage.map(round), beatGapSeconds: gap.map(round),
+                               heldBreaths: pipeline.heldBreaths, settleRestarts: pipeline.detector.settleRestarts)
     }
 
     private static func game(_ engine: BreathTalkEngine) -> ViewGame {

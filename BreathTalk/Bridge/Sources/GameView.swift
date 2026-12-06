@@ -42,6 +42,11 @@ struct GameView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Word Waves").font(.title2.bold())
                 if game.isReplyRound { replyTag }
+                if let warning = game.signalWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.red)
+                }
                 Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -238,7 +243,7 @@ struct GameView: View {
                     if isPressing { game.pressBegan() } else { game.cancelPress() }
                 }
             Text(scan ? "Any length picks: the word lit when you pressed."
-                 : String(format: "Short: let go before %.1f s. Long: keep holding.", game.longFrom))
+                 : String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .band:
@@ -247,6 +252,11 @@ struct GameView: View {
                      + " · \(game.bandSamples) samples")
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
+                if let confidence = game.lastConfidence, confidence < 0.5 {
+                    Text("Last breath was hard to read (\(Int((confidence * 100).rounded()))% sure): snug the band")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             } else {
                 Button("Start streaming the band") { bridge.startStreaming() }
                     .buttonStyle(.borderedProminent)
@@ -357,6 +367,7 @@ private struct StartGuide: View {
 
     private func headline(depth: Double, forming: Bool, missed: Bool, paced: (inhaling: Bool, scale: Double)) -> String {
         if !streaming { return "Start streaming the band below" }
+        if let warning = game.signalWarning { return warning }
         if game.settling {
             return game.fromLastTime ? "The band is settling (from last time): breathe normally"
                 : "The band is settling: breathe normally"

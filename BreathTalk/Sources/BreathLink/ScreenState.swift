@@ -54,6 +54,9 @@ public struct ScreenState: Codable, Sendable, Equatable {
     public var breatheWithin: Int?
     /// No breath is forming: the next one can start.
     public var ready: Bool
+    /// "Weak signal: adjust the band" and the like (`BreathTalkEngine.signalWarning`); nil while all is well, and from
+    /// older Macs.
+    public var signal: String? = nil
 
     public init(symbols: String = "", word: String = "", said: [String] = [], spoken: String? = nil, phrase: String? = nil,
                 phraseText: String? = nil, speaksIn: Int? = nil, breatheWithin: Int? = nil, ready: Bool = true) {
@@ -81,5 +84,6 @@ public struct ScreenState: Codable, Sendable, Equatable {
                   speaksIn: countdown.map { Int($0.speaksIn.rounded(.up)) },
                   breatheWithin: countdown.map { Int($0.startBreathWithin.rounded(.down)) },
                   ready: !engine.isPending)
+        signal = engine.signalWarning
     }
 }

@@ -48,6 +48,7 @@ enum AccuracyCommand {
         }
         let timed = mode == "keys"
         var config = try BreathTalkCLI.engineConfig(&options, timed: timed)
+        config.undo = nil  // accuracy scores every dash
         config.mode = .morse
         let profile = try ProfileRun(&options, saveByDefault: mode == "live", timed: timed)
         let profileLine = profile?.apply(to: &config, keepCutoff: options.string("cutoff") != nil)

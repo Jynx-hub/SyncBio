@@ -141,7 +141,7 @@ public struct UserProfile: Codable, Sendable, Equatable {
         config.detector.prior = sigma
         config.detector.priorRange = ProfileCaps.priorRange
         let cap = entry.breathPeakBpm.map(ProfileCaps.thresholdCap(breathPeakBpm:))
-        config.detector.maxThresholdBpm = cap
+        if let cap { config.detector.maxThresholdBpm = cap }  // else the detector's default cap stays
         var cutoff: Double?
         if !keepCutoff {
             if kind == .hr, let learned = entry.learnedCutoff(for: config.perSecondHRClassifier) {

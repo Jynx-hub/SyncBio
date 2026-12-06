@@ -45,6 +45,9 @@ public struct BreathEvent: Sendable, Equatable {
     /// Peak height in multiples of the resting noise level (σ).
     public var peak: Double
     public var origin: Origin
+    /// How much to trust this breath, 0…1 (`BreathConfidence`): set by the pipeline from the beats around it, nil
+    /// where nothing scored it.
+    public var confidence: Double? = nil
 
     public init(start: Double, end: Double, width: Double, rise: Double, climb: Double, peak: Double, origin: Origin) {
         self.start = start
@@ -59,7 +62,9 @@ public struct BreathEvent: Sendable, Equatable {
     /// A breath reported directly with its inhale duration.
     public static func direct(start: Double, end: Double) -> BreathEvent {
         let held = end - start
-        return BreathEvent(start: start, end: end, width: held, rise: held, climb: held, peak: 1, origin: .direct)
+        var event = BreathEvent(start: start, end: end, width: held, rise: held, climb: held, peak: 1, origin: .direct)
+        event.confidence = 1
+        return event
     }
 
     public func measure(_ feature: SymbolClassifier.Feature) -> Double {

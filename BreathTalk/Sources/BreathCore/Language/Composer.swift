@@ -67,6 +67,9 @@ public final class Composer {
         case .command(.next):
             if !suggestions.isEmpty { selected = (selected + 1) % suggestions.count }
             return []
+        case .command(.undo):
+            if undoLetter() == nil { _ = undoWord() }
+            return []
         case .command(.speak):
             var effects = finishWord()
             if !sentence.isEmpty { effects.append(.speak(sentence.joined(separator: " "))) }
@@ -115,6 +118,24 @@ public final class Composer {
         sentence = []
         save()
         refreshSuggestions()
+    }
+
+    // MARK: Undo
+
+    /// Drops the last letter of the word being spelled; nil when there's none.
+    public func undoLetter() -> Character? {
+        guard let letter = currentWord.popLast() else { return nil }
+        lastLetter = currentWord.last
+        refreshSuggestions()
+        return letter
+    }
+
+    /// Drops the last word or phrase said from the sentence; nil when there's none. What it taught the vocabulary
+    /// stays.
+    public func undoWord() -> String? {
+        guard let word = sentence.popLast() else { return nil }
+        refreshSuggestions()
+        return word
     }
 
     private func accept() -> [Effect] {

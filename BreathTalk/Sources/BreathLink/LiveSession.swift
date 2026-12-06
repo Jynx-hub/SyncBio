@@ -173,7 +173,7 @@ public struct LiveSession: Sendable {
         parts.append("\(beats) beats")
         parts.append("\(hrSamples) HR")
         if let hr = lastHR { parts.append("HR \(hr) bpm") }
-        if let snr = lastSNR { parts.append(String(format: "SNR %.1f dB", snr)) }
+        if let snr = lastSNR { parts.append("SNR " + SNRReading.describe(snr)) }
         if let unit = beatClock.unit { parts.append("clock \(unit.rawValue)") }
         return parts.joined(separator: " · ")
     }

@@ -110,7 +110,11 @@ import Testing
     }
 
     @Test func aProfileFindsBreathsANoisySettleHides() throws {
-        let plain = run(BreathEventDetector.Config(), noise: noisySettle, bumps: breaths)
+        // Without a profile and with the signal checks that also guard against this (threshold cap, noisy restart) off.
+        var unguarded = BreathEventDetector.Config()
+        unguarded.maxThresholdBpm = nil
+        unguarded.maxSettleSigma = nil
+        let plain = run(unguarded, noise: noisySettle, bumps: breaths)
         var config = BreathTalkEngine.Config()
         let profile = UserProfile(name: "test", entries: [.beats: .init(sigmaBpm: 1.5, breathPeakBpm: 7)])
         profile.apply(to: &config)
@@ -135,7 +139,7 @@ import Testing
         var config = BreathTalkEngine.Config()
         config.signal = .fixed(.bbi)
         #expect(hrOnly.apply(to: &config) == nil)
-        #expect(config.detector.prior == nil && config.detector.maxThresholdBpm == nil)
+        #expect(config.detector.prior == nil && config.detector.maxThresholdBpm == BreathEventDetector.Config().maxThresholdBpm)
     }
 
     @Test func applyClampsTheSavedNoiseAndBreathSize() throws {
