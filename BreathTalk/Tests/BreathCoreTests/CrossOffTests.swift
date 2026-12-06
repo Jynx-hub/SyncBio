@@ -343,3 +343,85 @@ private func steps(_ events: [GameEvent]) -> [SymbolKind] {
         #expect(code.game.beats == nil)
     }
 }
+
+// MARK: The terminal screen's wording
+
+@Suite struct CrossOffScreenTests {
+    private func engine(inhaleExhale: Bool = false, suggested: [String] = []) -> BreathTalkEngine {
+        var config = BreathTalkEngine.Config.directInput
+        config.mode = .game
+        config.game.select = .crossoff
+        config.game.inhaleExhale = inhaleExhale
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        engine.suggestedOptions = suggested
+        _ = engine.handle(.tick(0))
+        return engine
+    }
+
+    @Test func beforeTheStartItSaysHowToStartAndShowsTheCodes() {
+        let engine = engine()
+        let status = CrossOffScreen.status(engine)
+        #expect(status.contains("not started") && status.contains("Enter") && status.contains("deep breath"))
+        let rows = CrossOffScreen.rows(engine)
+        #expect(rows.count == 4)
+        #expect(rows[0].contains("B·B") && rows[1].contains("B·H") && rows[2].contains("H·B") && rows[3].contains("H·H"))
+        let all = CrossOffScreen.lines(engine, keys: true).joined(separator: "\n")
+        #expect(!all.contains("short") && !all.contains("long") && !all.contains("hill"))
+    }
+
+    @Test func aStartedGameShowsTheBeatAndCountdown() {
+        let engine = engine()
+        _ = engine.start()
+        _ = engine.handle(.tick(2))
+        let status = CrossOffScreen.status(engine)
+        #expect(status.contains("beat 1/2") && status.contains("B (breath) or H (hold)") && status.contains("s left"), "\(status)")
+        #expect(CrossOffScreen.beatBar(engine)?.contains("█") == true)
+        #expect(CrossOffScreen.inputLine(engine) == "input   _ · _")
+    }
+
+    @Test func crossedOffOptionsAreMarkedAndTheReadingShows() {
+        let engine = engine()
+        _ = engine.start()
+        _ = engine.handle(.tick(0.5))
+        _ = engine.handle(.activity(true, at: 0.6))
+        let reading = CrossOffScreen.rows(engine)
+        #expect(reading[0].contains("reading") && reading[1].contains("reading") && !reading[2].contains("reading"))
+        #expect(CrossOffScreen.status(engine).contains("reading"))
+        _ = engine.handle(.breath(.direct(start: 0.6, end: 1.0)))
+        var t = 1.0
+        while engine.game.remaining.count == 4, t < 20 { t += 0.1; _ = engine.handle(.tick(t)) }
+        #expect(engine.game.remaining == [0, 1])
+        let rows = CrossOffScreen.rows(engine)
+        #expect(!rows[0].contains("crossed off") && !rows[1].contains("crossed off"))
+        #expect(rows[2].contains("✗") && rows[2].contains("crossed off") && rows[3].contains("crossed off"))
+        let struck = CrossOffScreen.rows(engine, style: .ansi)
+        #expect(struck[2].contains("\u{1B}[9m"), "crossed-off lines are struck through")
+        #expect(CrossOffScreen.inputLine(engine) == "input   B · _")
+        #expect(CrossOffScreen.status(engine).contains("beat 2/2"))
+    }
+
+    @Test func helpAndWordingUseBeatsNotHills() {
+        #expect(CrossOffScreen.help(keys: true, inhaleExhale: false).contains("hold space"))
+        #expect(CrossOffScreen.help(keys: true, inhaleExhale: false).contains("do nothing = H"))
+        #expect(CrossOffScreen.help(keys: false, inhaleExhale: true).contains("EXPERIMENTAL"))
+        let game = engine().game
+        let started = CrossOffScreen.startedLine(game)
+        #expect(started.contains("2 beats") && started.contains("B (breath) or H (hold)"))
+        #expect(CrossOffScreen.replyBreathLine(Symbol(kind: .dot), inhaleExhale: false) == "B beat → reply server")
+        #expect(CrossOffScreen.replyBreathLine(Symbol(kind: .dash), inhaleExhale: false) == "H beat → reply server")
+        #expect(CrossOffScreen.breathLine(Symbol(kind: .dash), inhaleExhale: false, direct: true, detail: "held 4.0 s").hasPrefix("breath → counted"))
+        #expect(CrossOffScreen.breathLine(Symbol(kind: .dash), inhaleExhale: true, direct: true, detail: "held 4.0 s").hasPrefix("breath → E"))
+    }
+
+    @Test func experimentalCodesAreInhaleExhale() {
+        let engine = engine(inhaleExhale: true)
+        let rows = CrossOffScreen.rows(engine)
+        #expect(rows[0].contains("I·I") && rows[3].contains("E·E"))
+        #expect(CrossOffScreen.status(engine).contains("not started"))
+    }
+
+    @Test func verdictLinesMatchThePlainLog() {
+        let v = CrossOffVerdict(serial: 1, beat: 0, symbol: .breath, breaths: 1, crossedOff: ["Help", "Water"], left: 2)
+        #expect(CrossOffScreen.verdictLine(v) == "beat 1: B (1 breath) → 2 left · crossed off: Help, Water")
+    }
+}
