@@ -86,4 +86,28 @@ import Testing
         let code = engine(minPeak: 6, select: .code)
         #expect(!small(code.handle(band(10, peak: 2.0))))
     }
+
+    @Test func phoneBandDetectionMatchesTheLiveFlagsAndLeavesTheDefaultConfigAlone() {
+        var config = BreathTalkEngine.Config()
+        CrossOffOptions.applyPhoneCrossOff(to: &config)
+        #expect(config.signal == .fixed(.ppg))
+        #expect(config.detector.maxThresholdBpm == 4)
+        #expect(config.watch.weakCoverage == 0.3)
+        #expect(config.watch.hold == false)
+        #expect(config.gameTiming.beatSeconds == 7)
+        #expect(config.perSecondHRGameTiming.beatSeconds == 7)
+        #expect(config.crossOffMinPeak == 6)
+        CrossOffOptions.applyPhoneCrossOff(to: &config, minPeak: 5)
+        #expect(config.crossOffMinPeak == 5)
+        #expect(CrossOffOptions.phoneMinPeaks == [5.0, 6.0, 7.0])
+
+        // The Conversation tab and Morse keep the engine's ordinary defaults.
+        let plain = BreathTalkEngine.Config()
+        #expect(plain.signal == .auto)
+        #expect(plain.crossOffMinPeak == nil)
+        #expect(plain.watch.hold == true)
+        #expect(plain.detector.maxThresholdBpm == 6)
+        #expect(plain.watch.weakCoverage == 0.4)
+        #expect(plain.gameTiming.beatSeconds == 6)
+    }
 }

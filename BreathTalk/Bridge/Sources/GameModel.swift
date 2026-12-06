@@ -52,6 +52,11 @@ final class GameModel {
     var inhaleExhale = false {
         didSet { if inhaleExhale != oldValue { restart() } }
     }
+    /// Cross-off on the band: only a breath whose peak reaches this many σ counts (as B, or as the start). 5, 6
+    /// (default) or 7. The Game tab's menu can change it; the engine is remade, the settled pipeline is kept.
+    var minPeak: Double = CrossOffOptions.defaultMinPeak {
+        didSet { if minPeak != oldValue { restart() } }
+    }
     /// The Conversation tab's reply cards, offered first in cross-off rounds (set by the Bridge; read only).
     @ObservationIgnored var suggestedReplies: () -> [String] = { [] }
     /// Buzzes the band when a word is picked (set by the Bridge, which holds the band).
@@ -160,11 +165,9 @@ final class GameModel {
     init() {
         started = clock.now
         engine = Self.makeEngine(input: .band, challenge: false, eightWords: false, select: .crossoff, inhaleExhale: false,
-                                 store: store)
+                                 minPeak: CrossOffOptions.defaultMinPeak, store: store)
         // Band is the default: show the settle/start guidance before the first tick (same wording as restart()).
-        message = engine.pipeline.detector.sigma == nil
-            ? "Band settling in the background: press Go, or one long deep breath once it's done"
-            : "Press Go, or take one long deep breath, to start"
+        message = startPrompt(input: .band, settling: engine.pipeline.detector.sigma == nil)
 
         #if os(iOS)
         speech.delegate = speechSession
@@ -182,17 +185,26 @@ final class GameModel {
     private static func config(input: Input) -> BreathTalkEngine.Config {
         var config = input == .hold ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
         config.mode = .game
-        if input == .band { PhoneProfile.apply(to: &config) }
+        if input == .band {
+            PhoneProfile.apply(to: &config)
+            // The same detection that worked on the Mac CLI: the band already streams PPG to this tab.
+            CrossOffOptions.applyPhoneBandDetection(to: &config)
+        }
         return config
     }
 
     private static func makeEngine(input: Input, challenge: Bool, eightWords: Bool, select: SelectMode, inhaleExhale: Bool,
-                                   store: JSONVocabularyStore, pipeline: BreathPipeline? = nil) -> BreathTalkEngine {
+                                   minPeak: Double, store: JSONVocabularyStore, pipeline: BreathPipeline? = nil) -> BreathTalkEngine {
         var config = config(input: input)
         config.game = WaveGame.Config(breathsPerWord: eightWords ? 3 : 2, challenge: challenge,
                                       seed: UInt64(Date().timeIntervalSince1970))
         config.game.select = select
         config.game.inhaleExhale = inhaleExhale
+        if select == .crossoff {
+            config.gameTiming.beatSeconds = CrossOffOptions.phoneBeatSeconds
+            config.perSecondHRGameTiming.beatSeconds = CrossOffOptions.phoneBeatSeconds
+            config.crossOffMinPeak = minPeak
+        }
         let vocabulary: VocabularyStore = challenge ? InMemoryVocabularyStore(store.load()) : store
         return BreathTalkEngine(config: config, composer: Composer(store: vocabulary), pipeline: pipeline)
     }
@@ -222,15 +234,14 @@ final class GameModel {
         replyQueue = []
         if keepingBand && engineInput == .band { bandPipeline = engine.pipeline }
         engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, select: select,
-                                 inhaleExhale: inhaleExhale, store: store, pipeline: input == .band ? bandPipeline : nil)
+                                 inhaleExhale: inhaleExhale, minPeak: minPeak, store: store,
+                                 pipeline: input == .band ? bandPipeline : nil)
         engineInput = input
         heldSince = nil
         cuedAt = nil
         startedAt = nil
         missedStartAt = nil
-        message = input == .hold ? "Press Go, or hold one long breath (4 s), to start"
-            : engine.pipeline.detector.sigma == nil ? "Band settling in the background: press Go, or one long deep breath once it's done"
-            : "Press Go, or take one long deep breath, to start"
+        message = startPrompt(input: input, settling: engine.pipeline.detector.sigma == nil)
         handle(.tick(now))
     }
 
@@ -505,6 +516,19 @@ final class GameModel {
         readingOptions = engine.crossOffReading ?? []
     }
 
+    /// Start wording: on the band in cross-off, a big breath (the min-peak filter) starts the game, short or long.
+    private func startPrompt(input: Input, settling: Bool) -> String {
+        switch input {
+        case .hold:
+            return "Press Go, or hold one long breath (4 s), to start"
+        case .band:
+            let breath = select == .crossoff ? "one big breath" : "one long deep breath"
+            return settling
+                ? "Band settling in the background: press Go, or \(breath) once it's done"
+                : "Press Go, or take \(breath), to start"
+        }
+    }
+
     private static func describe(_ event: GameEvent, replyRound: Bool, started: Bool, settling: Bool) -> String? {
         switch event {
         case .round(_, let page, _):
@@ -540,6 +564,12 @@ final class GameModel {
         switch event {
         case .started where !engine.isSettling:
             return inhaleExhale ? "Started: each beat, breathe in (I) or out (E)" : "Started: each beat, breathe (B) or hold (H)"
+        case .notStarted:
+            return "Not started: press Go, or take one big breath"
+        case .stopped:
+            return "No breaths for a while: press Go, or one big breath, to start"
+        case .round(_, _, _) where !game.started && !engine.isSettling:
+            return "Press Go, or take one big breath, to start"
         case .step:
             guard let verdict = game.verdicts.last else { return nil }
             let crossed = verdict.crossedOff.isEmpty ? "" : " · crossed off \(verdict.crossedOff.joined(separator: ", "))"

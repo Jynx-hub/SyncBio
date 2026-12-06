@@ -212,6 +212,13 @@ struct GameView: View {
                 }
                 if game.isCrossOff {
                     Toggle("Inhale / exhale (experimental)", isOn: $game.inhaleExhale)
+                    if game.input == .band {
+                        Picker("Big breath at", selection: $game.minPeak) {
+                            Text("5σ (more breaths)").tag(5.0)
+                            Text("6σ (default)").tag(6.0)
+                            Text("7σ (stricter)").tag(7.0)
+                        }
+                    }
                 }
                 Toggle("Band starts from last time", isOn: $game.useProfile)
                 if game.useProfile {
@@ -393,7 +400,7 @@ private struct StartGuide: View {
         }
         if depth >= 1 { return game.input == .hold ? "Deep enough! Let go and breathe out" : "Deep enough! Now breathe all the way out" }
         if forming { return game.input == .hold ? "Keep holding and breathing in…" : "Keep breathing in, slow and deep…" }
-        if missed { return "Almost: make it longer and deeper" }
+        if missed { return game.isCrossOff ? "Almost: make it a bigger breath" : "Almost: make it longer and deeper" }
         return paced.inhaling ? "Breathe in slowly…" : "…and all the way out"
     }
 
@@ -405,9 +412,12 @@ private struct StartGuide: View {
                           game.startHoldSeconds, go)
         case .band:
             if game.settling, let left = game.countdown?.seconds {
-                return "About \(Int(left.rounded(.up))) s more, then one long, deep breath starts the game. \(go)"
+                let start = game.isCrossOff ? "one big breath starts the game" : "one long, deep breath starts the game"
+                return "About \(Int(left.rounded(.up))) s more, then \(start). \(go)"
             }
-            return "One long, deep breath, much bigger than a normal one, starts the game. \(go)"
+            return game.isCrossOff
+                ? "One big breath, much bigger than a normal one, starts the game. \(go)"
+                : "One long, deep breath, much bigger than a normal one, starts the game. \(go)"
         }
     }
 
