@@ -27,6 +27,11 @@ public final class Composer {
     /// The letter last added, after choosing between an uncertain letter's readings.
     public private(set) var lastLetter: Character?
     public private(set) var saveError: String?
+    /// The caregiver's question from the last reply menu; it steers the ranking until the sentence ends or it goes stale.
+    public private(set) var heard: HeardQuestion?
+    /// Rank with the sentence so far, sentences said before and the heard question. Off ranks as the vocabulary alone
+    /// (the `word-cost` eval's "before").
+    public var ranksWithContext = true
     private let store: VocabularyStore?
     private let clock: () -> Date
 
@@ -86,7 +91,7 @@ public final class Composer {
     public func wordChoices() -> [VocabEntry] {
         var excluded = Set(sentence.suffix(1).map { $0.lowercased() })
         if let lastWord { excluded.insert(lastWord) }
-        let choices = vocabulary.choices(after: lastWord, excluding: excluded, now: clock())
+        let choices = vocabulary.choices(after: lastWord, excluding: excluded, now: clock(), context: rankingContext)
         return choices.isEmpty ? SeedVocabulary.entries() : choices
     }
 
@@ -95,8 +100,15 @@ public final class Composer {
         choice.isPhrase ? say(phrase: choice.text) : say(word: choice.text)
     }
 
-    /// Ends the sentence: a sentence said twice becomes a phrase.
+    /// Takes the caregiver's question (a reply menu's transcript) as ranking context. Nil or blank forgets it.
+    public func hear(_ transcript: String?) {
+        heard = HeardQuestion(transcript: transcript, at: clock())
+        refreshSuggestions()
+    }
+
+    /// Ends the sentence: a sentence said twice becomes a phrase. The heard question is forgotten.
     public func endSentence() {
+        heard = nil
         guard !sentence.isEmpty else { return }
         let words = sentence.flatMap { $0.split(separator: " ").map(String.init) }
         if sentence.count >= 2 { vocabulary.learnSentence(words, now: clock()) }
@@ -145,16 +157,25 @@ public final class Composer {
         return [.speak(PhraseBoard.emergency), .speak(PhraseBoard.emergency), .buzz]
     }
 
-    private var lastWord: String? {
+    /// What ranking may use now: nothing when `ranksWithContext` is off.
+    var rankingContext: RankingContext {
+        guard ranksWithContext else { return .none }
+        let now = clock()
+        return RankingContext(sentence: sentence.flatMap { $0.split(separator: " ").map(String.init) },
+                              heard: heard.flatMap { $0.isFresh(now: now) ? $0 : nil })
+    }
+
+    var lastWord: String? {
         sentence.last?.split(separator: " ").last.map { Vocabulary.letters($0).lowercased() }
     }
 
     private func refreshSuggestions() {
         selected = 0
         if currentWord.isEmpty {
-            suggestions = lastWord.map { vocabulary.nextWords(after: $0) } ?? []
+            suggestions = lastWord.map { vocabulary.nextWords(after: $0, now: clock(), context: rankingContext) } ?? []
         } else {
-            suggestions = vocabulary.suggestions(prefix: currentWord, previousWord: lastWord, now: clock())
+            suggestions = vocabulary.suggestions(prefix: currentWord, previousWord: lastWord, now: clock(),
+                                                 context: rankingContext)
         }
     }
 

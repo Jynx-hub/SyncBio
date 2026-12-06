@@ -37,13 +37,13 @@ Omit `--live-ai` for an entirely offline service. With cloud mode enabled, the s
 curl -s http://127.0.0.1:8765/suggest -H 'Content-Type: application/json' -d '{"transcript":"Would you like water or juice?"}'
 ```
 
-`POST /suggest` returns `transcript`, `menu_id`, and `responses` with `code` and `text`. `POST /listen` with `{}` uses the microphone and transcription, then generates the same menu. Both routes require `--live-ai` and refuse to replace an active menu. For offline testing, use `POST /menu` with `{"responses":["Water","Juice","Neither","Later"]}`. These manual menus do not update Ryan's AI history.
+`POST /suggest` returns `transcript`, `menu_id`, and `responses` with `code` and `text`. `POST /listen` with `{}` uses the microphone and transcription, then generates the same menu. Without `--live-ai`, `/suggest` serves offline rule cards instead (`offline_replies.py`: yes/no questions get Yes · No first, "X or Y" offers get each option first in the order asked; at most four, best first, so the best card gets `..`). The response carries `"source": "offline"` or `"ai"`. `/listen` requires `--live-ai`. Both routes refuse to replace an active menu. For offline testing, use `POST /menu` with `{"responses":["Water","Juice","Neither","Later"]}`. These manual menus do not update Ryan's AI history.
 
 ```sh
 curl -s http://127.0.0.1:8765/symbol -H 'Content-Type: application/json' -d '{"menu_id":"REPLACE_WITH_RETURNED_ID","event_id":"unique-1","symbol":".","uncertain":false,"signal_ok":true}'
 ```
 
-Send one request for each classified symbol with a unique event ID and the active menu ID. Quality flags are required. Two symbols preview; the third dot confirms. Only `event: confirmed` with non-null `selected` is eligible for speech. `GET /state` returns current state and cards, not another speech event. `POST /cancel` with `menu_id` closes the menu. AI/microphone failure returns HTTP 502 (or 400 for invalid input/output); the client may then open an offline menu explicitly. Cloud disabled returns 503. Active menus return 409.
+Send one request for each classified symbol with a unique event ID and the active menu ID. Quality flags are required. Two symbols preview; the third dot confirms. Only `event: confirmed` with non-null `selected` is eligible for speech. `GET /state` returns current state and cards, not another speech event. `POST /cancel` with `menu_id` closes the menu. AI/microphone failure returns HTTP 502 (or 400 for invalid input/output); the client may then open an offline menu explicitly. Cloud disabled returns 503 for `/listen`. Active menus return 409.
 
 The Swift side is implemented in two places:
 - `breathtalk keys --hybrid` drives Morse from the keyboard.

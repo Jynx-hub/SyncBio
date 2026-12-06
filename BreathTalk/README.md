@@ -49,7 +49,7 @@ swift run breathtalk sim --game --challenge "[..] [-.]"   # one word per round i
 swift run breathtalk sim --game --choices 8 "[...] [-.-]" # 8 words a round, 3 breaths each
 ```
 
-- **Which words:** a new sentence starts with Yes · No · I need water · I'm in pain. After a word, the words you've said after it before come first, then your most-used words. The likeliest word gets the quickest line (short·short).
+- **Which words:** a new sentence starts with Yes · No · I need water · I'm in pain. After a word, the next word of a sentence you've said before comes first, then the words you've said after it, then your most-used words. After a caregiver's question from the reply server, the options offered ("water or juice") lead, even a word you've never said, and Yes · No lead a yes/no question, until the sentence ends or 3 minutes pass. The likeliest word gets the quickest line (short·short). `breathtalk word-cost` measures this on sample sentences: breaths and picks per word with and without that context.
 - **None of these?** Stay still. After 15 s from "ready" (10 s on the spacebar) the next 4 words come up. The countdown waits while a breath may be forming, but heart rate shows a breath a few seconds after you start it, so start within about 10 s.
 - **Changed your mind halfway?** Stop. After 16 s (10 s on the spacebar) the ball goes back to the start.
 - A breath counts at its peak, a few seconds before heart rate settles. The panel then says "counted, relax the exhale": wait for "ready" before the next breath, or it lands on the last one's tail.
