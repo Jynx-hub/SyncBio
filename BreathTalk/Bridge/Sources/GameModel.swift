@@ -104,6 +104,8 @@ final class GameModel {
     @ObservationIgnored private var lastBandSample: Double?
     /// Set while Go's own start is applied, so the screen says "Started" instead of praising a breath.
     @ObservationIgnored private var goPressed = false
+    /// The band's warm-up has been checked for the phone's profile (once: there's one band pipeline per launch).
+    @ObservationIgnored private var profileJudged = false
 
     init() {
         started = clock.now
@@ -124,6 +126,7 @@ final class GameModel {
     private static func config(input: Input) -> BreathTalkEngine.Config {
         var config = input == .hold ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
         config.mode = .game
+        if input == .band { PhoneProfile.apply(to: &config) }
         return config
     }
 
@@ -369,9 +372,10 @@ final class GameModel {
         held = heldSince.map { now - $0 }
         relaxing = engine.isRelaxing
         let detector = engine.pipeline.detector
+        if !profileJudged { profileJudged = PhoneProfile.update(from: engineInput == .band ? engine.pipeline : bandPipeline) }
         // Once Go starts the game, the band keeps settling in the background: the ring shows the game's own timers.
         if engine.isSettling && !game.started {
-            let total = detector.config.settleSeconds
+            let total = detector.effectiveSettleSeconds
             countdown = Countdown(label: "settling", seconds: total * (1 - detector.settleProgress), total: total)
         } else if let left = game.stepRemaining(now: engine.now) {
             countdown = Countdown(label: "next breath", seconds: left, total: game.timing.stepTimeout)

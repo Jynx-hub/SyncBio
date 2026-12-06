@@ -137,7 +137,7 @@ public final class LiveViewModel {
         return LiveViewState(
             t: now, mode: engine.config.mode == .game ? "game" : "morse",
             hasBeats: gate.lastBeatTime != nil, settling: engine.isSettling,
-            settleProgress: detector.settleProgress, settleSeconds: detector.config.settleSeconds,
+            settleProgress: detector.settleProgress, settleSeconds: detector.effectiveSettleSeconds,
             thresholdHigh: detector.thresholdHigh, thresholdLow: detector.thresholdLow, sigma: detector.sigma,
             heartRate: engine.pipeline.heartRate, activeSignal: engine.pipeline.activeSignal?.rawValue, quality: quality,
             pending: engine.isPending,
