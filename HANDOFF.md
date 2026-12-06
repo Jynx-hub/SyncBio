@@ -2,7 +2,7 @@
 
 **Goal (/goal, Steven):** all 4 tabs reworked in a Claude Design project built from the Figma DS (new DS look, decided) and rebuilt in SwiftUI; typecheck + `swift test` green; 50 simulated-band XCUITest runs (live AI, gpt-5.4-mini) at **≥90% pass (≥45/50)** with a report; committed + pushed to `origin/demo`; then a line containing only DONE at the end of this file, **only when ALL of that is true**.
 
-**Status:** Phases 1–4 done. **Batch 2 = 48/50 (96%)** ≥ 90% target; report pushed. 7b d598ae5, 7c b545957, 7d 7e90a76; swift test 509/509 and typecheck green; final free E2E running. Next: push, then 7e (local branch), then DONE. · **Last updated:** 2026-12-06 ~14:40 CST
+**Status:** ALL DONE. Batch 2 = 48/50 (96%). 7b d598ae5, 7c b545957, 7d 7e90a76 pushed; 7e on local branch `demo-judges-walkthrough` (5fce018, not pushed). · **Last updated:** 2026-12-06 ~14:45 CST
 **Repo / branch:** `~/SyncBio-worktrees/demo` (a worktree) · `demo` → `origin/demo` (github.com/Jynx-hub/SyncBio) · HEAD `d96e5db` (pushed)
 **Plan:** `~/.claude/plans/delegated-doodling-scroll.md` (approved) · KroweOS task `5f918e39-8a89-4e15-adf4-f8b74021686f`
 
@@ -26,9 +26,9 @@
 | 4a | Live batch 1 + report | ✅ 43/50 (86%) · report b60ac10, 0e798ef, 78bedf9 |
 | 4b | σ-scaling fix (free re-check) | ✅ d96e5db · re-check 5/5 PASS |
 | 4c | Live batch 2 (approved) + report | ✅ 48/50 (96%) · runs 9, 26 missed the beat-2 breath of H·B (threshold margin) |
-| 5 | Background-Game fix (Steven) | ✅ in tree, free E2E 4/4 · commit next |
-| 6 | Real-device bugs: Calibrate 1/3, picks miss breaths (Steven 13:06) | ✅ in tree, 509/509 · free E2E running, commit next |
-| 7 | Local-only `demo-judges-walkthrough` branch (Steven 13:06) | ⏳ |
+| 5 | Background-Game fix (Steven) | ✅ d598ae5 · free E2E 4/4 |
+| 6 | Real-device bugs: Calibrate 1/3, picks miss breaths (Steven 13:06) | ✅ b545957, 7e90a76 · 509/509, free E2E 4/4 |
+| 7 | Local-only `demo-judges-walkthrough` branch (Steven 13:06) | ✅ 5fce018 (local only) · walkthrough UITest passes |
 
 ## Done
 - 4 tabs in the new DS, in SwiftUI (Phase 2 commits above). Claude Design project **BreathTalk**: https://claude.ai/design/p/880ff054-3aaa-491a-bec8-73ad0de53d2e (boards renders in `docs/ui-polish/0N-*.png`, final app shots in `docs/ui-polish/app/`).
@@ -40,7 +40,8 @@
 - Report `docs/ui-polish/e2e-report.md` covers batch 1: per-run table, causes, offline sweep, fix-A result, σ cause.
 
 ## In progress RIGHT NOW
-- Free E2E (4 runs, rules-only) with 7b+7c+7d in the tree: `<scratchpad 2fe8ac69-…>/fx/run.out`. If it passes: commit 7b, then 7c+7d, push, update the report (section "Real-band fixes"), then 7e.
+- Nothing. All steps done; DONE written at the end of this file.
+- **7e:** local branch `demo-judges-walkthrough` (5fce018, NEVER push): `Bridge/Sources/Walkthrough.swift` (5-step guide card, fallbacks: hold-to-breathe, use suggested level / skip calibration, sample question, phone's own replies after 6 s or on error via `ConversationExchange.canned`, tap a reply), "Judges walkthrough" button on Bridge or `-walkthrough YES`; presenter script `docs/judges-walkthrough.md`; UITest `testJudgesWalkthroughWithNoBandAndNoMac` passes on the simulator. The card shrinks itself while reply cards are up (it covered them and a tap missed).
 - **7b fix:** each tab knows if it's on screen (`BridgeModel.tabChanged`); off screen, Game/Conversation only settle their pipeline (`BreathTalkEngine.settle`), never act or speak; leaving Game pauses its round (`WaveGame.stop`). Tests `OffScreenBandTests`; the UITest checks the Game stayed quiet during the conversation. `-tab` launch arg overrode @AppStorage, so the tab is now `@State` in BridgeApp.
 - **7c root cause:** the real band's heart response comes 3–5 s after the breath, plus ~1 s band latency, so big-breath peaks landed after their 8 s window, in the rest, where they were dropped; the last big breath had no rest at all. Fix: a peak in the rest counts for the window before it, and the last window gets a rest too. Test `PhoneCalibrationRealBandTests` (fails on the old code).
 - **7d root causes (simulated wearer on the real band's timing, 12.5 Hz PPG, heart lag 3–5 s, 1 s latency):** (a) calibration failed (7c), leaving 6σ, above most real deliberate breaths; (b) the calibrated level leaned toward big breaths (0.6) and rested calibrations can land above in-use breaths (seed 10: 9.2σ); (c) a start breath shows 8.5–12 s after it begins, so a repeated start breath was read as beat 0's B. Fixes: `bigWeight` 0.3 + a ceiling at the default; default 6σ → 5σ. Picks: lag 3 s 18/48 → 35/48, lag 5 s 6/48 → 34/48, simulated band 48/48. Test `RealBandPickTests`. **Tried, NOT adopted: a 6 s lead-in before beat 0** (offline 48/41 of 48, but in free E2E seeds 3/4 failed 3 of 4: it overrode `relaxCrossOff`'s wait for HR to settle; composing the two lost the offline gain). Removed before pushing.
@@ -102,7 +103,8 @@
 
 ## Product findings for Steven
 - **Calibration lockout (FIXED by the σ fix once committed):** a level saved from one pipeline could sit above every in-use breath on another, so breath picking never started.
-- **Game tab acts in the background:** during a Conversation round the Game tab keeps reading the band and says reply texts. **Steven: fix it (step 7b), after batch 2.**
+- **Game tab acts in the background: FIXED** (d598ae5).
+- **Real band: Calibrate 1/3 and missed picks: FIXED in code** (b545957, 7e90a76), checked offline on the real band's timing; worth one real-device try. **Open:** a start breath shows 8.5–12 s late on the real band, and a breath taken again meanwhile reads as beat 1's B; for now, one big breath then wait for "Started".
 - **Sitting still says "Water":** quiet breathing reads H·H, which is the 4th word on the Game board. By design (Help is kept off all-hold). Not changed.
 - **Back-to-back B beats are hardest:** the second breath comes with HR still up; at high noise it can peak just under threshold.
 
@@ -132,3 +134,5 @@
 ?? BreathTalk/Tests/BreathCoreTests/TmpRealReplay.swift
 ```
 <!-- AUTO-SNAPSHOT:END -->
+
+DONE
