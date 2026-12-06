@@ -111,6 +111,8 @@
 ## Design check (2026-12-06)
 Compared `docs/ui-polish/app/all.png` (final SwiftUI app, all 4 tabs) against the Claude Design boards `docs/ui-polish/01-04-*.png`. The app matches the boards: the paper background, the navy primary button, Literata headings with Atkinson body text, the signal chip, the Input: Band menu, the "Breaths not landing? Calibrate" link and the four-tab bar.
 
+The Claude Design project files are `01 Bridge`, `02 Game`, `03 Calibrate` and `04 Conversation` (`.dc.html`), plus `tokens.css` built from Figma `BrYNMssD1Aq2T2ki6pXoRX` (Day theme). All 14 colour tokens in `tokens.css` are the same hex values as `Bridge/Sources/Theme.swift`: surface f4f1eb/fdfcf9/e9e4db, ink 1b2322/545e5b, line d8d1c5/857f74, breath 2b5788/dbe5f0, glow a8501c/f5e1d2, signal 2b6647/7a5d00, danger b0261b. The three type families match too: Atkinson Hyperlegible Next for interface text, Literata for spoken words, Atkinson Mono for codes.
+
 <!-- AUTO-SNAPSHOT:BEGIN (written by .claude/hooks/precompact-snapshot.sh — do not edit by hand) -->
 ## Auto-snapshot before context refresh (2026-12-06 14:39 CST, trigger: auto)
 **Branch:** `demo` · **HEAD:** `c39856f HANDOFF: 7b-7e done, DONE`
