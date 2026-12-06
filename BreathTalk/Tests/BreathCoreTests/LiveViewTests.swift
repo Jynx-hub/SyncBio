@@ -133,7 +133,8 @@ import BreathLink
             seen.append(game.reading)
         }
         #expect(seen.contains { $0 != nil } && seen.last == .some(nil))
-        #expect(!String(decoding: model.snapshot(engine).json, as: UTF8.self).contains("\"reading\""))
+        // The key only: the signal watch's state can be the value "reading".
+        #expect(!String(decoding: model.snapshot(engine).json, as: UTF8.self).contains("\"reading\":"))
     }
 
     @Test(arguments: [
