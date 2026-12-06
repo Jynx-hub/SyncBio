@@ -57,6 +57,23 @@ swift run breathtalk sim --game --choices 8 "[...] [-.-]" # 8 words a round, 3 b
 - 45 s with no word ends the sentence. Your vocabulary learns from the game as it does from Morse (`keys` and `live` save it).
 - It takes about 2 breaths, roughly 20 s on heart rate, to say a whole word. Morse takes about that long per letter. On synthetic heartbeats at typical noise, `sim --game "[..] [-.]"` says the right two words on 10 of 10 seeds.
 
+### Scan (`--select scan`)
+
+Telling short from long is the weak part on a loose band. With scanning, the words light up one at a time, and **one breath of any length picks the lit one**: only the breath has to be found. Reply cards work the same way. The lit card's code goes to the reply server, then **Say it** and **Back** light up in turn, and one breath picks.
+
+```bash
+swift run breathtalk sim --game --select scan "{PICK 1}{PICK 3}"   # waits for each to light, then one breath
+swift run breathtalk keys --game --select scan                    # tap space while your word is lit
+swift run breathtalk live --game --select scan --dwell 6          # each word lit for 6 s
+```
+
+- **Default:** on the Mac, `code` stays the default, so existing runs don't change. On the phone's Game tab, **Scan is the default** (the menu has Pick by › Pattern), because the demo runs there on the band, where detection works and classification doesn't.
+- **Dwell:** each word stays lit for 5 s on beats, 6 s on the band's once-a-second heart rate and 2.5 s on keys and the hold button. `--dwell S` changes it (at least 1 s).
+- **Lag:** heart rate shows a breath a few seconds after it starts. The highlight **holds still while a breath may be forming** ("holding while your breath shows…"), and the pick goes to the word lit **when the breath started**, with 1.5 s of lookback on beats, 3 s on per-second heart rate and 0.3 s on keys. A breath that started just after the highlight moved on picks the word before it, and one that started before the words appeared picks nothing.
+- The start gate is unchanged: one deep breath or Go starts the game, and that breath picks nothing. With no breath, the words cycle twice, then the next page comes up. Two quiet pages stop the game.
+- **Trade-off:** any breath picks, so a normal breath the detector takes for a deliberate one picks the lit word. On synthetic heartbeats, `{PICK 1}{PICK 3}` on seeds 1–10 picked 20/20 right at noise 1 (code mode: 20/20), 18/20 on `--signal hr` (code: 18/20), and 14/20 at noise 1.5 with 5 picks nobody asked for (code: 16/20 with 1). It takes about 22–30 s a word, against about 17–20 s for breathing lines. The sim doesn't reproduce the band's short/long confusion, so these numbers show what scanning costs, not what it gains.
+- Sim scripts: `{PICK n}` picks the nth word in either mode (breathing its line in code mode), and `{BREATHE}` is one short breath now.
+
 ## Accuracy test
 
 `breathtalk accuracy` asks for 20 random targets, one at a time: 7 lone dots, 7 lone dashes, and 6 two-breath letters (I, A, N, M; N and M are also phrase-board shortcuts). It scores each target against what the real engine detected, and ends with one number:
