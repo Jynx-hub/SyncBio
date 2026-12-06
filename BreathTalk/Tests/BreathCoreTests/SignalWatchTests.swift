@@ -231,4 +231,46 @@ import Testing
             #expect(!line.hasPrefix("breath →") && !line.hasPrefix("letter ") && !line.contains("noise level set"))
         }
     }
+    @Test func acceptBestSigmaAdoptsANoisySettleInsteadOfWaitingThroughRestarts() {
+        // The same noisy start that used to sit without a σ until ~70 s (two restarts, then a third settle).
+        var detector = settle(amplitude: { _ in 10 }, until: 30)
+        #expect(detector.sigma == nil, "the first settle was thrown away as noisy")
+        #expect(detector.lastRejectedSigma != nil)
+        let accepted = detector.acceptBestSigma()
+        #expect(accepted, "the rejected σ is enough to proceed at the 30 s cap")
+        #expect(detector.sigma != nil)
+        let again = detector.acceptBestSigma()
+        #expect(again, "already settled stays settled")
+    }
+
+    @Test func acceptBestSigmaHasNothingToAdoptOnAFreshDetector() {
+        var detector = BreathEventDetector()
+        let accepted = detector.acceptBestSigma()
+        #expect(!accepted)
+        #expect(detector.sigma == nil)
+    }
+
+    @Test func prepareShortCalibrationSettleShortensAFreshStartAndLeavesAWarmOne() {
+        var fresh = BreathPipeline()
+        fresh.prepareShortCalibrationSettle(seconds: 20)
+        #expect(fresh.detector.config.settleSeconds == 20)
+        #expect(fresh.watch.config.startGate == false)
+
+        var config = BreathEventDetector.Config()
+        config.fixedSigma = 1.5
+        var warm = BreathPipeline(detector: config)
+        let before = warm.detector.config.settleSeconds
+        warm.prepareShortCalibrationSettle(seconds: 20)
+        #expect(warm.detector.sigma == 1.5)
+        #expect(warm.detector.config.settleSeconds == before)
+        #expect(warm.watch.config.startGate, "a warm pipeline is left as it is")
+    }
+
+    @Test func aShortQuietStartFinishesInAbout20s() {
+        var config = BreathEventDetector.Config()
+        config.settleSeconds = 20
+        let detector = settle(amplitude: { _ in 1 }, until: 21, config: config)
+        #expect(detector.sigma != nil)
+        #expect(detector.settleRestarts == 0)
+    }
 }

@@ -76,7 +76,7 @@ public struct BreathEventDetector: Sendable {
         public var value: Double
     }
 
-    public let config: Config
+    public var config: Config
     /// Confirms peaks by `earlyConfirmRatio` too. A scan pick only needs to know a breath happened (the choice is
     /// looked up from its start), so it needn't wait for the trace to fall to `splitDipRatio`. Not in `Config`: the
     /// engine switches it as a scan game starts and stops.
@@ -139,6 +139,20 @@ public struct BreathEventDetector: Sendable {
     /// so the cap can't make a deep breath easier.
     public var uncappedThresholdHigh: Double? {
         sigma.map { max(config.thresholdSigmas * $0, config.minThresholdBpm) }
+    }
+
+    /// Adopts the best σ already in hand so a calibration (or anything else) can stop waiting: this run's settle
+    /// values if there are enough, otherwise the last noisy σ that was thrown away. False when neither exists.
+    public mutating func acceptBestSigma() -> Bool {
+        if sigma != nil { return true }
+        let measured = RobustStats.robustSigma(settleValues).map { max($0, config.minSigma) }
+            ?? lastRejectedSigma.map { max($0, config.minSigma) }
+        guard let measured else { return false }
+        measuredSigma = measured
+        sigma = measured
+        settleValues = []
+        settleValuesSince = nil
+        return true
     }
 
     /// Starts the settle over from `time`, which may be in the past: what it measured so far is dropped. Nothing once

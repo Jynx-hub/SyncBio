@@ -33,6 +33,9 @@ final class CalibrationModel {
         var config = config
         CrossOffOptions.applyCalibration(to: &config)
         engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()), pipeline: pipeline)
+        // A warm band (σ already known) is left as it is and measuring starts at once. A fresh start skips the
+        // 30 s start gate and aims to finish the quiet start in about 20 s.
+        engine.prepareShortCalibrationSettle()
         session = BigBreathCalibrationSession(timing: timing)
         self.now = now
         refresh()
@@ -41,10 +44,10 @@ final class CalibrationModel {
     /// The band pipeline as calibration left it (it kept settling and tracking), for the game to carry on with.
     var pipeline: BreathPipeline { engine.pipeline }
 
-    /// The band has finished settling and has a baseline and σ: only then do peaks mean anything.
+    /// The band has a baseline and σ: only then do peaks mean anything. A warm pipeline already has σ, so
+    /// measuring can start at once even if the start-guide trace happens to be empty.
     private var bandReady: Bool {
-        let detector = engine.pipeline.detector
-        return !engine.isSettling && detector.sigma != nil && !detector.trace.isEmpty
+        engine.pipeline.detector.sigma != nil
     }
 
     var result: BigBreathCalibration.Result? {
@@ -61,6 +64,8 @@ final class CalibrationModel {
         case .done(let result):
             if result.calibrated || acceptedSuggestion != nil {
                 String(format: "Your big-breath level: %.1fσ — saved.", acceptedSuggestion ?? result.minPeak)
+            } else if result.failure == .unsettled {
+                "Hold still, signal too noisy"
             } else if let suggested = result.suggested {
                 String(format: "Big breaths were close to normal ones — suggested level %.1fσ.", suggested)
             } else {
@@ -78,6 +83,8 @@ final class CalibrationModel {
         case .done(let result):
             if result.calibrated || acceptedSuggestion != nil {
                 "Breaths this big or bigger count as B."
+            } else if result.failure == .unsettled {
+                "The band never got a steady baseline. Sit still and try again, or snug the band."
             } else if result.suggested != nil {
                 "Retry with deeper, longer big breaths, or use this level anyway."
             } else {
@@ -152,7 +159,12 @@ final class CalibrationModel {
     }
 
     private func update(_ outputs: [EngineOutput]) {
-        session.update(now: now(), settling: !bandReady, outputs: outputs, formingPeak: engine.crossOffFormingPeak)
+        let now = now()
+        // Just before the 30 s cap, adopt any σ already measured so a noisy start proceeds instead of hanging.
+        if case .settling = session.phase, session.settleElapsed >= session.timing.maxSettleSeconds - 1, !bandReady {
+            _ = engine.acceptBestSettle()
+        }
+        session.update(now: now, settling: !bandReady, outputs: outputs, formingPeak: engine.crossOffFormingPeak)
         refresh()
         if let result, !reported {
             reported = true

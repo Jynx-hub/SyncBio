@@ -216,4 +216,28 @@ import Testing
         session.update(now: 70, settling: false, outputs: small(50), formingPeak: nil)
         #expect(session.phase == .done(expected))
     }
+
+    @Test func settleTimesOutInsteadOfHanging() {
+        var session = BigBreathCalibrationSession()
+        session.update(now: 0, settling: true, outputs: [], formingPeak: nil)
+        #expect(session.phase == .settling)
+        session.update(now: 29, settling: true, outputs: [], formingPeak: nil)
+        #expect(session.phase == .settling)
+        #expect(session.settleElapsed == 29)
+        session.update(now: 30, settling: true, outputs: [], formingPeak: nil)
+        guard case .done(let result) = session.phase else {
+            Issue.record("session still settling after the 30 s cap")
+            return
+        }
+        #expect(result.failure == .unsettled)
+        #expect(result.minPeak == CrossOffOptions.defaultMinPeak)
+        #expect(result.failure?.text.contains("too noisy") == true)
+    }
+
+    @Test func aWarmBaselineStartsMeasuringAtOnce() {
+        var session = BigBreathCalibrationSession()
+        session.update(now: 5, settling: false, outputs: [], formingPeak: nil)
+        #expect(session.phase == .normal(remaining: 20))
+        #expect(session.progress == 0)
+    }
 }
