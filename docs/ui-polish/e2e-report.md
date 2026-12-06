@@ -1,6 +1,6 @@
 # BreathTalk demo — 50 simulated-band end-to-end runs
 
-**Date:** 2026-12-06 · **Branch:** `demo` · **Result:** **43/50 passed (86%)**: below the 90% target. The 5 app-side failures share one cause, a calibration margin (below).
+**Date:** 2026-12-06 · **Branch:** `demo` · **Result:** **batch 2 (after the σ fix, d96e5db): 48/50 passed (96%)**, which meets the ≥90% target. Batch 1 (before the fix) was 43/50 (86%); it is kept below as history, with its root cause.
 
 ## What one run does
 Each run is one patient session on a headless iPhone 17 simulator, driven by XCUITest
@@ -31,7 +31,90 @@ detection all run for real on it. No health data was recorded or committed.
 
 **Runner:** `Bridge/scripts/e2e.sh 50 2`, two simulators in parallel.
 
-## Results
+## Batch 2: after the σ fix (d96e5db)
+Same 50 configurations as batch 1 (seed = run number), same live reply servers (`gpt-5.4-mini`; the logs hold 203 AI
+cards and 97 rule cards), one server per simulator from run 1 (no crosstalk). Average run 191 s. Commit `d96e5db`
+saves calibration's σ with the level, and the Conversation round uses minPeak × σ_cal / σ_round (see "Deeper cause"
+under batch 1).
+
+**Every batch 1 app failure now passes:** 25, 29, 45 (the round never started) and 33, 42 (a breath read as a hold).
+No run locked out.
+
+| Run | Seed / noise | Reply card (code) | What happened |
+|---:|---|---|---|
+| 9 | 9 / 1.0 | 2, "I want to rest." (H·B, an AI card) | Picked "Neither right now." (H·H): the breath on beat 2 was missed, so its beat read as a hold. |
+| 26 | 26 / 1.0 | 2, "Either is fine." (H·B, an AI card) | Picked "Not right now." (H·H): the same miss. |
+
+**Cause: the remaining threshold margin, not a new bug** (checked free):
+- Card codes by slot are B·B, B·H, H·B and H·H (from the wearer trace: `1=BB 2=BH 3=HB 4=HH`). Screen
+  card 2 is slot 3, H·B. Both runs lost the one deliberate breath on beat 2, like batch 1's runs 33 and 42.
+- **Replayed free** (rules-only server, same seeds, wearer traced every state change): both pass. The wearer took its
+  beat-2 breath about 20% into the beat (1.4 s), and the beat read B. A live run differs in timing (the AI cards replace the rule
+  cards and re-arm the round), so the same seed can land either side of the margin.
+- **Offline twin** (`SimulatedWearerCrossOffTests`' wearer, noise 1.0, 3.2 L deliberate breaths): at the default 6σ,
+  H·B loses its breath in 5/200 trials and B·H in 11/200. At 5.0σ, 6 misses in 600; at 4.5σ and below, none in 600.
+  Holds read as breaths once in 600 at every threshold from 3.0 to 5.0σ. So a lower big-breath level for in-use
+  breaths would remove these misses at almost no cost. That is a tuning call for Steven, not changed here.
+- Over both batches, reply card 2 at noise 1.0 is the weakest cell: 7/12 (3/6 in batch 1, 4/6 in batch 2). The next
+  weakest is reply card 3 at noise 1.0 (10/12), and the other 10 cells pass 74 of 76 between them.
+
+### Batch 2 results
+| Run | Noise | Game target | Reply card | Question | Result | Secs |
+|---:|---:|---|---:|---|---|---:|
+| 1 | 1.0 | No | 0 | How are you feeling today? | ✅ pass | 193 |
+| 2 | 1.0 | Help | 0 | Do you want the lights off? | ✅ pass | 196 |
+| 3 | 1.5 | Water | 0 | Are you in any pain? | ✅ pass | 186 |
+| 4 | 0.5 | Yes | 1 | Should I call your daughter? | ✅ pass | 186 |
+| 5 | 1.0 | No | 1 | Do you want to sit up? | ✅ pass | 189 |
+| 6 | 1.0 | Help | 1 | Tea or coffee? | ✅ pass | 189 |
+| 7 | 1.5 | Water | 1 | What do you need right now? | ✅ pass | 192 |
+| 8 | 0.5 | Yes | 2 | Is the room too cold? | ✅ pass | 187 |
+| 9 | 1.0 | No | 2 | Do you want to watch TV or rest? | ❌ fail | 186 |
+| 10 | 1.0 | Help | 2 | Would you like water or juice? | ✅ pass | 186 |
+| 11 | 1.5 | Water | 2 | How are you feeling today? | ✅ pass | 212 |
+| 12 | 0.5 | Yes | 3 | Do you want the lights off? | ✅ pass | 185 |
+| 13 | 1.0 | No | 3 | Are you in any pain? | ✅ pass | 189 |
+| 14 | 1.0 | Help | 3 | Should I call your daughter? | ✅ pass | 189 |
+| 15 | 1.5 | Water | 3 | Do you want to sit up? | ✅ pass | 190 |
+| 16 | 0.5 | Yes | 0 | Tea or coffee? | ✅ pass | 190 |
+| 17 | 1.0 | No | 0 | What do you need right now? | ✅ pass | 192 |
+| 18 | 1.0 | Help | 0 | Is the room too cold? | ✅ pass | 192 |
+| 19 | 1.5 | Water | 0 | Do you want to watch TV or rest? | ✅ pass | 189 |
+| 20 | 0.5 | Yes | 1 | Would you like water or juice? | ✅ pass | 189 |
+| 21 | 1.0 | No | 1 | How are you feeling today? | ✅ pass | 192 |
+| 22 | 1.0 | Help | 1 | Do you want the lights off? | ✅ pass | 192 |
+| 23 | 1.5 | Water | 1 | Are you in any pain? | ✅ pass | 192 |
+| 24 | 0.5 | Yes | 2 | Should I call your daughter? | ✅ pass | 192 |
+| 25 | 1.0 | No | 2 | Do you want to sit up? | ✅ pass | 194 |
+| 26 | 1.0 | Help | 2 | Tea or coffee? | ❌ fail | 190 |
+| 27 | 1.5 | Water | 2 | What do you need right now? | ✅ pass | 189 |
+| 28 | 0.5 | Yes | 3 | Is the room too cold? | ✅ pass | 189 |
+| 29 | 1.0 | No | 3 | Do you want to watch TV or rest? | ✅ pass | 189 |
+| 30 | 1.0 | Help | 3 | Would you like water or juice? | ✅ pass | 189 |
+| 31 | 1.5 | Water | 3 | How are you feeling today? | ✅ pass | 193 |
+| 32 | 0.5 | Yes | 0 | Do you want the lights off? | ✅ pass | 193 |
+| 33 | 1.0 | No | 0 | Are you in any pain? | ✅ pass | 194 |
+| 34 | 1.0 | Help | 0 | Should I call your daughter? | ✅ pass | 195 |
+| 35 | 1.5 | Water | 0 | Do you want to sit up? | ✅ pass | 192 |
+| 36 | 0.5 | Yes | 1 | Tea or coffee? | ✅ pass | 192 |
+| 37 | 1.0 | No | 1 | What do you need right now? | ✅ pass | 188 |
+| 38 | 1.0 | Help | 1 | Is the room too cold? | ✅ pass | 188 |
+| 39 | 1.5 | Water | 1 | Do you want to watch TV or rest? | ✅ pass | 190 |
+| 40 | 0.5 | Yes | 2 | Would you like water or juice? | ✅ pass | 190 |
+| 41 | 1.0 | No | 2 | How are you feeling today? | ✅ pass | 187 |
+| 42 | 1.0 | Help | 2 | Do you want the lights off? | ✅ pass | 187 |
+| 43 | 1.5 | Water | 2 | Are you in any pain? | ✅ pass | 197 |
+| 44 | 0.5 | Yes | 3 | Should I call your daughter? | ✅ pass | 186 |
+| 45 | 1.0 | No | 3 | Do you want to sit up? | ✅ pass | 189 |
+| 46 | 1.0 | Help | 3 | Tea or coffee? | ✅ pass | 189 |
+| 47 | 1.5 | Water | 3 | What do you need right now? | ✅ pass | 194 |
+| 48 | 0.5 | Yes | 0 | Is the room too cold? | ✅ pass | 194 |
+| 49 | 1.0 | No | 0 | Do you want to watch TV or rest? | ✅ pass | 192 |
+| 50 | 1.0 | Help | 0 | Would you like water or juice? | ✅ pass | 192 |
+
+**48/50 passed.**
+
+## Batch 1 results (before the σ fix)
 | Run | Noise | Game target | Reply card | Question | Result | Secs |
 |---:|---:|---|---:|---|---|---:|
 | 1 | 1.0 | No | 0 | How are you feeling today? | ✅ pass | 192 |
@@ -87,7 +170,7 @@ detection all run for real on it. No health data was recorded or committed.
 
 **43/50 passed.**
 
-## Failures and causes
+## Batch 1 failures and causes
 Seven runs failed. Two were harness bugs that are now fixed. The other five share one cause in the app: the
 calibrated big-breath threshold can sit above the breaths a person takes in use.
 
@@ -143,7 +226,8 @@ So misses come from the threshold sitting near the deliberate-breath peak, not f
 
 **Also seen in the trace (not a failure):** while the Conversation round waits, the Game tab keeps reading the same
 band and says reply texts in the background ("Rest, please.", "To watch tv, please."). One band feeds both tabs, and
-whichever tab is not on screen probably shouldn't act.
+whichever tab is not on screen shouldn't act. **Steven: fix it** (the fix comes after batch 2; see the commit that
+follows this report).
 
 ## Bugs found and fixed while building the harness
 - **Fake band read as disconnected.** The SDK's `@Published` state lands a beat later and overwrote it. The fix: with the
@@ -164,7 +248,9 @@ whichever tab is not on screen probably shouldn't act.
 - **Build error (app).** The SetupSheet had a non-escaping `@ViewBuilder` closure. typecheck.sh misses it, because it
   doesn't build for iOS, so only the simulator build caught it.
 
-## Findings for Steven (not changed)
+## Findings for Steven
+- **Calibration lockout: FIXED** (d96e5db). A level saved from one pipeline could sit above every in-use breath on
+  another, so breath picking never started. Batch 2 had no lockouts.
 - **Sitting still says "Water".** Quiet breathing reads as H·H, and on the Game's 4-word board H·H is "Water". This is by
   design (`CrossOffOptions.fallback` keeps Help off the all-hold code), but a resting wearer says "Water" every ~14 s
   until they stop the round.

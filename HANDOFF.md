@@ -2,11 +2,12 @@
 
 **Goal (/goal, Steven):** all 4 tabs reworked in a Claude Design project built from the Figma DS (new DS look, decided) and rebuilt in SwiftUI; typecheck + `swift test` green; 50 simulated-band XCUITest runs (live AI, gpt-5.4-mini) at **≥90% pass (≥45/50)** with a report; committed + pushed to `origin/demo`; then a line containing only DONE at the end of this file, **only when ALL of that is true**.
 
-**Status:** Phases 1–3 done + pushed. Batch 1 = **43/50 (86%)**, root-caused, report pushed. σ-scaling fix **committed d96e5db** (free re-check 5/5 PASS). **Batch 2 (approved) RUNNING** since ~11:50 → `BreathTalk/Bridge/e2e-results/batch-live-50-b/`, stdout `…/c4df4ae5-…/scratchpad/batch-b.out`. Next: report → DONE if ≥45/50. · **Last updated:** 2026-12-06 ~11:50 CST
+**Status:** Phases 1–4 done. **Batch 2 = 48/50 (96%)** ≥ 90% target; report pushed. Next: step 7b (background-Game fix), then 7c–7e (Steven 13:06), then DONE. · **Last updated:** 2026-12-06 ~13:20 CST
 **Repo / branch:** `~/SyncBio-worktrees/demo` (a worktree) · `demo` → `origin/demo` (github.com/Jynx-hub/SyncBio) · HEAD `d96e5db` (pushed)
 **Plan:** `~/.claude/plans/delegated-doodling-scroll.md` (approved) · KroweOS task `5f918e39-8a89-4e15-adf4-f8b74021686f`
 
 ## Steven's decisions (do not re-ask)
+- **2026-12-06 13:06 CST, Steven:** after batch 2 + background-Game fix, and BEFORE DONE: (1) real-device bug, Calibrate gets only 1/3 big breaths; (2) real-device bug, Game and Conversation picks miss breaths on the real band. Root-cause, fix, test, free tests only, push to origin/demo. (3) a separate LOCAL branch `demo-judges-walkthrough` with a can't-fail guided judges walkthrough (fallbacks + presenter script). Commit it, but NEVER push it. Then DONE.
 - **2026-12-06 12:11 CST, Steven:** after batch 2 is reported and pushed, fix the background-tab bug (the Game tab acts on band input and speaks while Conversation is on screen; only the on-screen tab should act). Add a test, free E2E runs only, commit, push, THEN DONE.
 - **User:** patient who can't speak but can use their hands. **Breath-first** input (band + cross-off), tap as fallback.
 - **Scope:** keep all 4 tabs (Bridge, Game, Calibrate, Conversation); polish only.
@@ -24,7 +25,10 @@
 | 3 | FakeBand + BridgeUITests + e2e.sh | ✅ d0595d8, 9d55e25, 6dfa032, e0552a3 |
 | 4a | Live batch 1 + report | ✅ 43/50 (86%) · report b60ac10, 0e798ef, 78bedf9 |
 | 4b | σ-scaling fix (free re-check) | ✅ d96e5db · re-check 5/5 PASS |
-| 4c | Live batch 2 (approved) + report + DONE | 🔄 batch 2 running |
+| 4c | Live batch 2 (approved) + report | ✅ 48/50 (96%) · runs 9, 26 missed the beat-2 breath of H·B (threshold margin) |
+| 5 | Background-Game fix (Steven) | 🔜 next |
+| 6 | Real-device bugs: Calibrate 1/3, picks miss breaths (Steven 13:06) | ⏳ |
+| 7 | Local-only `demo-judges-walkthrough` branch (Steven 13:06) | ⏳ |
 
 ## Done
 - 4 tabs in the new DS, in SwiftUI (Phase 2 commits above). Claude Design project **BreathTalk**: https://claude.ai/design/p/880ff054-3aaa-491a-bec8-73ad0de53d2e (boards renders in `docs/ui-polish/0N-*.png`, final app shots in `docs/ui-polish/app/`).
@@ -36,16 +40,16 @@
 - Report `docs/ui-polish/e2e-report.md` covers batch 1: per-run table, causes, offline sweep, fix-A result, σ cause.
 
 ## In progress RIGHT NOW
-- **Batch 2 (approved, live, gpt-5.4-mini)** running in the background (e2e.sh pid 93346, started by session c4df4ae5 ~11:50). Output: `BreathTalk/Bridge/e2e-results/batch-live-50-b/results.tsv`, stdout `/private/tmp/claude-501/-Users-stevenortega-SyncBio-worktrees-demo/c4df4ae5-7f22-42fb-afbe-967d6e574763/scratchpad/batch-b.out`. Session 2fe8ac69 (12:00) is watching it with a Monitor. Runs 1–2 PASS at 11:55.
-- The σ fix is committed (d96e5db) and pushed; nothing uncommitted except this file.
+- Nothing running. Batch 2 finished 48/50 (`BreathTalk/Bridge/e2e-results/batch-live-50-b/results.tsv`), report section "Batch 2" in `docs/ui-polish/e2e-report.md`. Servers on 8775/8776 are down.
+- Free replay of seeds 9 and 26 (rules-only, traced): both PASS (scratchpad `2fe8ac69-…/scratchpad/hb/`). Temporary trace + sweep test edits were reverted.
 
 ## Exact next steps
 1–3. ✅ Done: re-check 5/5, fix committed d96e5db and pushed.
-4. 🔄 RUNNING. Batch 2 (approved, ONE only), in the background with output to the scratchpad:
+4. ✅ DONE (48/50). Batch 2 (approved, ONE only), in the background with output to the scratchpad:
    `cd BreathTalk/Bridge && E2E_ENV_FILE=~/SyncBio-worktrees/conversation/.env bash scripts/e2e.sh 50 2 "$(pwd)/e2e-results/batch-live-50-b" > <scratchpad>/batch-b.out 2>&1`
    Watch it with a Monitor on `^run |DONE|failed|didn't start`. Takes about 80 min. If the session dies: resume with `E2E_FROM=<last+1>` on the SAME dir (same approved batch; never more than 50 runs total).
-5. Report: add a "Batch 2 (after the σ fix)" section to `docs/ui-polish/e2e-report.md` (table + any failures root-caused), keep batch 1 as history, update the Result line and the "Findings" bullets (the calibration lockout is now fixed).
-6. Re-verify: `cd BreathTalk && swift test` and `bash Bridge/Typecheck/typecheck.sh`.
+5. ✅ Report: add a "Batch 2 (after the σ fix)" section to `docs/ui-polish/e2e-report.md` (table + any failures root-caused), keep batch 1 as history, update the Result line and the "Findings" bullets (the calibration lockout is now fixed).
+6. ✅ Re-verify (503/503, typecheck green): `cd BreathTalk && swift test` and `bash Bridge/Typecheck/typecheck.sh`.
 7. Commit the report and this file, then push `origin demo`. Slack Steven the pass rate (KroweOS jarvis command in ~/CLAUDE.md).
 7b. **NEW (Steven, 2026-12-06 ~12:10): fix the background-Game bug, AFTER the batch 2 report is committed + pushed. Do NOT touch the app while batch 2 runs.**
    - Bug: while the Conversation tab is up, the Game tab keeps reading the same band in the background and speaks reply texts aloud. **Only the tab on screen may act on band input**: pause or ignore the off-screen tab's detection and speech.
@@ -53,7 +57,10 @@
    - Verify: `cd BreathTalk && swift test`, `bash Bridge/Typecheck/typecheck.sh`, the iOS simulator build (DEBUG, so FakeBand compiles), and **a few FREE E2E runs only** (rules-only server, `env -u OPENAI_API_KEY`, no `--live-ai`, `E2E_SKIP_SERVER=1`; see Gotchas). **No new paid batch.**
    - Commit, push to origin/demo, update the report's "Findings" (background Game: fixed) and this file.
    - Run 9 (batch 2) was a hold read as a breath (B·H → B·B): root-cause it free too (suspect: the σ-scaled level is computed once at arm time from a σ that may still be settling).
-8. **Only if batch 2 ≥ 45/50 AND step 7b is done, committed and pushed:** append a line containing only `DONE` at the very end of this file (after the auto-snapshot block is fine), commit and push. If it's under 45, do NOT write DONE: root-cause it free and ask Steven before any more spend.
+7c. **(Steven 13:06) REAL-DEVICE BUG 1: Calibrate gets only 1 of 3 big breaths** on his iPhone + real band (build of d96e5db). Root-cause (recorded `live-*.ndjson` sessions / phone Documents logs if reachable, else code + simulated band with real-band noise/timing), fix, add a test. Free tests only.
+7d. **(Steven 13:06) REAL-DEVICE BUG 2: Game and Conversation reply picks miss breaths on the real band.** Same approach: root-cause, fix, test. Free only. Commit + push 7c and 7d to origin/demo.
+7e. **(Steven 13:06) Separate LOCAL branch `demo-judges-walkthrough` off demo:** a can't-fail guided, scripted judges walkthrough through Bridge, Calibrate, Game, Conversation that still looks live, with fallbacks (tap/hold, a canned reply if the AI or network is slow, forgiving/guided calibration) + a short presenter script in docs. Commit locally, **NEVER push it**, then switch the worktree back to `demo`.
+8. **Only if batch 2 ≥ 45/50 AND steps 7b–7e are all done (7b–7d pushed, 7e committed locally only):** append a line containing only `DONE` at the very end of this file (after the auto-snapshot block is fine), commit and push. If it's under 45, do NOT write DONE: root-cause it free and ask Steven before any more spend.
 9. Tell Steven: the Claude Design MCP sunsets 2026-12-14; "Sitting still says Water" (finding). The background-Game finding is fixed by step 7b.
 
 ## Files touched (all under `BreathTalk/Bridge/` unless noted)
