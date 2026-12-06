@@ -50,6 +50,8 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
                    crossed off until one is left (4 options = 2 beats, 8 = 3). Doing nothing (all H) picks the last
                    option once, then the game waits for a start again
   --beat S         crossoff: seconds per beat (default 6 on beats, 7 on --signal hr, 3 on keys)
+  --min-peak SIGMA crossoff: only breaths peaking at this many σ or more count (default \(CrossOffOptions.defaultMinPeak) on the band; 0 = every
+                   breath). Smaller ones are ignored, so normal breathing reads as a hold; a big one starts the game
   --inhale-exhale  crossoff, EXPERIMENTAL: beats read inhale (I) or exhale (E), guessed from heart rate; a beat with
                    neither repeats
   Enter            One deep breath starts the game; Enter (Return) does the same without one, like the phone's Go
@@ -535,6 +537,13 @@ struct BreathTalkCLI {
             guard beat.isFinite, beat >= 1 else { throw CLIError("--beat is 1 second or more") }
             config.gameTiming.beatSeconds = beat
             config.perSecondHRGameTiming.beatSeconds = beat
+        }
+        if let minPeak = try options.double("min-peak") {
+            guard config.game.select == .crossoff else { throw CLIError("--min-peak goes with --game --select crossoff") }
+            guard minPeak.isFinite, minPeak >= 0 else { throw CLIError("--min-peak is a peak size in σ, 0 or more (0 = every breath)") }
+            config.crossOffMinPeak = minPeak == 0 ? nil : minPeak
+        } else if config.game.select == .crossoff {
+            config.crossOffMinPeak = CrossOffOptions.defaultMinPeak
         }
         if options.flag("inhale-exhale") {
             guard config.game.select == .crossoff else { throw CLIError("--inhale-exhale goes with --game --select crossoff") }

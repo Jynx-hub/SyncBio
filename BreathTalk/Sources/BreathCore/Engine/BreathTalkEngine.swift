@@ -55,6 +55,11 @@ public final class BreathTalkEngine {
         public var deepBreathFactor = 3.0
         /// The same for a timed breath (hold button, spacebar): held at least this long, in seconds.
         public var deepBreathHold = 4.0
+        /// Cross-off on the band: only a breath whose peak reaches this many σ counts (as B, or as the start); a smaller
+        /// one is left out, so normal breathing reads as a hold. Nil counts every detected breath. Timed breaths
+        /// (hold button, keys) ignore it. On the PPG recording of 2026-12-06 normal breaths peaked at 1–5σ, deliberate
+        /// big ones at 6–14σ.
+        public var crossOffMinPeak: Double?
         /// The game's ball runs this many seconds ahead of the shown trace while heart rate climbs (its rise rate
         /// times this), so it lifts as a breath starts instead of once the rise gets high. 0 draws the level alone.
         public var ballLeadSeconds = BreathTalkEngine.ballLead
@@ -294,6 +299,9 @@ public final class BreathTalkEngine {
         let symbol = classifier.classify(breath)
         if let undone = undo(symbol, breath) { return undone }
         if let crossed = crossOffAccept(symbol, breath) { return crossed }
+        if isCrossOff, breath.origin == .detected, let min = config.crossOffMinPeak, breath.peak < min {
+            return [.signal(.smallBreath(peak: breath.peak, min: min))]
+        }
         switch config.mode {
         case .morse:
             if morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true {
@@ -309,6 +317,8 @@ public final class BreathTalkEngine {
     /// never is, however high its rise: short ones reached 3.9× on the band.
     private func isDeep(_ breath: BreathEvent, _ symbol: Symbol) -> Bool {
         if breath.origin == .direct { return breath.end - breath.start >= config.deepBreathHold }
+        // Cross-off with a minimum peak: a breath that got this far passed it, and a big breath starts the game, long or not.
+        if isCrossOff, config.crossOffMinPeak != nil { return true }
         // Uncapped: the threshold cap makes breaths easier to count, not the start.
         guard symbol.kind == .dash, let sigma = pipeline.detector.sigma, let threshold = pipeline.detector.uncappedThresholdHigh else { return false }
         return breath.peak * sigma >= config.deepBreathFactor * threshold

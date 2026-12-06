@@ -3,6 +3,10 @@ import Foundation
 /// Where the cross-off game's options come from: suggested replies first (the phone's Conversation cards), then a fixed
 /// list that always works, with no Mac and no cards.
 public enum CrossOffOptions {
+    /// The smallest breath (peak, in σ of the resting noise) that counts in cross-off on the band: a normal breath
+    /// reads as a hold, a big deliberate one as B. See `BreathTalkEngine.Config.crossOffMinPeak`.
+    public static let defaultMinPeak = 6.0
+
     /// The fixed list. Help is kept off the all-hold code (4th of 4), so sitting still never calls for help.
     public static let fallback = ["Yes", "No", "Help", "Water", "Thank you", "Pain", "Bathroom", "I love you"]
 

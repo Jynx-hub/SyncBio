@@ -20,6 +20,8 @@ public enum SignalNotice: Sendable, Equatable {
     case recovered(coverage: Double)
     /// A breath was found while the signal was weak, and dropped.
     case heldBreath
+    /// Cross-off: a breath under the minimum peak (σ multiples) was left out, so normal breathing reads as a hold.
+    case smallBreath(peak: Double, min: Double)
 }
 
 /// Watches beat coverage and decides when breaths can be trusted. Before the noise level is set it gates the settle:
@@ -184,6 +186,8 @@ extension SignalNotice {
             return "signal back (coverage \(percent(coverage))): reading breaths again"
         case .heldBreath:
             return "breath held back: weak signal"
+        case .smallBreath(let peak, let min):
+            return String(format: "small breath ignored (peak %.1fσ, a breath here needs %.1fσ)", peak, min)
         }
     }
 }
