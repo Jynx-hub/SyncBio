@@ -16,6 +16,10 @@ DD=${E2E_DERIVED:-$OUT/dd}
 mkdir -p "$OUT/logs"
 REPO=$(cd ../.. && pwd)
 PORT=${E2E_PORT:-8775}
+# The live server needs openai, sounddevice, scipy, python-dotenv (breathcode/requirements.txt): the shared venv next to
+# the worktrees if there is one, else E2E_PYTHON, else python3.
+PY=${E2E_PYTHON:-python3}
+[ -z "${E2E_PYTHON:-}" ] && [ -x "$REPO/../.venv-breathcode/bin/python3" ] && PY="$REPO/../.venv-breathcode/bin/python3"
 
 questions=("Would you like water or juice?" "How are you feeling today?" "Do you want the lights off?" \
   "Are you in any pain?" "Should I call your daughter?" "Do you want to sit up?" "Tea or coffee?" \
@@ -40,24 +44,34 @@ xcodebuild -project BreathTalkBridge.xcodeproj -scheme BreathTalkBridge -destina
   -derivedDataPath "$DD" CODE_SIGNING_ALLOWED=NO build-for-testing > "$OUT/build.log" 2>&1 || { echo "build failed: $OUT/build.log"; exit 1; }
 echo "built"
 
-# 3. Reply server (live AI, gpt-5.4-mini), logging to $OUT.
+# 3. Reply servers (live AI, gpt-5.4-mini), one per simulator on PORT, PORT+1, …: a server holds one current
+#    exchange, so simulators sharing one would see each other's cards. Logs go to $OUT.
+SERVERS=""
+trap 'kill $SERVERS 2>/dev/null' EXIT
 if [ -z "${E2E_SKIP_SERVER:-}" ]; then
-  ( cd "$REPO/breathcode" && BREATHTALK_REPLY_MODEL=gpt-5.4-mini exec python3 breath_language_server.py --live-ai \
-      --port "$PORT" --log "$OUT/conversation-log.json" ) > "$OUT/server.log" 2>&1 &
-  SERVER=$!; trap 'kill $SERVER 2>/dev/null' EXIT
-  for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:$PORT/conversation && break; sleep 1; done
-  curl -sf -o /dev/null http://127.0.0.1:$PORT/conversation || { echo "reply server didn't start: $OUT/server.log"; exit 1; }
-  echo "reply server up"
+  for i in $(seq 0 $((PAR - 1))); do
+    port=$((PORT + i))
+    # The reply script reads OPENAI_API_KEY from <worktree>/.env; E2E_ENV_FILE points at another one (never copied).
+    ( cd "$REPO/breathcode" && { [ -z "${E2E_ENV_FILE:-}" ] || { set -a; . "$E2E_ENV_FILE"; set +a; }; } && \
+      BREATHTALK_REPLY_MODEL=gpt-5.4-mini exec "$PY" breath_language_server.py --live-ai --port "$port" \
+      --log "$OUT/conversation-log-$port.json" ) > "$OUT/server-$port.log" 2>&1 &
+    SERVERS="$SERVERS $!"
+    for _ in $(seq 1 30); do curl -sf -o /dev/null "http://127.0.0.1:$port/conversation" && break; sleep 1; done
+    curl -sf -o /dev/null "http://127.0.0.1:$port/conversation" || { echo "reply server didn't start: $OUT/server-$port.log"; exit 1; }
+  done
+  echo "reply servers up on $PORT..$((PORT + PAR - 1))"
 fi
 
 # 4. Runs, PAR at a time (one per simulator).
-echo -e "run\tseed\tnoise\ttarget\treply\tquestion\tresult\tseconds\tdetail" > "$OUT/results.tsv"
+# E2E_FROM=k resumes a batch at run k, appending to its results.
+FROM=${E2E_FROM:-1}
+[ "$FROM" -gt 1 ] && [ -f "$OUT/results.tsv" ] || echo -e "run\tseed\tnoise\ttarget\treply\tquestion\tresult\tseconds\tdetail" > "$OUT/results.tsv"
 run_one() {
-  local n=$1 udid=$2
+  local n=$1 udid=$2 port=$3
   local seed=$n noise=${noises[$((n % 4))]} target=${targets[$((n % 4))]} reply=$(((n / 4) % 4)) q=${questions[$((n % 10))]}
   local log="$OUT/logs/run-$n.log" t0=$(date +%s)
   TEST_RUNNER_E2E_SEED=$seed TEST_RUNNER_E2E_NOISE=$noise TEST_RUNNER_E2E_GAME_TARGET="$target" \
-  TEST_RUNNER_E2E_REPLY_INDEX=$reply TEST_RUNNER_E2E_QUESTION="$q" TEST_RUNNER_E2E_SERVER=127.0.0.1:$PORT \
+  TEST_RUNNER_E2E_REPLY_INDEX=$reply TEST_RUNNER_E2E_QUESTION="$q" TEST_RUNNER_E2E_SERVER=127.0.0.1:$port \
   xcodebuild -project BreathTalkBridge.xcodeproj -scheme BreathTalkBridge -destination "platform=iOS Simulator,id=$udid" \
     -derivedDataPath "$DD" -resultBundlePath "$OUT/logs/run-$n.xcresult" test-without-building \
     -only-testing:BridgeUITests/BridgeFlowUITests/testPatientSession > "$log" 2>&1
@@ -67,12 +81,14 @@ run_one() {
   echo -e "$n\t$seed\t$noise\t$target\t$reply\t$q\t$result\t$secs\t$detail" >> "$OUT/results.tsv"
   echo "run $n: $result (${secs}s)"
 }
-n=1
+n=$FROM
 while [ $n -le "$RUNS" ]; do
+  pids=""; i=0
   for udid in "${sims[@]}"; do
     [ $n -le "$RUNS" ] || break
-    run_one $n "$udid" & n=$((n + 1))
+    run_one $n "$udid" $((PORT + i)) & pids="$pids $!"; n=$((n + 1)); i=$((i + 1))
   done
-  wait
+  # Only the runs: a bare `wait` would also wait on the reply servers, forever.
+  wait $pids
 done
 pass=$(grep -c $'\tPASS\t' "$OUT/results.tsv"); echo "DONE $pass/$RUNS passed → $OUT/results.tsv"

@@ -57,7 +57,7 @@ final class FakeBand {
     private var nextNormalBreath = 2.0
     /// When the last deliberate breath started (simulated seconds).
     private var lastDeliberate = -100.0
-    /// Beats already acted on, so each beat gets one decision: "game:<round>:<beat>" / "reply:<exchange>:<beat>".
+    /// Beats already acted on, so each beat gets one decision: "game:<round>:<beat>" / "reply:<exchange>:<cards>:<beat>".
     private var acted: Set<String> = []
     private(set) var deliberateBreaths = 0
 
@@ -174,7 +174,10 @@ final class FakeBand {
               let cards = conversation.exchange?.cards, cards.indices.contains(index),
               let assignment = conversation.crossCodes.first(where: { $0.slot == cards[index].slot })
         else { return }
-        let exchange = conversation.exchange?.exchangeID ?? "?"
+        // A round, not just an exchange: AI cards replacing the rule cards keep the exchange but start a new round with
+        // new codes, and its beats need deciding afresh.
+        let exchange = (conversation.exchange?.exchangeID ?? "?") + ":"
+            + conversation.crossCodes.map { "\($0.slot)=\($0.text)" }.joined(separator: "|")
         if !cross.started {
             if !recovering, act("reply-start:\(exchange):\(Int(time / 12))") { breatheDeliberately() }
             return
