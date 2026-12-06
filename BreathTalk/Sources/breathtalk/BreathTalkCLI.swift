@@ -84,6 +84,7 @@ LIVE (live, fake-bridge, token)
   --local          live: accept only this Mac (for fake-bridge here); no Bonjour
   --record-dir D   live: where session recordings go (default ./sessions)
   --no-record      live: don't record the session
+  --no-replies     live: don't relay reply menus from the reply server (breathcode) to the phone's Word Waves
   --env PATH       live, token: the .env file holding SENSORBIO_SDK_KEY (default ./.env)
   --code NNNNNN    live, fake-bridge: the link code (default: the one saved for this Mac, shown by live)
   --host H         fake-bridge: connect to this address instead of finding the Mac over Bonjour
@@ -175,11 +176,13 @@ struct BreathTalkCLI {
         case "live":
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
+            let relay = options.flag("no-replies") ? nil : LiveCommands.replyRelay(for: source)
             LiveCommands.quitOnQ { source.stop() }
             try await play(source, config: config, options: &options, saveByDefault: true,
                            buzz: source.buzz, cueStart: source.cueStart,
                            publish: { source.show(ScreenState(engine: $0, lastSpoken: $1),
                                                   board: BoardPhrase.board(for: $0.composer.vocabulary)) })
+            await relay?.stop()
             Terminal.restore()
             if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
             if let failure = source.failure { throw CLIError(failure) }

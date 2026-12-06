@@ -49,6 +49,13 @@ class RyanIntegrationTests(unittest.TestCase):
         self.assertIsNone(result['selected'])
         self.assertEqual(len(self.history),2)
 
+    def test_state_carries_the_transcript_of_an_ai_menu(self):
+        menu = self.post('/suggest', {'transcript': 'Water or juice?'})
+        with urlopen(self.url+'/state', timeout=2) as response:
+            state = json.load(response)
+        self.assertEqual(state['menu_id'], menu['menu_id'])
+        self.assertEqual(state['transcript'], 'Water or juice?')
+
     def test_binary_question_preserves_yes_no(self):
         menu = self.post('/suggest', {'transcript':'Are you thirsty?'})
         self.assertEqual([x['text'] for x in menu['responses'][:2]], ['Yes.', 'No.'])

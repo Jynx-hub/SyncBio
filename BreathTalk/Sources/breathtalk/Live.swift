@@ -50,6 +50,23 @@ enum LiveCommands {
         return source
     }
 
+    /// Relays Ryan's reply menus to the phone's Word Waves game and its breaths back (`ReplyRelay`). Breaths reach the
+    /// server in the order the phone sent them.
+    static func replyRelay(for source: LiveSource) -> ReplyRelay {
+        let relay = ReplyRelay(send: { source.sendReply($0) }, isLinked: { source.isPhoneLinked },
+                               note: { source.announce($0) })
+        let (breaths, continuation) = AsyncStream<LiveSource.ReplySymbol>.makeStream()
+        source.onReplySymbol { continuation.yield($0) }
+        Task {
+            await relay.start()
+            for await breath in breaths {
+                await relay.feed(menuID: breath.menuID, eventID: breath.eventID, symbol: breath.symbol,
+                                 uncertain: breath.uncertain, signalOK: breath.signalOK)
+            }
+        }
+        return relay
+    }
+
     /// The first notices: whether the phone can sign in through this Mac. The key itself is never shown.
     static func keyIntro(_ key: String?, file: URL) -> [String] {
         guard let key else { return ["no SDK key (\(SDKKey.variable) in \(file.path)); a phone that's already signed in still works"] }

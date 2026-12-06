@@ -1,5 +1,5 @@
 """Loopback-only JSON bridge for Ryan (menus) and Steven (classified symbols).
-Ryan's generator can be enabled explicitly; Steven's wearable adapter is not wired yet.
+Ryan's generator can be enabled explicitly. `breathtalk live` relays menus to the phone's Word Waves game.
 """
 import argparse
 from dataclasses import asdict
@@ -11,6 +11,7 @@ from ryan_adapter import RyanAdapter, DEFAULT_SCRIPT
 
 def make_handler(selector, ryan=None):
     ai_menu_id = None
+    ai_transcript = None
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass  # don't log conversation text or menu data
@@ -28,10 +29,14 @@ def make_handler(selector, ryan=None):
             if self.path != '/state':
                 return self.send_json({'error': 'not found'}, 404)
             result = selector.tick()
-            self.send_json({**asdict(result), 'responses': [asdict(r) for r in selector.responses]})
+            output = {**asdict(result), 'responses': [asdict(r) for r in selector.responses]}
+            # So a host polling for menus can show what the reply is to.
+            if ai_menu_id is not None and result.menu_id == ai_menu_id:
+                output['transcript'] = ai_transcript
+            self.send_json(output)
 
         def do_POST(self):
-            nonlocal ai_menu_id
+            nonlocal ai_menu_id, ai_transcript
             if self.path not in ('/menu', '/symbol', '/cancel', '/suggest', '/listen'):
                 return self.send_json({'error': 'not found'}, 404)
             if self.headers.get('Origin'):
@@ -60,6 +65,7 @@ def make_handler(selector, ryan=None):
                         return self.send_json({'error': 'AI or microphone unavailable'}, 502)
                     result = selector.open_menu(replies)
                     ai_menu_id = result.menu_id
+                    ai_transcript = transcript
                 elif self.path == '/menu':
                     if not isinstance(body['responses'], list):
                         raise ValueError('responses must be a list')

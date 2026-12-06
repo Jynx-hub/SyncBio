@@ -51,6 +51,16 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     /// The board to send a phone that links before the first `show`.
     private var board = BoardPhrase.board
     private var continuation: AsyncStream<SourceEvent>.Continuation?
+    private var replySymbolHandler: (@Sendable (ReplySymbol) -> Void)?
+
+    /// A breath from the phone's Word Waves reply round (`BridgeMessage.replySymbol`).
+    public struct ReplySymbol: Sendable, Equatable {
+        public var menuID: String
+        public var eventID: String
+        public var symbol: String
+        public var uncertain: Bool
+        public var signalOK: Bool
+    }
 
     public init(config: Config = Config(), tokenProvider: TokenProvider?) {
         self.config = config
@@ -123,6 +133,20 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
     /// Tells the user, through the band, that breaths can be found now.
     public func cueStart() {
         sendToPhone(.cueStart)
+    }
+
+    /// Whether a phone has sent the link code and is still connected.
+    public var isPhoneLinked: Bool { lock.withLock { phone != nil } }
+
+    /// Hands every reply-round breath from the phone to `handler` (the reply relay), on the link's queue.
+    public func onReplySymbol(_ handler: @escaping @Sendable (ReplySymbol) -> Void) {
+        lock.withLock { replySymbolHandler = handler }
+    }
+
+    /// Sends the reply server's state to the phone. False if no phone is linked.
+    @discardableResult
+    public func sendReply(_ state: ReplyState) -> Bool {
+        sendToPhone(.reply(state))
     }
 
     /// Shows the talk screen and phrase board on the phone. Each is sent only when it changed, so a countdown sends
@@ -264,6 +288,9 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
             note(LinkNotice.phone(text).text)
         case .needToken:
             requestToken()
+        case .replySymbol(let menuID, let eventID, let symbol, let uncertain, let signalOK):
+            let handler = lock.withLock { replySymbolHandler }
+            handler?(ReplySymbol(menuID: menuID, eventID: eventID, symbol: symbol, uncertain: uncertain, signalOK: signalOK))
         default:
             break
         }

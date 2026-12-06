@@ -36,6 +36,7 @@ class ServerTests(unittest.TestCase):
             state=json.load(response)
         self.assertEqual(state['phase'],'completed')
         self.assertIsNone(state['selected']) # selected is a one-shot event, not repeated on polling
+        self.assertNotIn('transcript',state) # a manual menu has no caregiver words
 
     def test_requires_quality_flags(self):
         menu=self.post('/menu',{'responses':['Water']})
