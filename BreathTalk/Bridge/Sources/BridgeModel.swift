@@ -111,6 +111,16 @@ final class BridgeModel {
         conversation.minPeak = { [weak self] sigma in self?.game.minPeak(forSigma: sigma) ?? CrossOffOptions.defaultMinPeak }
     }
 
+    /// The tab on screen changed (and once at launch). One band feeds every tab, and only the tab in front may act on
+    /// it: the others keep their pipelines settling but read no beats, pick nothing and say nothing. The calibration run
+    /// takes the band's samples from the game, so it ends when its tab is left (finished or not): the game gets its band
+    /// pipeline back and restarts, instead of staying parked behind a run nobody is looking at.
+    func tabChanged(_ tab: String) {
+        if tab != "calibrate" { game.endCalibration() }
+        game.setOnScreen(tab == "game")
+        conversation.setOnScreen(tab == "conversation")
+    }
+
     /// Every scene-phase change. Each is sent to the Mac as an event, so `breathtalk inspect` can line gaps up with it.
     func phaseChanged(_ phase: AppPhase) {
         event("app.\(phase.rawValue)")

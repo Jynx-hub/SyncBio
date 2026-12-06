@@ -134,3 +134,85 @@ private func trial(seed: UInt64, target: Int, count: Int = 4, window: ClosedRang
         #expect(results.contains(false))
     }
 }
+
+// One band feeds every tab on the phone, and only the tab on screen may act on it (`BridgeModel.tabChanged`). These pin
+// the two engine calls that make that safe: `settle` for an off-screen tab, `pause` for the moment it goes away.
+@Suite struct OffScreenBandTests {
+    private static let cards = (0..<4).map {
+        ConversationCard(slot: $0 + 1, code: ConversationExchange.slotCodes[$0], text: "Card \($0)", source: "rules")
+    }
+
+    /// The wearer picks card 1 on the round on screen. A second round on the same band, off screen, only settles: its
+    /// σ comes out the same, but the start breath and the beats never reach it, so it never starts or picks.
+    @Test func anOffScreenRoundSettlesButNeverActs() {
+        var w = Wearer(seed: 3, noise: 1, window: 0.2...0.5, depth: 3.2, inhale: 2.0)
+        var session = LiveSession()
+        let onScreen = CardCrossOff(cards: Self.cards, pipeline: CardCrossOff.makePipeline())!
+        let offScreen = CardCrossOff(cards: Self.cards, pipeline: CardCrossOff.makePipeline())!
+        let target = 1
+        var picked: Int?
+        while w.time < 200, picked == nil {
+            let st = onScreen.state
+            if !st.settling {
+                if !st.started {
+                    if w.time - w.lastDeliberate >= 9, w.acted.insert("start:\(Int(w.time / 12))").inserted { w.deliberate("start") }
+                } else if let beat = st.beat, let f = st.beatFraction, w.window.contains(f) {
+                    let code = onScreen.assignments[target].code
+                    if code.indices.contains(beat), w.acted.insert("b:\(beat)").inserted, code[beat] == .breath { w.deliberate("B") }
+                }
+            }
+            w.normalIfDue()
+            for m in w.step() {
+                for e in session.receive(m, at: w.time) {
+                    if let p = onScreen.handle(e).picked { picked = onScreen.assignments.firstIndex { $0.slot == p.slot } }
+                    if case .sample(let s) = e { offScreen.engine.settle(s) }
+                }
+            }
+            if let p = onScreen.handle(.tick(w.time)).picked { picked = onScreen.assignments.firstIndex { $0.slot == p.slot } }
+        }
+        #expect(picked == target, "\(w.log)")
+        let onSigma = onScreen.engine.pipeline.detector.sigma, offSigma = offScreen.engine.pipeline.detector.sigma
+        #expect(offSigma != nil)
+        if let onSigma, let offSigma { #expect(abs(onSigma - offSigma) / onSigma < 0.01) }
+        #expect(!offScreen.state.started)
+        #expect(offScreen.state.inputs.isEmpty)
+        #expect(offScreen.pickedSlot == nil)
+    }
+
+    /// A started round left alone fills its beats with holds and picks a card: what returning to a tab after a while
+    /// would do. Paused when its tab goes away, it waits for its own start instead and picks nothing, then starts again
+    /// on Go.
+    @Test func aPausedRoundPicksNothingWhenItsTabComesBack() {
+        func settledRound() -> (CardCrossOff, Double) {
+            var w = Wearer(seed: 5, noise: 1, window: 0.2...0.5, depth: 3.2, inhale: 2.0)
+            var session = LiveSession()
+            let round = CardCrossOff(cards: Self.cards, pipeline: CardCrossOff.makePipeline())!
+            while w.time < 120, w.time < 10 || round.state.settling {
+                w.normalIfDue()
+                for m in w.step() { for e in session.receive(m, at: w.time) { _ = round.handle(e) } }
+                _ = round.handle(.tick(w.time))
+            }
+            #expect(!round.state.settling)
+            round.go()
+            #expect(round.state.started)
+            return (round, w.time)
+        }
+
+        let (leftAlone, t0) = settledRound()
+        var pickedAlone: Int?
+        for step in 1...600 where pickedAlone == nil { pickedAlone = leftAlone.handle(.tick(t0 + Double(step) * 0.05)).picked?.slot }
+        #expect(pickedAlone != nil, "the hazard this guards against: unattended beats read as holds and pick")
+
+        let (paused, t1) = settledRound()
+        #expect(paused.engine.pause() == [.game(.stopped)])
+        #expect(!paused.state.started)
+        var pickedPaused: Int?
+        for step in 1...600 where pickedPaused == nil { pickedPaused = paused.handle(.tick(t1 + Double(step) * 0.05)).picked?.slot }
+        #expect(pickedPaused == nil)
+        #expect(!paused.state.started)
+        #expect(paused.engine.pause().isEmpty, "pausing twice does nothing")
+        paused.go()
+        #expect(paused.state.started)
+        #expect(paused.state.beat == 0)
+    }
+}

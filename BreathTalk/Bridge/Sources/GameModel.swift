@@ -119,6 +119,9 @@ final class GameModel {
     /// Seconds held so far, while the hold button is down.
     private(set) var held: Double?
     private(set) var bandSamples = 0
+    /// Whether the Game tab is on screen (set by the Bridge on every tab change). One band feeds every tab, and only the
+    /// one in front may act on it: off screen the band only keeps the game's pipeline settling.
+    private(set) var isOnScreen = false
     /// When the band settled and the start was cued, so the screen can flash it too.
     private(set) var cuedAt: Date?
     /// The lines are replies from the reply server (Ryan's AI, through `breathtalk live`), not vocabulary words.
@@ -340,20 +343,36 @@ final class GameModel {
     }
 
     /// A band sample (main queue), the same message the Bridge forwards to the Mac. While calibrating it goes to
-    /// the calibration instead of the game. Off the band input it only warms
-    /// up the band's pipeline.
+    /// the calibration instead of the game. Off the band input, or off screen, it only warms up the band's pipeline.
     func band(_ message: BridgeMessage) {
         bandSamples += 1
         lastBandSample = now
         for event in session.receive(message, at: now) {
             if let calibration {
                 calibration.band(event)
-            } else if engineInput == .band {
+            } else if engineInput == .band, isOnScreen {
                 handle(event)
             } else if case .sample(let sample) = event {
-                _ = bandPipeline.ingest(sample)
+                if engineInput == .band { engine.settle(sample) } else { _ = bandPipeline.ingest(sample) }
             }
         }
+    }
+
+    /// The Game tab came on screen or went away. Going away, the word or reply round in progress is dropped and the
+    /// game waits for its start again: nothing the band reads in the background is picked or said, and beats that ran
+    /// out while away can't pick anything on return. The sentence so far stays.
+    func setOnScreen(_ onScreen: Bool) {
+        guard onScreen != isOnScreen else { return }
+        isOnScreen = onScreen
+        guard !onScreen else {
+            refresh()
+            return
+        }
+        cancelPress()
+        waitingReply = nil
+        if engine.game.replyMenu != nil { endReplies(engine.resolveReply(.ended)) }
+        if !engine.pause().isEmpty { message = "Paused while away: press Go, or one big breath, to start" }
+        refresh()
     }
 
     /// The Go button: starts the game, or the reply round on screen, without a deep breath.
@@ -705,6 +724,8 @@ final class GameModel {
     }
 
     private func speak(_ text: String) {
+        // Only the tab on screen speaks.
+        guard isOnScreen else { return }
         #if os(iOS)
         // Playback, so the ring/silent switch doesn't mute the voice.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])

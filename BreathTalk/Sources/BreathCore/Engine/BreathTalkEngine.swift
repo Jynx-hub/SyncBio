@@ -274,20 +274,8 @@ public final class BreathTalkEngine {
         }
         switch event {
         case .sample(let sample):
-            now = max(now, sample.time)
-            let source = pipeline.activeSignal
-            let wasSettling = pipeline.detector.sigma == nil
-            pipeline.setEarlyConfirm(confirmsScanEarly)
-            pipeline.setLateConfirm(crossOffLateConfirmBpm)
-            let breaths = pipeline.ingest(sample)
-            if let active = pipeline.activeSignal, active != source {
-                decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
-                game.timing = active == .hr ? config.perSecondHRGameTiming : config.gameTiming
-                out.append(.signalChanged(active))
-            }
-            pipeline.observe(now: now)
-            out += pipeline.takeNotices().map(EngineOutput.signal)
-            if wasSettling, pipeline.detector.sigma != nil { out.append(.effect(.cueStart)) }
+            let (breaths, outputs) = ingest(sample)
+            out += outputs
             for breath in breaths { out += accept(breath) }
         case .breath(let breath):
             now = max(now, breath.end)
@@ -306,6 +294,42 @@ public final class BreathTalkEngine {
         }
         out += advance()
         return out
+    }
+
+    /// A band sample for a screen that isn't showing: the pipeline keeps settling (and follows a signal change), so
+    /// it is ready when the screen comes back, but nothing it detects is acted on: no beat, no start, no pick, no
+    /// speech.
+    public func settle(_ sample: SensorSample) {
+        _ = ingest(sample)
+    }
+
+    /// The screen went away: the word or round in progress is dropped and the game waits for its own start again, as
+    /// after the idle rule, so beats that run out while nobody is looking can't pick anything. The sentence stays.
+    public func pause() -> [EngineOutput] {
+        inhaleStartedAt = nil
+        guard config.mode == .game, game.stop(now: now) else { return [] }
+        return [.game(.stopped)]
+    }
+
+    /// Feeds one sample to the pipeline: the breaths it found, and what changed (a signal switch, notices, the end of
+    /// settling), for `handle` to act on.
+    private func ingest(_ sample: SensorSample) -> (breaths: [BreathEvent], outputs: [EngineOutput]) {
+        var out: [EngineOutput] = []
+        now = max(now, sample.time)
+        let source = pipeline.activeSignal
+        let wasSettling = pipeline.detector.sigma == nil
+        pipeline.setEarlyConfirm(confirmsScanEarly)
+        pipeline.setLateConfirm(crossOffLateConfirmBpm)
+        let breaths = pipeline.ingest(sample)
+        if let active = pipeline.activeSignal, active != source {
+            decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
+            game.timing = active == .hr ? config.perSecondHRGameTiming : config.gameTiming
+            out.append(.signalChanged(active))
+        }
+        pipeline.observe(now: now)
+        out += pipeline.takeNotices().map(EngineOutput.signal)
+        if wasSettling, pipeline.detector.sigma != nil { out.append(.effect(.cueStart)) }
+        return (breaths, out)
     }
 
     private func accept(_ breath: BreathEvent) -> [EngineOutput] {

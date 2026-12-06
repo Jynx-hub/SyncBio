@@ -7,7 +7,8 @@ import SensorBioSDK
 /// `SetupSheet`.
 struct BridgeView: View {
     @Bindable var model: BridgeModel
-    @AppStorage("tab") private var tab = "bridge"
+    /// Switches the app's tab (the next step's "Start calibration" / "Start talking").
+    var openTab: (String) -> Void = { _ in }
     @State private var setup: SetupSheet.Focus?
 
     var body: some View {
@@ -176,9 +177,9 @@ struct BridgeView: View {
                 model.startStreaming()
             case .calibrate:
                 model.game.beginCalibration()
-                tab = "calibrate"
+                openTab("calibrate")
             case .talk:
-                tab = "game"
+                openTab("game")
             }
         } label: {
             Text(step == .signIn && model.signingIn ? "Signing in through the Mac…" : step.title)

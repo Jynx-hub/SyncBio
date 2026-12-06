@@ -303,6 +303,18 @@ public struct WaveGame: Sendable {
         return [.started]
     }
 
+    /// Stops the game where it stands (its screen went away): the word in progress is dropped, and the next one waits
+    /// for its own start. False if it hadn't started.
+    public mutating func stop(now: Double) -> Bool {
+        guard started else { return false }
+        started = false
+        crossOffBeatsDeferred = false
+        breaths = []
+        lastBreath = nil
+        hold(now: now)  // a fresh beat clock, as before any start
+        return true
+    }
+
     /// Parks the cross-off beat clock until the detector has a baseline. `started` stays true so Go isn't lost.
     public mutating func deferCrossOffBeats() {
         guard config.select == .crossoff, started else { return }

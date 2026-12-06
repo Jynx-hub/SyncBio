@@ -18,6 +18,9 @@ final class BridgeFlowUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// The Conversation round's card texts, which the Game behind it offers too.
+    private var replyTexts: [String] = []
+
     func testPatientSession() throws {
         let seed = env["E2E_SEED"] ?? "1"
         let noise = env["E2E_NOISE"] ?? "1"
@@ -41,6 +44,7 @@ final class BridgeFlowUITests: XCTestCase {
         if stages.contains("calibrate") { try calibrate() }
         if stages.contains("game") { try game(target: target) }
         if stages.contains("conversation") { try conversation(question: question, index: replyIndex) }
+        if stages.contains("game"), stages.contains("conversation") { gameStayedQuiet(target: target) }
     }
 
     // MARK: Stages
@@ -101,6 +105,21 @@ final class BridgeFlowUITests: XCTestCase {
         XCTAssertTrue(spoken, "\"\(target)\" was not spoken; you said: \(said.exists ? said.label : "-")")
     }
 
+    /// One band feeds both tabs, and only the one on screen may act on it: the breaths of the Conversation round must not
+    /// have been read, picked or said by the Game behind it (its board offers the same reply texts).
+    private func gameStayedQuiet(target: String) {
+        tab("Game")
+        let said = app.staticTexts["game.youSaid"]
+        XCTAssertTrue(said.waitForExistence(timeout: 10))
+        record("game", "after conversation, you said: \(said.label)")
+        // A card that is the game's own word ("No.") was said on the Game tab, not leaked.
+        let letters = { (text: String) in text.lowercased().filter(\.isLetter) }
+        let leaked = replyTexts.filter {
+            !$0.isEmpty && letters($0) != letters(target) && said.label.localizedCaseInsensitiveContains($0)
+        }
+        XCTAssertTrue(leaked.isEmpty, "the Game said \(leaked) while the Conversation tab was on screen")
+    }
+
     private func conversation(question: String, index: Int) throws {
         tab("Conversation")
         let type = app.buttons["conv.type"]
@@ -119,6 +138,7 @@ final class BridgeFlowUITests: XCTestCase {
         let loading = app.descendants(matching: .any)["conv.loading"]
         _ = wait(timeout: 25) { !loading.exists }
         let wanted = card.label
+        replyTexts = (0..<4).map { app.descendants(matching: .any)["conv.reply.\($0)"] }.filter(\.exists).map(\.label)
         record("conversation", "cards up; target[\(index)] = \(wanted)")
         let picked = app.descendants(matching: .any)["conv.picked"]
         XCTAssertTrue(picked.waitForExistence(timeout: 150), "no reply was picked")

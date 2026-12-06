@@ -58,6 +58,9 @@ final class ConversationModel {
     /// The breaths the server has counted on the open cards ("." / ".-").
     private(set) var pattern = ""
     private(set) var bandSamples = 0
+    /// Whether the Conversation tab is on screen (set by the Bridge on every tab change). One band feeds every tab, and
+    /// only the one in front may act on it: off screen the band only keeps the pipelines settling.
+    private(set) var isOnScreen = false
     /// The band's detector has measured the room's noise, so breaths can be read.
     private(set) var bandSettled = false
     /// Breath / hold picking, while cards are up: each card's code, and what the round shows (`CardCrossOff`).
@@ -418,6 +421,13 @@ final class ConversationModel {
         bandSamples += 1
         lastBandSample = now
         for event in session.receive(message, at: now) {
+            guard isOnScreen else {
+                if case .sample(let sample) = event {
+                    _ = bandPipeline.ingest(sample)
+                    engine.settle(sample)
+                }
+                continue
+            }
             // Breath / hold: the round reads the band; with no round the band's pipeline just keeps settling.
             if let round {
                 applyCross(round.handle(event))
@@ -434,6 +444,21 @@ final class ConversationModel {
             : !engine.isSettling
         // Dots and dashes only: once the detector has settled, stop the engine spelling letters out of them.
         if engine.morseEnabled, bandSettled { engine.setMorseRouting(false) }
+    }
+
+    /// The Conversation tab came on screen or went away. Going away ends the breath round, keeping its pipeline
+    /// settled, so nothing the band reads in the background picks a card; coming back starts a fresh round on the cards
+    /// still waiting for a pick, which waits for its own start breath.
+    func setOnScreen(_ onScreen: Bool) {
+        guard onScreen != isOnScreen else { return }
+        isOnScreen = onScreen
+        guard onScreen else {
+            disarmCross()
+            return
+        }
+        guard pickMode == .breathHold, stage == .cards, exchange?.picked == nil, let cards = exchange?.cards else { return }
+        armCross(cards)
+        message = cardsMessage(exchange, replaced: false)
     }
 
     /// The no-band test buttons: a short or long breath, sent as if the band had read it.
