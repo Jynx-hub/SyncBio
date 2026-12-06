@@ -9,7 +9,9 @@ Review of [`speech_to_text_prediction`](speech_to_text_prediction) (commit `dfa7
 
 **Scope (Steven, 2026-12-04):** the models run on the Mac, not on phones. Cost is fine. Breath input is Steven's part.
 
-**Nothing here is done yet (checked 2026-12-04, 11:45 PM):**
+**Update 2026-12-06, 1 AM:** the Conversation feature (input → reply) works end to end on the phone; see the items marked done below. Speed is still open.
+
+**As of 2026-12-04, 11:45 PM nothing here was done yet:**
 - Ryan's branch has had no new pushes since `dfa7116`.
 - PR #6 has no comments, and issues #1–#5 cover none of these tasks.
 - `BreathTalk/` has no reply-assist code: no rules, no conversation log and no reply slots. Its suggestions are word completions while spelling, which is a different feature.
@@ -24,7 +26,7 @@ Review of [`speech_to_text_prediction`](speech_to_text_prediction) (commit `dfa7
 
 ## Before the demo
 
-- [ ] **Add the rules tier.** _New from plan §7._ Rules are "instant, offline, free, always on":
+- [x] **Add the rules tier.** _New from plan §7._ Rules are "instant, offline, free, always on": **Done 2026-12-06:** `/hear` returns rule cards instantly (`ai_pending`), then the AI cards replace them.
   - Yes/no questions ("do/are/is/can/will/did you…") offer Yes / No / Not sure / Later.
   - "X or Y?" offers the options ("water or juice?" → Water / Juice).
   - "How are you / feeling" offers the feelings set.
@@ -44,9 +46,9 @@ Review of [`speech_to_text_prediction`](speech_to_text_prediction) (commit `dfa7
   **Why it pays off:** without it, a live demo can quietly fall back to Yes/No only.
 - [ ] **Tell the prompt whose voice and how long.** _Matches plan §7._ The prompt ([line 53](speech_to_text_prediction#L53)) never says the replies are the user's own first-person answers to the other speaker. Ask for 6 words or fewer, first person, and no medical advice.
   **Why it pays off:** it stops assistant-style replies like "I'd be happy to help!" in front of judges.
-- [ ] **Stop recording on Enter or silence.** _Matches plan §7 ("a second tap stops it, or it stops after 1.5 s of silence")._ Recording is always 8 seconds ([line 17](speech_to_text_prediction#L17)).
+- [x] **Stop recording on Enter or silence.** _Matches plan §7 ("a second tap stops it, or it stops after 1.5 s of silence")._ Recording is always 8 seconds ([line 17](speech_to_text_prediction#L17)). **Done 2026-12-06:** the Conversation tab uses `SilenceEndpointer`.
   **Why it pays off:** a short question now means up to 8 seconds of dead air in a 3-minute pitch. If listening ever starts on its own, also pause it while BreathTalk is speaking, so it doesn't transcribe the app's own voice.
-- [ ] **Connect it to BreathTalk through a local server.** _Changed after the cross-check._
+- [x] **Connect it to BreathTalk through a local server.** _Changed after the cross-check._ **Done 2026-12-06:** `breathcode/breath_language_server.py --live-ai --phone-host <tailnet IP>` serves `POST /hear` (audio or typed), `GET /conversation`, `POST /pick` and `POST /cancel` on port 8765; the phone's Conversation tab records, sends and gets reply cards back (tested on the iPhone over Tailscale).
   - BreathTalk is Swift and can't import Python. The plan already has the right shape: a Swift `RemoteSuggester` posts the conversation to a suggest server (§7 Server, `Reply/` in the layout).
   - Run this script as that server on the Mac instead of the plan's TypeScript function on Vercel. Endpoints could be `POST /listen` (record, transcribe, suggest), `POST /suggest` (from the history so far, which is the plan's Suggest button) and `POST /pick` (log the chosen reply).
   - Show a clear error at startup if the API key is missing, instead of the current raw crash ([line 12](speech_to_text_prediction#L12)).
@@ -58,12 +60,14 @@ Review of [`speech_to_text_prediction`](speech_to_text_prediction) (commit `dfa7
 
 ### Needed on Steven's side for G3
 
-- [ ] BreathTalk needs reply cards:
+- [x] BreathTalk needs reply cards: **Done 2026-12-06:** Conversation tab in Bridge, picked by breath code or tap.
   - slots `.`, `-`, `..` and `--`, open for 60 s after the cards appear and resolved at the letter gap;
   - a call to the local server;
   - the chosen reply going through the Composer, so it's spoken and learned.
 
   None of this exists in `BreathTalk/` yet.
+
+- [ ] **Make replies come back faster (open).** Input → transcription → reply cards works end to end; the AI cards still take a noticeable wait. The reply model is `gpt-5.4` with `reasoning_effort="low"` (`BREATHTALK_REPLY_MODEL` overrides it). Ideas: try `gpt-5.4-mini` or `reasoning_effort="minimal"`, lower `max_completion_tokens`, stream the cards, and time each stage (transcribe vs. reply vs. embeddings) to see where the seconds go.
 
 ## If there's time before the demo
 
@@ -73,7 +77,7 @@ Review of [`speech_to_text_prediction`](speech_to_text_prediction) (commit `dfa7
   **Why it pays off:** fewer misheard care words and names in a noisy room.
 - [ ] **Switch to `gpt-5.4-mini`.** _Matches a plan decision (Constraints, "Steven's choice, 2026-12-04")._ Change the model name ([line 47](speech_to_text_prediction#L47)) and add `reasoning_effort="low"`. No `temperature` is set, so nothing else changes.
   **Why it pays off:** it's what the plan picked; low reasoning effort keeps it fast.
-- [ ] **Say that audio goes to OpenAI.** _Plan §7 Privacy, updated for the Mac._ Add one line at startup or on the Listen screen.
+- [x] **Say that audio goes to OpenAI.** _Plan §7 Privacy, updated for the Mac._ Add one line at startup or on the Listen screen. **Done 2026-12-06:** shown under the Record button.
   **Why it pays off:** judges will likely ask about privacy, since the target users are patients and the event is about health data.
 
 ## After the hackathon
