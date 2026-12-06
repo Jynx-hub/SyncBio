@@ -11,6 +11,8 @@ struct GameView: View {
     /// Resets by itself when the system takes the touch away, unlike a flag set in `onChanged`.
     @GestureState private var pressing = false
     @State private var ballMotion = BallMotion()
+    /// When the last word was said, for the speaker next to "Said"; cleared after 1.5 s.
+    @State private var spokeAt: Date?
 
     static let palette: [Color] = [
         Color(red: 0.18, green: 0.83, blue: 0.75), Color(red: 0.98, green: 0.57, blue: 0.24),
@@ -20,22 +22,35 @@ struct GameView: View {
     ]
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Theme.Space.stack) {
             header
+            controls
+            if game.input == .band {
+                StatusLine(StatusLine.band(connected: bridge.connected, streaming: bridge.streaming, settling: game.settling,
+                                           warning: game.signalWarning, confidence: game.lastConfidence, worn: bridge.worn))
+            }
+            Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
+                .font(Theme.Font.status)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if game.isReplyRound {
+                ReplyCapsule(game.replyTo.map { "Reply to “\($0)”" } ?? "Replies")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             board
                 .frame(minHeight: 240, maxHeight: .infinity)
                 .overlay { if game.confirmScan { ConfirmScan(game: game) } }
-                .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming) }
+                // The start guide still draws its own dark panel, so it keeps the dark scheme it was made for.
+                .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming).environment(\.colorScheme, .dark) }
             said
             if game.challenge { scoreRow }
-            controls
             if game.waitingForStart { goButton }
             if game.waitingForStart && game.isCrossOff && game.input == .band { calibrateButton }
             inputArea
         }
-        .padding()
-        .background(Color(red: 0.06, green: 0.08, blue: 0.14).ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
+        .padding(.horizontal, Theme.Space.screenH)
+        .padding(.vertical, Theme.Space.stack)
         .task { await game.run() }
         .onDisappear { game.cancelPress() }
         .sheet(isPresented: Binding(get: { game.calibration != nil }, set: { if !$0 { game.endCalibration() } })) {
@@ -52,58 +67,23 @@ struct GameView: View {
         if game.isCrossOff { CrossOffView(game: game) } else { waves }
     }
 
+    /// The title and the ring counting down to the next words, the ball going back, or the end of the band's settling.
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(game.isCrossOff ? "Cross-off" : "Word Waves").font(.title2.bold())
-                if game.isReplyRound { replyTag }
-                if let warning = game.signalWarning {
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.red)
-                }
-                Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
+            Text(game.isCrossOff ? "Cross-off" : "Word Waves")
+                .font(Theme.Font.screenTitle)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            ring
+            ThemeRing(countdown: game.countdown)
         }
     }
 
-    /// The lines are replies to what the caregiver said (Ryan's AI, through the Mac), not vocabulary words.
-    private var replyTag: some View {
-        Text(game.replyTo.map { "Reply to “\($0)”" } ?? "Replies")
-            .font(.footnote.weight(.semibold))
-            .lineLimit(2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Self.replyTint.opacity(0.22)))
-            .foregroundStyle(Self.replyTint)
-    }
-
+    /// Wave mode's colors, on its dark card.
     static let replyTint = Color(red: 0.36, green: 0.86, blue: 0.62)
     static let litTint = Color(red: 1.0, green: 0.8, blue: 0.25)
-
-    /// Counts down to the next words, the ball going back, or the end of the band's settling.
-    private var ring: some View {
-        ZStack {
-            Circle().stroke(.white.opacity(0.12), lineWidth: 6)
-            Circle()
-                .trim(from: 0, to: game.countdown?.fraction ?? 0)
-                .stroke(Color.orange, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(game.countdown.map { "\(Int($0.seconds.rounded(.up)))" } ?? "–")
-                    .font(.title3.monospacedDigit().bold())
-                Text(game.countdown?.label ?? "")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(width: 66, height: 66)
-    }
 
     /// Redrawn 30 times a second, so the ball glides toward where the game puts it and ruled-out lines fade; not every
     /// ProMotion frame, since the tab stays open with the screen awake for long sessions.
@@ -182,17 +162,45 @@ struct GameView: View {
                 .stroke(Self.replyTint.opacity(game.isReplyRound ? 0.7 : 0), lineWidth: 2)
         )
         .clipShape(RoundedRectangle(cornerRadius: 22))
+        // No frame for waves: it stays a dark island, so the white ball and the palette lines read on the light screen.
+        .environment(\.colorScheme, .dark)
     }
 
     private var said: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Said").font(.caption).foregroundStyle(.secondary)
-            Text(game.said.isEmpty ? "Your words show up here" : game.said.joined(separator: " · "))
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(game.said.isEmpty ? .secondary : .primary)
-                .lineLimit(2)
+        VStack(alignment: .leading, spacing: 4) {
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+                .padding(.bottom, 4)
+            HStack(spacing: 6) {
+                SectionLabel("Said")
+                if spokeAt != nil {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(Theme.Font.sectionLabel)
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityLabel("Spoken")
+                }
+            }
+            if game.said.isEmpty {
+                Text("Your words show up here")
+                    .font(Theme.Font.transcript.italic())
+                    .foregroundStyle(Theme.inkMuted)
+                    .lineLimit(2)
+            } else {
+                Text(game.said.joined(separator: " · "))
+                    .font(Theme.Font.transcript)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // A speaker shows next to the label for a moment after each new word is said.
+        .onChange(of: game.said.count) { old, new in
+            if new > old { spokeAt = .now }
+        }
+        .task(id: spokeAt) {
+            guard spokeAt != nil else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { spokeAt = nil }
+        }
     }
 
     private var scoreRow: some View {
@@ -200,13 +208,13 @@ struct GameView: View {
         var text = "Hit \(score.hits) of \(score.hits + score.misses) · streak \(score.streak) · best \(score.bestStreak)"
         if let seconds = score.secondsPerWord { text += " · \(Int(seconds.rounded())) s a word" }
         return Text(text)
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(Theme.Font.caption.monospacedDigit())
+            .foregroundStyle(Theme.inkMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var controls: some View {
-        HStack {
+        HStack(spacing: 10) {
             Picker("Input", selection: $game.input) {
                 ForEach(GameModel.Input.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -242,7 +250,13 @@ struct GameView: View {
                 }
                 Button("New game") { game.restart() }
             } label: {
-                Image(systemName: "slider.horizontal.3").font(.title3)
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: Theme.Size.menuButton, height: Theme.Size.menuButton)
+                    .overlay(Circle().strokeBorder(Theme.ink, lineWidth: Theme.Stroke.hairline))
+                    .contentShape(Circle())
+                    .accessibilityLabel("Settings")
             }
         }
     }
@@ -252,19 +266,14 @@ struct GameView: View {
     private var calibrateButton: some View {
         Button { game.beginCalibration() } label: {
             Text(game.calibratedMinPeak.map { String(format: "Recalibrate (%.1fσ)", $0) } ?? "Calibrate big breath")
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 52)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(OutlineButtonStyle(height: 52))
     }
 
     /// Starts the game (or the reply round on screen) without a deep breath. The band keeps settling behind it.
     private var goButton: some View {
-        Button { game.go() } label: {
-            Text("Go").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 52)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(.green)
+        Button { game.go() } label: { Text("Go") }
+            .buttonStyle(PrimaryButtonStyle())
     }
 
     @ViewBuilder
@@ -279,8 +288,13 @@ struct GameView: View {
                     : String(format: "Breathing in %.1f s → %@", held, held < game.longFrom ? "short" : "long")
             } ?? (scan ? "Press while your word is lit" : crossOff ? "Press to breathe on this beat" : "Hold while you breathe in")
             RoundedRectangle(cornerRadius: 18)
-                .fill(pressing ? Color.orange.opacity(0.85) : Color.white.opacity(0.1))
-                .overlay(Text(text).font(.headline.monospacedDigit()))
+                .fill(pressing ? Theme.ink : Theme.fillReading)
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.ink, lineWidth: Theme.Stroke.hairline))
+                .overlay(
+                    Text(text)
+                        .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(pressing ? AnyShapeStyle(Theme.paper) : AnyShapeStyle(Theme.ink))
+                )
                 .frame(height: 76)
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -297,27 +311,18 @@ struct GameView: View {
                              : "A press in a beat is a breath (B); no press is a hold (H). 9 s or more takes back a beat.")
                  : scan ? "Any length picks: the word lit when you pressed."
                  : String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(Theme.Font.caption)
+                .foregroundStyle(Theme.inkMuted)
         case .band:
-            if bridge.streaming {
-                Text("Band streaming · " + (game.heartRate.map { String(format: "%.0f bpm", $0) } ?? "waiting for heartbeats")
-                     + " · \(game.bandSamples) samples")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                if let confidence = game.lastConfidence, confidence < 0.5 {
-                    Text("Last breath was hard to read (\(Int((confidence * 100).rounded()))% sure): snug the band")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-            } else {
+            // Streaming: the status line under the controls says how the band is doing.
+            if !bridge.streaming {
                 Button("Start streaming the band") { bridge.startStreaming() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(!BandStreamStatus.canStart(connected: bridge.connected, streaming: bridge.streaming))
                 if BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming) {
                     Text("Pair and connect the band on the Bridge tab first.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(Theme.inkMuted)
                 }
             }
         }
@@ -501,33 +506,35 @@ private struct ConfirmScan: View {
     var body: some View {
         VStack(spacing: 14) {
             Text(game.previewed.flatMap { game.choices.indices.contains($0) ? "“\(game.choices[$0].text)”" : nil } ?? "")
-                .font(.title3.bold())
+                .font(Theme.Font.headline)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
             ForEach(Array(ScanCursor.confirmLabels.enumerated()), id: \.offset) { i, label in
                 let lit = i == game.lit
+                let shape = RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
                 Text((lit ? "▶ " : "") + label)
-                    .font(.title2.weight(lit ? .heavy : .semibold))
+                    .font(.system(size: 22, weight: lit ? .heavy : .semibold))
+                    .foregroundStyle(lit ? Theme.ink : Theme.inkMuted)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(GameView.litTint.opacity(lit ? 0.22 : 0.06))
-                            .overlay(alignment: .bottomLeading) {
-                                GeometryReader { geo in
-                                    Capsule().fill(GameView.litTint.opacity(0.8))
-                                        .frame(width: geo.size.width * (lit ? game.litFraction ?? 0 : 0), height: 4)
-                                        .frame(maxHeight: .infinity, alignment: .bottom)
-                                }
-                            }
-                    )
-                    .foregroundStyle(lit ? GameView.litTint : .secondary)
+                    .background(lit ? Theme.fillReading : .clear, in: shape)
+                    .overlay(alignment: .bottomLeading) {
+                        GeometryReader { geo in
+                            Rectangle().fill(Theme.ink)
+                                .frame(width: geo.size.width * (lit ? game.litFraction ?? 0 : 0), height: Theme.Size.progressBar)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                        }
+                    }
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(lit ? Theme.ink : Theme.line,
+                                                lineWidth: lit ? Theme.Stroke.heavy : Theme.Stroke.hairline))
             }
             Text("Breathe once while the one you want is lit")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(Theme.Font.caption)
+                .foregroundStyle(Theme.inkMuted)
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color(red: 0.05, green: 0.07, blue: 0.13).opacity(0.9)))
+        .background(Theme.paper.opacity(0.95), in: RoundedRectangle(cornerRadius: Theme.Radius.overlay, style: .continuous))
         .allowsHitTesting(false)
     }
 }
