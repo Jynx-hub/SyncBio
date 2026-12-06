@@ -56,7 +56,7 @@ struct SetupSheet: View {
     // MARK: Mac
 
     private var macSection: some View {
-        section("Mac", note: "Open BreathTalk on a Mac on the same Wi-Fi. It shows the link code, and its address in case the phone can't find it.") {
+        section("Mac", note: "Open Beak on a Mac on the same Wi-Fi. It shows the link code, and its address in case the phone can't find it.") {
             Label {
                 Text(model.macState)
                     .themeType(.callout)

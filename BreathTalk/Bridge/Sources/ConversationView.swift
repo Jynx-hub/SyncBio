@@ -130,7 +130,7 @@ struct ConversationView: View {
             Text("When someone talks to you")
                 .themeType(.headline)
                 .foregroundStyle(Theme.textPrimary)
-            Text("Tap Listen while they speak. BreathTalk hears the question and offers up to four replies you can pick with your breath.")
+            Text("Tap Listen while they speak. Beak hears the question and offers up to four replies you can pick with your breath.")
                 .themeType(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
