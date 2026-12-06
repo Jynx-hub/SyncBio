@@ -293,6 +293,17 @@ final class BridgeModel {
         event("recording.start", "mode=\(mode.rawValue)")
         recording = Task { [weak self] in
             do {
+                // A recording outlives an app that ends mid-stream (killed, or reinstalled from Xcode): the SDK keeps it
+                // and the band keeps streaming into it, so starting another fails with `alreadyRecording`. Drop it first.
+                if sensorBio.activeRecording != nil {
+                    self?.note("Ending the recording left from the last launch")
+                    sensorBio.cancelCurrentRecording()
+                    var waited = 0
+                    while sensorBio.activeRecording != nil, waited < 30 {
+                        try await Task.sleep(for: .milliseconds(100))
+                        waited += 1
+                    }
+                }
                 switch mode {
                 case .activity:
                     try await sensorBio.recordActivity(activityName: "BreathTalk", minDuration: 0)
