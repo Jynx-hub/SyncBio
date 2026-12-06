@@ -42,11 +42,18 @@ final class GameModel {
             restartBand()
         }
     }
-    /// Scan (the default): the words light up in turn and one breath of any length picks the lit one, so only
-    /// detection has to work on the band. Pattern: breathe the word's line of short and long breaths.
-    var select: SelectMode = .scan {
+    /// Cross-off (the default): a steady beat, and each beat you breathe or hold; options whose code doesn't match are
+    /// crossed off until one is left. Scan: the words light up in turn and one breath picks the lit one. Both need only
+    /// detection on the band. Pattern: breathe the word's line of short and long breaths.
+    var select: SelectMode = .crossoff {
         didSet { if select != oldValue { restart() } }
     }
+    /// Cross-off, EXPERIMENTAL: beats read inhale / exhale (guessed from heart rate) instead of breath / hold.
+    var inhaleExhale = false {
+        didSet { if inhaleExhale != oldValue { restart() } }
+    }
+    /// The Conversation tab's reply cards, offered first in cross-off rounds (set by the Bridge; read only).
+    @ObservationIgnored var suggestedReplies: () -> [String] = { [] }
     /// Buzzes the band when a word is picked (set by the Bridge, which holds the band).
     @ObservationIgnored var buzzBand: () -> Void = {}
     /// Lights and pulses the band once it has settled, to say "start" (set by the Bridge).
@@ -108,6 +115,17 @@ final class GameModel {
     private(set) var reading: Int?
     /// Scan mode: the ball reached a reply, and Say it / Back are lit in turn instead of the cards.
     private(set) var confirmScan = false
+    /// Cross-off, once started: the code beat open now (from 0), how far through it (0…1), the beats a round needs,
+    /// the beats judged so far, and whether the beat is holding for a breath that may be forming.
+    private(set) var beat: Int?
+    private(set) var beatFraction: Double?
+    private(set) var beatCount = 2
+    private(set) var beatInputs: [BeatSymbol] = []
+    private(set) var beatHolding = false
+    /// Cross-off: the beat a forming breath is being read for, and the options a B there would keep. Display only.
+    private(set) var readingBeat: Int?
+    private(set) var readingOptions: Set<Int> = []
+    var isCrossOff: Bool { select == .crossoff }
 
     @ObservationIgnored private var engine: BreathTalkEngine
     /// The input the engine was made for.
@@ -141,7 +159,8 @@ final class GameModel {
 
     init() {
         started = clock.now
-        engine = Self.makeEngine(input: .band, challenge: false, eightWords: false, select: .scan, store: store)
+        engine = Self.makeEngine(input: .band, challenge: false, eightWords: false, select: .crossoff, inhaleExhale: false,
+                                 store: store)
         // Band is the default: show the settle/start guidance before the first tick (same wording as restart()).
         message = engine.pipeline.detector.sigma == nil
             ? "Band settling in the background: press Go, or one long deep breath once it's done"
@@ -167,12 +186,13 @@ final class GameModel {
         return config
     }
 
-    private static func makeEngine(input: Input, challenge: Bool, eightWords: Bool, select: SelectMode,
+    private static func makeEngine(input: Input, challenge: Bool, eightWords: Bool, select: SelectMode, inhaleExhale: Bool,
                                    store: JSONVocabularyStore, pipeline: BreathPipeline? = nil) -> BreathTalkEngine {
         var config = config(input: input)
         config.game = WaveGame.Config(breathsPerWord: eightWords ? 3 : 2, challenge: challenge,
                                       seed: UInt64(Date().timeIntervalSince1970))
         config.game.select = select
+        config.game.inhaleExhale = inhaleExhale
         let vocabulary: VocabularyStore = challenge ? InMemoryVocabularyStore(store.load()) : store
         return BreathTalkEngine(config: config, composer: Composer(store: vocabulary), pipeline: pipeline)
     }
@@ -201,8 +221,8 @@ final class GameModel {
         sentBreath = nil
         replyQueue = []
         if keepingBand && engineInput == .band { bandPipeline = engine.pipeline }
-        engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, select: select, store: store,
-                                 pipeline: input == .band ? bandPipeline : nil)
+        engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, select: select,
+                                 inhaleExhale: inhaleExhale, store: store, pipeline: input == .band ? bandPipeline : nil)
         engineInput = input
         heldSince = nil
         cuedAt = nil
@@ -243,6 +263,19 @@ final class GameModel {
         apply(engine.start())
         dealWaitingReply()
     }
+
+    /// Cross-off: takes back the last beat; the options it crossed off come back.
+    func undoBeat() { apply(engine.undoBeat()) }
+
+    /// Cross-off: clears this round's beats and starts them over.
+    func resetRound() {
+        let out = engine.resetCrossOff()
+        apply(out)
+        if !out.isEmpty { message = "Round cleared: breathe or hold on each beat" }
+    }
+
+    /// The next page of words (cross-off: the rest of the fixed list).
+    func nextWords() { apply(engine.nextPage()) }
 
     func pressBegan() {
         guard input == .hold, heldSince == nil else { return }
@@ -362,6 +395,7 @@ final class GameModel {
     // MARK: Engine
 
     private func handle(_ event: SourceEvent) {
+        if select == .crossoff { engine.suggestedOptions = suggestedReplies() }
         apply(engine.handle(event))
         dealWaitingReply()
     }
@@ -396,7 +430,8 @@ final class GameModel {
                     break
                 }
                 if let text = (select == .scan ? Self.describeScan(event, replyRound: engine.game.replyMenu != nil,
-                                                                   settling: engine.isSettling) : nil)
+                                                                   settling: engine.isSettling)
+                               : select == .crossoff ? describeCrossOff(event) : nil)
                     ?? Self.describe(event, replyRound: engine.game.replyMenu != nil, started: engine.game.started,
                                      settling: engine.isSettling) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
@@ -447,6 +482,9 @@ final class GameModel {
         if engine.isSettling && !game.started {
             let total = detector.effectiveSettleSeconds
             countdown = Countdown(label: fromLastTime ? "from last time" : "settling", seconds: total * (1 - detector.settleProgress), total: total)
+        } else if let left = game.beatRemaining(now: engine.now) {
+            let label = game.beats?.clock.heldAt != nil ? "holding" : "beat \(min((game.currentBeat ?? 0) + 1, beatCount))/\(beatCount)"
+            countdown = Countdown(label: label, seconds: left, total: game.timing.beatSeconds)
         } else if let left = game.scanStepRemaining(now: engine.now) {
             countdown = Countdown(label: engine.isPending ? "holding" : "next", seconds: left, total: game.timing.scanDwell)
         } else if let left = game.stepRemaining(now: engine.now) {
@@ -457,6 +495,14 @@ final class GameModel {
             countdown = nil
         }
         reading = engine.scanReading
+        let round = game.crossOff
+        beat = game.currentBeat
+        beatFraction = game.beatFraction(now: engine.now)
+        beatCount = round?.needed ?? game.choices.first?.pattern.count ?? (eightWords ? 3 : 2)
+        beatInputs = round?.input ?? []
+        beatHolding = round?.clock.heldAt != nil
+        readingBeat = engine.crossOffReadingBeat
+        readingOptions = engine.crossOffReading ?? []
     }
 
     private static func describe(_ event: GameEvent, replyRound: Bool, started: Bool, settling: Bool) -> String? {
@@ -485,6 +531,40 @@ final class GameModel {
             return "Not started: press Go, or take one long deep breath"
         case .stopped:
             return "No breaths for a while: press Go, or one long deep breath, to start"
+        }
+    }
+
+    /// Cross-off's wording, where it differs from breathing lines.
+    private func describeCrossOff(_ event: GameEvent) -> String? {
+        let game = engine.game
+        switch event {
+        case .started where !engine.isSettling:
+            return inhaleExhale ? "Started: each beat, breathe in (I) or out (E)" : "Started: each beat, breathe (B) or hold (H)"
+        case .step:
+            guard let verdict = game.verdicts.last else { return nil }
+            let crossed = verdict.crossedOff.isEmpty ? "" : " · crossed off \(verdict.crossedOff.joined(separator: ", "))"
+            return "Beat \(verdict.beat + 1): \(Self.beatName(verdict.symbol))\(crossed)"
+        case .picked(let choice, let hit) where !game.started && game.replyMenu == nil:
+            return "“\(choice.text)”" + (hit == true ? "  ✓ target" : hit == false ? "  ✗ not the target" : "")
+                + " · all holds: press Go or one deep breath for the next"
+        case .preview(let choice):
+            return "“\(choice.text)”: breathe on the next beat to say it, hold to go back"
+        case .reset:
+            return "Back to the first beat"
+        case .round(_, let page, _) where page > 0 && game.started:
+            return "New words: breathe or hold on each beat"
+        default:
+            return nil
+        }
+    }
+
+    static func beatName(_ symbol: BeatSymbol) -> String {
+        switch symbol {
+        case .breath: "breath"
+        case .hold: "hold"
+        case .inhale: "inhale"
+        case .exhale: "exhale"
+        case .neutral: "unclear, beat repeats"
         }
     }
 

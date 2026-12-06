@@ -20,7 +20,7 @@ struct GameView: View {
     var body: some View {
         VStack(spacing: 14) {
             header
-            waves
+            board
                 .frame(minHeight: 240, maxHeight: .infinity)
                 .overlay { if game.confirmScan { ConfirmScan(game: game) } }
                 .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming) }
@@ -37,10 +37,16 @@ struct GameView: View {
         .onDisappear { game.cancelPress() }
     }
 
+    /// Cross-off's options and beats, or the wave lines.
+    @ViewBuilder
+    private var board: some View {
+        if game.isCrossOff { CrossOffView(game: game) } else { waves }
+    }
+
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Word Waves").font(.title2.bold())
+                Text(game.isCrossOff ? "Cross-off" : "Word Waves").font(.title2.bold())
                 if game.isReplyRound { replyTag }
                 if let warning = game.signalWarning {
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
@@ -200,8 +206,12 @@ struct GameView: View {
                 Toggle("Challenge (score a target word)", isOn: $game.challenge)
                 Toggle("8 words a round (3 breaths)", isOn: $game.eightWords)
                 Picker("Pick by", selection: $game.select) {
+                    Text("Cross-off: breathe or hold each beat").tag(SelectMode.crossoff)
                     Text("Scan: one breath on the lit word").tag(SelectMode.scan)
                     Text("Pattern: breathe the word's line").tag(SelectMode.code)
+                }
+                if game.isCrossOff {
+                    Toggle("Inhale / exhale (experimental)", isOn: $game.inhaleExhale)
                 }
                 Toggle("Band starts from last time", isOn: $game.useProfile)
                 if game.useProfile {
@@ -228,10 +238,12 @@ struct GameView: View {
         switch game.input {
         case .hold:
             let scan = game.select == .scan && !game.waitingForStart
+            let crossOff = game.isCrossOff && !game.waitingForStart
             let text = game.held.map { held in
-                scan ? String(format: "Breathing in %.1f s", held)
+                crossOff && game.inhaleExhale ? String(format: "Pressed %.1f s → %@", held, held < game.longFrom ? "inhale" : "exhale")
+                    : scan || crossOff ? String(format: "Breathing in %.1f s", held)
                     : String(format: "Breathing in %.1f s → %@", held, held < game.longFrom ? "short" : "long")
-            } ?? (scan ? "Press while your word is lit" : "Hold while you breathe in")
+            } ?? (scan ? "Press while your word is lit" : crossOff ? "Press to breathe on this beat" : "Hold while you breathe in")
             RoundedRectangle(cornerRadius: 18)
                 .fill(pressing ? Color.orange.opacity(0.85) : Color.white.opacity(0.1))
                 .overlay(Text(text).font(.headline.monospacedDigit()))
@@ -246,7 +258,10 @@ struct GameView: View {
                 .onChange(of: pressing) { _, isPressing in
                     if isPressing { game.pressBegan() } else { game.cancelPress() }
                 }
-            Text(scan ? "Any length picks: the word lit when you pressed."
+            Text(crossOff ? (game.inhaleExhale
+                             ? String(format: "A short press is an inhale, %.1f s or more an exhale; no press repeats the beat.", game.longFrom)
+                             : "A press in a beat is a breath (B); no press is a hold (H). 9 s or more takes back a beat.")
+                 : scan ? "Any length picks: the word lit when you pressed."
                  : String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -426,6 +441,7 @@ private struct StartGuide: View {
             Text(game.startedByBreath ? "You did it!" : "Started")
                 .font(.largeTitle.bold())
             Text(game.settling ? "Breaths count once the band settles"
+                 : game.isCrossOff ? "Now breathe or hold on each beat"
                  : game.select == .scan ? "Now breathe once when your \(game.isReplyRound ? "reply" : "word") lights up"
                  : game.isReplyRound ? "Now breathe the line of your reply" : "Now breathe the line of the word you want")
                 .font(.headline)

@@ -105,6 +105,7 @@ final class BridgeModel {
         game.buzzBand = { [weak self] in self?.buzz() }
         game.cueBandStart = { [weak self] in self?.cueStart() }
         game.sendToMac = { [weak self] in self?.link?.send($0) }
+        game.suggestedReplies = { [weak self] in self?.conversation.exchange?.cards?.map(\.text) ?? [] }
         conversation.sendToMac = { [weak self] in self?.link?.send($0) }
         conversation.isLinked = { [weak self] in self?.macConnected == true }
     }
