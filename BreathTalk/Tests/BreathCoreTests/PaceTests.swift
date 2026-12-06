@@ -149,6 +149,24 @@ import Testing
         #expect(fit(.ppgBeats, samples, line) == nil, "no PPG in these samples")
     }
 
+    @Test func paceReportHasAFusedRow() throws {
+        let line = timeline()
+        // Beats that follow the lungs, and a PPG whose pulse swells with them: the fused row follows, and the pulse
+        // earns a share of it.
+        var samples = ppg(line, lag: 0.3, baseline: 0, swell: 0.4)
+        var t = line.start! - 5
+        while t < line.end! + 6 {
+            let interval = 60 / (66 + 12 * (line.volume(at: t - 1.2) ?? 0))
+            t += interval
+            samples.append(.bbi(time: t, ms: interval * 1000))
+        }
+        let report = try #require(PaceReport.make(samples: samples, timeline: line))
+        let fused = try #require(report.rows.last)
+        #expect(fused.name == "fused")
+        #expect(try #require(fused.fit).r > 0.8)
+        #expect(try #require(report.fusion).meanShare(.pulse) > 0.05)
+    }
+
     // MARK: The report
 
     private func row(_ name: String, r: Double, lag: Double, holdKept: Double?) -> PaceReport.Row {

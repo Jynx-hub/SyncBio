@@ -39,8 +39,11 @@ public struct PaceReport: Sendable {
     public static let holdKeeps = 0.6
 
     public var timeline: PaceTimeline
-    /// One row per signal in `BreathSignals.Kind` order, then the best averaged pair if any pair was worth trying.
+    /// One row per signal in `BreathSignals.Kind` order, then the best averaged pair if any pair was worth trying,
+    /// then the fused signal.
     public var rows: [Row]
+    /// How the fused row was made: each channel's share.
+    public var fusion: RespiratoryFusion.Summary?
 
     public static func make(samples: [SensorSample], timeline: PaceTimeline) -> PaceReport? {
         guard let start = timeline.start, let end = timeline.end, let paced = timeline.pacedStart else { return nil }
@@ -50,7 +53,10 @@ public struct PaceReport: Sendable {
                 coverage: series.coverage(from: paced, to: end))
         }
         if let pair = bestPair(rows, timeline: timeline, maxLag: maxLag) { rows.append(pair) }
-        return PaceReport(timeline: timeline, rows: rows)
+        let fused = BreathSignals.fused(samples, from: start, to: end + maxLag)
+        rows.append(Row(name: "fused", series: fused.series, fit: PaceFit.fit(fused.series, timeline: timeline, maxLag: maxLag),
+                        coverage: fused.series.coverage(from: paced, to: end)))
+        return PaceReport(timeline: timeline, rows: rows, fusion: fused.summary)
     }
 
     /// The best of each pair of signals that both follow a little, each read as a level and averaged as they arrive

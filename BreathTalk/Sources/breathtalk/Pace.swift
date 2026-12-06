@@ -79,10 +79,26 @@ enum PaceCommand {
             throw CLIError("\(url.lastPathComponent): the cues never got past the opening rest")
         }
         print(summary(report, name: url.lastPathComponent), terminator: "")
+        print(fusionCheck(report, records: records))
         if let csv {
             try table(report).write(toFile: csv, atomically: true, encoding: .utf8)
             print("wrote \(csv)")
         }
+    }
+
+    /// The fused row's channel shares, and its breathing rate against the band's own (`rr`), a slow sanity check.
+    static func fusionCheck(_ report: PaceReport, records: [SessionLog.Record]) -> String {
+        var lines = ["", report.fusion.map { "\($0)" } ?? "fusion: no points"]
+        let rates = records.compactMap { if case .rr(_, let perMinute) = $0.message { Double(perMinute) } else { nil } }
+        let fused = report.rows.last { $0.name == "fused" }
+        let timeline = report.timeline
+        let fusedRate = fused.flatMap { row in
+            timeline.pacedStart.flatMap { from in timeline.end.flatMap { BreathSignals.breathsPerMinute(row.series, from: from, to: $0) } }
+        }
+        let band = RobustStats.median(rates).map { String(format: "%.0f", $0) } ?? "–"
+        let ours = fusedRate.map { String(format: "%.1f", $0) } ?? "–"
+        lines.append("breathing rate: band rr median \(band)/min (\(rates.count) readings), fused trace \(ours)/min")
+        return lines.joined(separator: "\n")
     }
 
     static func summary(_ report: PaceReport, name: String) -> String {
