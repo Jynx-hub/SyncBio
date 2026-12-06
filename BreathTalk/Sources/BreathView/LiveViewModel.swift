@@ -163,6 +163,7 @@ public final class LiveViewModel {
             score: ViewScore(hits: score.hits, misses: score.misses, streak: score.streak, bestStreak: score.bestStreak,
                              secondsPerWord: score.secondsPerWord),
             stepRemaining: game.stepRemaining(now: engine.now), refreshRemaining: game.refreshRemaining(now: engine.now))
+            .scanning(game, now: engine.now)
     }
 
     private func record(_ t: Double, _ kind: String, _ text: String) {
@@ -197,5 +198,19 @@ public enum QualityScore {
         }
         let capped = (beatAge ?? 0) > staleSeconds ? min(base, 10) : base
         return Int(capped.rounded())
+    }
+}
+
+extension ViewGame {
+    /// The scan fields, filled in scan mode only.
+    func scanning(_ game: WaveGame, now: Double) -> ViewGame {
+        guard let cursor = game.cursor else { return self }
+        var view = self
+        view.select = SelectMode.scan.rawValue
+        view.lit = game.scanLit
+        view.litRemaining = game.scanStepRemaining(now: now)
+        view.dwell = cursor.dwell
+        view.confirm = game.isConfirmScan ? ScanCursor.confirmLabels : nil
+        return view
     }
 }

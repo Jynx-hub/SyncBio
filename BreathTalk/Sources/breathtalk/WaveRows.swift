@@ -39,6 +39,14 @@ enum WaveRows {
     static func rows(_ engine: BreathTalkEngine, style: (bold: String, dim: String, green: String, yellow: String, reset: String)) -> [String] {
         let game = engine.game
         guard !game.choices.isEmpty else { return ["        \(style.dim)dealing words…\(style.reset)"] }
+        if game.isConfirmScan, let lit = game.scanLit {
+            // Scan mode, the ball reached a reply: Say it or Back.
+            let reply = game.previewed.map { game.choices[$0].text } ?? ""
+            return ["      \(style.dim)reply\(style.reset)  \(style.bold)\(reply)\(style.reset)"]
+                + ScanCursor.confirmLabels.enumerated().map { i, label in
+                    i == lit ? "      \(style.yellow)▶ \(style.bold)\(label)\(style.reset)" : "        \(style.dim)\(label)\(style.reset)"
+                }
+        }
         let remaining = Set(game.remaining)
         let ball = engine.ball
         let lines = game.choices.map { line($0.pattern) }
@@ -59,7 +67,8 @@ enum WaveRows {
             if let at = ballAt { cells[at] = "●" }
             let color = live ? style.green : style.dim
             let wave = cells.map { $0 == "●" ? "\(style.reset)\(style.bold)●\(style.reset)\(color)" : String($0) }.joined()
-            let marker = i == game.target ? "\(style.yellow)▸\(style.reset) " : "  "
+            let marker = i == game.scanLit ? "\(style.yellow)▶\(style.reset) "
+                : i == game.target ? "\(style.yellow)▸\(style.reset) " : "  "
             let word = choice.text.padding(toLength: wordWidth, withPad: " ", startingAt: 0)
             let label = live ? "\(style.bold)\(word)\(style.reset)" : "\(style.dim)\(word)\(style.reset)"
             return "      \(marker)\(color)\(wave)\(style.reset)  \(label)  \(style.dim)\(Describe.pattern(choice.pattern))\(style.reset)"
