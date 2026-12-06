@@ -12,6 +12,20 @@ extension BreathTalkEngine {
         return detector.isLate ? nil : detector.pendingSince
     }
 
+    /// Peaks are in σ of the warm-up's noise level; the minimum peak is judged against that σ held to
+    /// `crossOffSigmaCap`, so an inflated warm-up σ can't put it out of reach. 1 when σ is at or under the cap.
+    var crossOffPeakScale: Double {
+        guard let sigma = pipeline.detector.sigma, sigma > config.crossOffSigmaCap else { return 1 }
+        return sigma / config.crossOffSigmaCap
+    }
+
+    /// The forming breath has risen far enough to pass the minimum peak (so it can count). True with no minimum.
+    var crossOffFormingIsBig: Bool {
+        guard let min = config.crossOffMinPeak, inhaleStartedAt == nil else { return true }
+        guard let sigma = pipeline.detector.sigma, let rise = pipeline.detector.pendingPeakBpm else { return false }
+        return rise / sigma * crossOffPeakScale >= min
+    }
+
     /// EXPERIMENTAL inhale/exhale: the shown trace in breath thresholds, at the time it shows (`traceDelay` back).
     /// Heart rate falling below baseline (an exhale and hold) reads under zero. Nil while heart rate falls back after a
     /// breath that counted, so that tail isn't taken for an exhale, and on timed input.
@@ -31,13 +45,13 @@ extension BreathTalkEngine {
 
     /// Cross-off: the options a B in the forming breath's beat would keep, while one is forming. Display only.
     public var crossOffReading: Set<Int>? {
-        guard isCrossOff else { return nil }
+        guard isCrossOff, crossOffFormingIsBig else { return nil }
         return game.crossOffReading(formingSince: crossOffForming)
     }
 
     /// Cross-off: the code beat (from 0) the forming breath is being read for.
     public var crossOffReadingBeat: Int? {
-        guard isCrossOff, let window = game.crossOffReadingWindow(formingSince: crossOffForming) else { return nil }
+        guard isCrossOff, crossOffFormingIsBig, let window = game.crossOffReadingWindow(formingSince: crossOffForming) else { return nil }
         return game.crossOffBeat(window: window)
     }
 

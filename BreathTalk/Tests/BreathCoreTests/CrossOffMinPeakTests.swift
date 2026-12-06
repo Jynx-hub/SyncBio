@@ -110,4 +110,32 @@ import Testing
         #expect(plain.watch.weakCoverage == 0.4)
         #expect(plain.gameTiming.beatSeconds == 6)
     }
+
+    /// On 2026-12-06 a warm-up froze σ at 16 bpm (the other runs: 5–8). 6σ was then beyond any breath, every breath
+    /// read as small, and nothing counted. The minimum peak is judged against σ held to `crossOffSigmaCap`.
+    @Test func anInflatedWarmUpSigmaCannotPutTheMinimumOutOfReach() {
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        config.game.select = .crossoff
+        config.crossOffMinPeak = 6
+        config.detector.fixedSigma = 16
+        let noisy = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        // 3.2σ of 16 is as big as 6.4σ of the capped 8.
+        #expect(started(noisy.handle(band(10, peak: 3.2))))
+        let small = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        #expect(self.small(small.handle(band(10, peak: 2.0))), "2σ of 16 is 4σ of the capped 8: still small")
+        // Under the cap, σ is used as it is.
+        config.detector.fixedSigma = 6
+        let calm = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        #expect(self.small(calm.handle(band(10, peak: 3.2))))
+        #expect(calm.crossOffPeakScale == 1 && noisy.crossOffPeakScale == 2)
+    }
+
+    @Test func nothingIsReadingUntilTheFormingBreathIsBigEnough() {
+        let engine = engine(minPeak: 6)
+        _ = engine.handle(band(10, peak: 9))
+        #expect(!engine.crossOffFormingIsBig, "nothing is forming")
+        #expect(engine.crossOffReading == nil && engine.crossOffReadingBeat == nil)
+        #expect(self.engine(minPeak: nil).crossOffFormingIsBig, "no minimum: every forming breath reads")
+    }
 }
