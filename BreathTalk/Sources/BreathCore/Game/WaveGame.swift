@@ -97,8 +97,9 @@ public struct WaveGame: Sendable {
         public var scanCycles = 2
         /// Cross-off: seconds per beat, and how long after a beat closes a breath that began in it may still show up
         /// (heart rate shows a breath a few seconds after the inhale starts). The beat holds while a breath that began
-        /// in it may be forming.
-        public var beatSeconds = 5.0
+        /// in it may be forming. 6 s: in `sim`, 5 s beats merged a breath in one beat with one in the next (heart rate
+        /// is still falling from the first), 26/32 picks right against 31/32 at 6 s.
+        public var beatSeconds = 6.0
         public var beatGrace = 3.0
         /// Cross-off: how far before a breath's detected start to look up its beat. Smaller than scan's: the player
         /// breathes just after a beat opens, so a long lookback would push those breaths into the beat before.
@@ -115,7 +116,7 @@ public struct WaveGame: Sendable {
         public static let heartRate = Timing(stepTimeout: 16, refreshAfter: 15)
         /// The band's once-a-second heart rate shows every breath ~4 s later (Morse's gaps are 12 s / 24 s here).
         public static let perSecondHeartRate = Timing(stepTimeout: 24, refreshAfter: 22).scan(dwell: 6, lookback: 3)
-            .beat(seconds: 6, grace: 4.5, lookback: 1)
+            .beat(seconds: 7, grace: 4.5, lookback: 1)
         /// Breaths timed directly (spacebar, hold button): no detection lag.
         public static let direct = Timing(stepTimeout: 10, refreshAfter: 10).scan(dwell: 2.5, lookback: 0.3)
             .beat(seconds: 3, grace: 0.5, lookback: 0)

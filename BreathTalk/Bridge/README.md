@@ -49,6 +49,7 @@ The **Game** tab plays the wave game right on the phone, with no Mac needed. Eac
 
 - **Band (the default):** tap **Start streaming the band** (pair it on the Bridge tab first), breathe normally until the ring finishes settling. When it does, the band lights green and pulses and the card flashes **Go**: breathe the lines from there, or press Go while it settles (breaths count once settling ends). Beats still go to the Mac if one is linked.
 - **Hold to breathe:** still in the Input menu. Press while you breathe in and let go. Under 3.5 s is short, longer is long. It works without a band and in the simulator.
+- **Cross-off (the default pick mode):** the options are listed with a code of beats (B = breathe, H = hold), and a strip pulses through each beat. Breathe or hold in each beat; options whose code doesn't match are struck through, and the last one left is spoken. **Undo beat**, **Reset** and **More words** sit under the list. The options are the Conversation tab's reply cards first, then Yes / No / Help / Water / Thank you / Pain / Bathroom / I love you. Sitting still says the last option once, then waits for Go or a deep breath. See "Cross-off" in `../README.md`. Pick by › Scan or Pattern switches back to the other modes, and **Inhale / exhale (experimental)** guesses breathing direction from heart rate.
 - **Options** (slider icon): **Challenge** marks one word per round as the target and keeps score, without changing the saved vocabulary. **8 words a round** uses 3 breaths a word.
 - **AI replies:** with the phone linked to `breathtalk live` and Ryan's reply server running on the Mac (`cd breathcode && python3 breath_language_server.py`, add `--live-ai` for the AI; without it `/suggest` serves offline rule cards), a caregiver's question (`/suggest`, `/listen`, or a manual `/menu`) becomes the next round once no word is part-way. The card gets a green frame and "Reply to …", and each reply sits on its own two-breath line. Two breaths make the ball's reply glow. A **short** third breath says it; a **long** one cancels and you can pick again. The reply server decides each step, and the Mac relays it. If the Mac goes away the round ends with nothing said. Challenge mode never shows replies. See `docs/project/hybrid-mode-demo.md`.
 
@@ -88,6 +89,7 @@ The app remembers which tab was open.
 | `Sources/PhraseBoardView.swift` | The Bridge tab's Talk and Phrase board sections, from the Mac's `board` and `screen` messages |
 | `Sources/GameModel.swift` | The Game tab's engine on the phone: band streams or the hold button in, words spoken, band buzzed, AI reply rounds relayed by the Mac |
 | `Sources/GameView.swift` | The Game tab: wave lines on a Canvas, the ball, the countdown ring, the hold button |
+| `Sources/CrossOffView.swift` | The Game tab in cross-off mode: options with beat codes, crossed off as beats are judged, the beat strip, Undo beat / Reset |
 | `Config/` | Signing (your team goes in the gitignored `Signing.local.xcconfig`) |
 | `Typecheck/` | A stand-in for the SDK's published interface, so `typecheck.sh` can check the sources on a Mac without Xcode |
 

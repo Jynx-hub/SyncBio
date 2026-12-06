@@ -286,7 +286,8 @@ extension WaveGame {
     /// verdict; nil otherwise. The code beat it maps to is `crossOffBeat(window:)`.
     public func crossOffReadingWindow(formingSince: Double?) -> Int? {
         guard let round = crossOff, !round.isComplete, let since = formingSince,
-              let window = round.clock.window(at: since - timing.beatLookback), window >= round.judging else { return nil }
+              let window = round.clock.window(at: since - timing.beatLookback), window >= round.judging,
+              round.input.count + (window - round.judging) < round.needed else { return nil }
         return window
     }
 

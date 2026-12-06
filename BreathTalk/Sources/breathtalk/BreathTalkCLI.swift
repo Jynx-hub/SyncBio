@@ -49,7 +49,7 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
                    crossoff: a steady beat; each beat, breathe (B) or hold (H). Options whose code doesn't match are
                    crossed off until one is left (4 options = 2 beats, 8 = 3). Doing nothing (all H) picks the last
                    option once, then the game waits for a start again
-  --beat S         crossoff: seconds per beat (default 5 on beats, 6 on --signal hr, 3 on keys)
+  --beat S         crossoff: seconds per beat (default 6 on beats, 7 on --signal hr, 3 on keys)
   --inhale-exhale  crossoff, EXPERIMENTAL: beats read inhale (I) or exhale (E), guessed from heart rate; a beat with
                    neither repeats
   Enter            One deep breath starts the game; Enter (Return) does the same without one, like the phone's Go
