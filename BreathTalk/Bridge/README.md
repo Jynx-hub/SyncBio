@@ -52,6 +52,19 @@ The **Game** tab plays the wave game right on the phone, with no Mac needed. Eac
 - **Options** (slider icon): **Challenge** marks one word per round as the target and keeps score, without changing the saved vocabulary. **8 words a round** uses 3 breaths a word.
 - **AI replies:** with the phone linked to `breathtalk live` and Ryan's reply server running on the Mac (`cd breathcode && python3 breath_language_server.py`, add `--live-ai` for the AI; without it `/suggest` serves offline rule cards), a caregiver's question (`/suggest`, `/listen`, or a manual `/menu`) becomes the next round once no word is part-way. The card gets a green frame and "Reply to …", and each reply sits on its own two-breath line. Two breaths make the ball's reply glow. A **short** third breath says it; a **long** one cancels and you can pick again. The reply server decides each step, and the Mac relays it. If the Mac goes away the round ends with nothing said. Challenge mode never shows replies. See `docs/project/hybrid-mode-demo.md`.
 
+## The Conversation tab (reply cards for a caregiver's question)
+
+Someone talks to the user, and the user answers by breath. Audio is sent to OpenAI on the Mac for transcription.
+
+1. On the Mac, run the reply server for the phone: `cd breathcode && python3 breath_language_server.py --live-ai --phone-host 100.81.217.63`. Also run `breathtalk live`, linked to the phone as usual, for breath picks.
+2. In the tab's **Setup**, the reply server should read `100.81.217.63:8765` (the default). The phone needs Tailscale on.
+3. Tap **record** and let them ask, e.g. "Do you want water or juice?". Recording stops after 1.5 s of quiet, or tap again to stop. You can also type the question instead.
+4. Up to four cards appear, each with its breaths drawn: `• •`, `• —`, `— •`, `— —`. Offline rule cards come first; AI cards may replace them a moment later, and the tab says so.
+5. Breathe a card's code on the band, then **one short breath** to say it (a long one goes back). The card turns yellow on the preview and green when said, and the phone speaks it. Breaths only count while cards are up, and there's no scanning in this tab.
+6. No band? Tap **Tap to pick (no band)** under a card, or turn on the short/long test buttons in Setup.
+
+If the Mac can't be reached, the phone shows its own rule cards for a typed question. Taps still say the reply, but the Mac doesn't log it then. Don't have a Word Waves round open on the Game tab at the same time: it holds the server's menu, and the conversation cards become tap-only.
+
 The app remembers which tab was open.
 
 ## If something's off
@@ -70,6 +83,8 @@ The app remembers which tab was open.
 | `project.yml` | xcodegen spec: SDK pinned at exactly 7.0.0, plus this repo's `BreathLink` and `BreathCore` packages |
 | `Sources/BridgeModel.swift` | Mac link, SDK sign-in, pairing, recording, stream forwarding (`bbi`, `ppg`, `snr`, `hr`, `rr`), band/app events, buzz |
 | `Sources/BridgeView.swift` | The Bridge tab |
+| `Sources/ConversationModel.swift`, `ConversationView.swift` | The Conversation tab: record, cards, breath and tap picks, phone TTS, Documents log |
+| `Sources/ConversationAudio.swift`, `ConversationClient.swift` | Mic recording with `SilenceEndpointer` (BreathCore), phone voice, HTTP to the reply server |
 | `Sources/PhraseBoardView.swift` | The Bridge tab's Talk and Phrase board sections, from the Mac's `board` and `screen` messages |
 | `Sources/GameModel.swift` | The Game tab's engine on the phone: band streams or the hold button in, words spoken, band buzzed, AI reply rounds relayed by the Mac |
 | `Sources/GameView.swift` | The Game tab: wave lines on a Canvas, the ball, the countdown ring, the hold button |

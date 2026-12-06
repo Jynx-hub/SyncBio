@@ -55,6 +55,13 @@ targets:
         NSBluetoothAlwaysUsageDescription: BreathTalk Bridge uses Bluetooth to connect to your Sensor Bio band.
         NSBluetoothPeripheralUsageDescription: BreathTalk Bridge uses Bluetooth to connect to your Sensor Bio band.
         NSLocalNetworkUsageDescription: BreathTalk Bridge sends your band's heartbeat timing to BreathTalk on your Mac over Wi-Fi.
+        # The Conversation tab records the person talking to the user.
+        NSMicrophoneUsageDescription: BreathTalk Bridge records the person talking to you so the Mac can suggest replies. Audio is sent to OpenAI on the Mac for transcription.
+        # The Conversation tab talks plain HTTP to the reply server on the Mac (its Tailscale address, 100.x).
+        NSAppTransportSecurity:
+          # Hackathon demo: plain HTTP to the Mac's Tailscale IP (100.x). iOS ignores
+          # NSAllowsArbitraryLoads while NSAllowsLocalNetworking is also set, so only this key.
+          NSAllowsArbitraryLoads: true
         # Without this, iOS refuses to browse for the Mac.
         NSBonjourServices:
           - _breathtalk._tcp

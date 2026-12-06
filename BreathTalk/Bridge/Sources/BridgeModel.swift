@@ -77,6 +77,8 @@ final class BridgeModel {
 
     /// The Game tab's wave game, on the same band streams the Mac gets (or the hold button).
     let game = GameModel()
+    /// The Conversation tab: record the caregiver, reply cards from the Mac, picked by breath code or tap.
+    let conversation = ConversationModel()
 
     @ObservationIgnored private let forwarder = Forwarder()
     @ObservationIgnored private var link: BridgeClient?
@@ -103,6 +105,8 @@ final class BridgeModel {
         game.buzzBand = { [weak self] in self?.buzz() }
         game.cueBandStart = { [weak self] in self?.cueStart() }
         game.sendToMac = { [weak self] in self?.link?.send($0) }
+        conversation.sendToMac = { [weak self] in self?.link?.send($0) }
+        conversation.isLinked = { [weak self] in self?.macConnected == true }
     }
 
     /// Every scene-phase change. Each is sent to the Mac as an event, so `breathtalk inspect` can line gaps up with it.
@@ -186,6 +190,7 @@ final class BridgeModel {
             countdownFrom = nil
             // No relay, so no reply server: a reply round can't be confirmed.
             game.linkLost()
+            conversation.linkLost()
             if signingIn {
                 signingIn = false
                 wantsToken = true
@@ -212,7 +217,7 @@ final class BridgeModel {
                 }
                 screen = state
             case .reply(let state):
-                game.reply(state)
+                if conversation.claims(state) { conversation.reply(state) } else { game.reply(state) }
             case .refused(let reason):
                 // Stop retrying with the same code; editing it (or tapping Reconnect) starts again.
                 link?.stop()
@@ -402,6 +407,12 @@ final class BridgeModel {
         sensorBio.ppg.receive(on: main).sink { game.band(.ppg(t: $0.0, value: Double($0.1))) }.store(in: &subscriptions)
         sensorBio.snr.receive(on: main).sink { game.band(.snr(t: Int64($0.0), db: Double($0.1))) }.store(in: &subscriptions)
         sensorBio.hr.receive(on: main).sink { game.band(.hr(t: Int64($0.0), bpm: $0.1)) }.store(in: &subscriptions)
+        // And the Conversation tab's own breath reader, for picking reply cards by code.
+        let conversation = conversation
+        sensorBio.bbi.receive(on: main).sink { conversation.band(.bbi(t: $0.0, ms: $0.1)) }.store(in: &subscriptions)
+        sensorBio.ppg.receive(on: main).sink { conversation.band(.ppg(t: $0.0, value: Double($0.1))) }.store(in: &subscriptions)
+        sensorBio.snr.receive(on: main).sink { conversation.band(.snr(t: Int64($0.0), db: Double($0.1))) }.store(in: &subscriptions)
+        sensorBio.hr.receive(on: main).sink { conversation.band(.hr(t: Int64($0.0), bpm: $0.1)) }.store(in: &subscriptions)
 
         sensorBio.$session.receive(on: main)
             .sink { [weak self] session in self?.signedIn = session != nil; self?.sendStatus() }
