@@ -74,6 +74,8 @@ public final class LiveViewModel {
             return LiveViewMessage("speak", ViewText(t: t, text: spoken))
         case .effect(.buzz):
             return nil
+        case .effect(.cueStart):
+            return note("settled, start breathing", engine: engine)
         case .signalChanged(let signal):
             record(t, "signal", "source → \(signal.rawValue)")
             return LiveViewMessage("signal", ViewSignal(t: t, source: signal.rawValue))

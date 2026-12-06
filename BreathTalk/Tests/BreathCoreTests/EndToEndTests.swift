@@ -40,6 +40,39 @@ import Testing
         #expect(spoken(events, config: .directInput) == ["I need water"])
     }
 
+    @Test(arguments: [BreathTalkEngine.Mode.morse, .game])
+    func theBandCuesTheStartOnceItSettles(mode: BreathTalkEngine.Mode) throws {
+        let simulation = try BreathSimulation.run(script: "HI", seed: 1)
+        var config = BreathTalkEngine.Config()
+        config.mode = mode
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        var cues: [Double] = [], firstBreath: Double?
+        for event in simulation.events {
+            let wasSettling = engine.pipeline.detector.sigma == nil
+            for output in engine.handle(event) {
+                if output == .effect(.cueStart) {
+                    #expect(wasSettling && !engine.isSettling, "the cue comes on the sample that ends settling")
+                    cues.append(engine.now)
+                }
+                if case .symbol = output, firstBreath == nil { firstBreath = engine.now }
+            }
+        }
+        #expect(cues.count == 1)
+        let start = try #require(simulation.events.first.map(Playback.time(of:)))
+        #expect(try #require(cues.first) - start >= engine.pipeline.detector.config.settleSeconds)
+        #expect(try #require(cues.first) <= (try #require(firstBreath)))
+    }
+
+    @Test func nothingToSettleNoCue() {
+        var config = BreathTalkEngine.Config()
+        config.detector.fixedSigma = 1
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        let outputs = (0..<600).flatMap { engine.handle(.sample(.hr(time: Double($0) * 0.1, bpm: 70))) }
+        #expect(!outputs.contains(.effect(.cueStart)))
+        let timed = BreathTalkEngine(config: .directInput, composer: Composer(store: InMemoryVocabularyStore()))
+        #expect(!(0..<600).flatMap { timed.handle(.tick(Double($0) * 0.1)) }.contains(.effect(.cueStart)))
+    }
+
     @Test func replayRunsTheSameEngine() throws {
         let simulation = try BreathSimulation.run(script: "HI", seed: 1)
         let samples = simulation.events.compactMap { if case .sample(let s) = $0 { s } else { nil } }

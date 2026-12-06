@@ -162,6 +162,8 @@ enum FakeBridge {
             case .message(.buzz):
                 state.buzzed()
                 print("\(stamp()) buzz (the Mac confirmed a letter, or a word in the wave game)")
+            case .message(.cueStart):
+                print("\(stamp()) cue start (the Mac settled: the band lights green and pulses)")
             case .message(.refused(let reason)):
                 state.refusal = reason
             case .message(.board(let phrases, _)):

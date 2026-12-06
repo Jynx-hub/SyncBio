@@ -35,6 +35,8 @@ final class GameModel {
     }
     /// Buzzes the band when a word is picked (set by the Bridge, which holds the band).
     @ObservationIgnored var buzzBand: () -> Void = {}
+    /// Lights and pulses the band once it has settled, to say "start" (set by the Bridge).
+    @ObservationIgnored var cueBandStart: () -> Void = {}
 
     // What the screen shows, copied from the engine after every event.
     private(set) var choices: [WaveChoice] = []
@@ -55,6 +57,8 @@ final class GameModel {
     /// Seconds held so far, while the hold button is down.
     private(set) var held: Double?
     private(set) var bandSamples = 0
+    /// When the band settled and the start was cued, so the screen can flash it too.
+    private(set) var cuedAt: Date?
 
     @ObservationIgnored private var engine: BreathTalkEngine
     @ObservationIgnored private var session = LiveSession()
@@ -97,6 +101,7 @@ final class GameModel {
         engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, store: store)
         session = LiveSession()
         heldSince = nil
+        cuedAt = nil
         message = input == .band ? "Breathe normally while the band settles" : "Hold for each breath: short, or long"
         handle(.tick(now))
     }
@@ -141,6 +146,10 @@ final class GameModel {
             switch output {
             case .effect(.speak(let text)): speak(text)
             case .effect(.buzz): buzzBand()
+            case .effect(.cueStart):
+                cueBandStart()
+                cuedAt = Date()
+                message = "Go: breathe the line of the word you want"
             case .game(let event):
                 if case .round = event {
                     roundSerial += 1

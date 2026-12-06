@@ -101,6 +101,7 @@ final class BridgeModel {
         linkCode = defaults.string(forKey: "linkCode") ?? ""
         buzzIntensity = defaults.object(forKey: "buzzIntensity") as? Int ?? 50
         game.buzzBand = { [weak self] in self?.buzz() }
+        game.cueBandStart = { [weak self] in self?.cueStart() }
     }
 
     /// Every scene-phase change. Each is sent to the Mac as an event, so `breathtalk inspect` can line gaps up with it.
@@ -195,6 +196,8 @@ final class BridgeModel {
                 note("The Mac couldn't get a sign-in token: \(reason)")
             case .buzz(let seconds):
                 buzz(seconds: seconds)
+            case .cueStart:
+                cueStart()
             case .board(let phrases, let emergency):
                 board = phrases
                 self.emergency = emergency
@@ -349,6 +352,26 @@ final class BridgeModel {
                 try await sensorBio.hapticMotor(pulse: false, intensity: intensity, for: max(1, seconds))
             } catch {
                 note("Buzz failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Tells the wearer to start breathing: the band lights green and pulses, unlike the steady buzz that confirms a word.
+    /// The two run side by side, so a light the band refuses doesn't hold up the pulse.
+    func cueStart() {
+        let intensity = buzzIntensity
+        Task {
+            do {
+                try await sensorBio.userLED(green: true, for: 3)
+            } catch {
+                note("Start light failed: \(error.localizedDescription)")
+            }
+        }
+        Task {
+            do {
+                try await sensorBio.hapticMotor(pulse: true, intensity: intensity, for: 2)
+            } catch {
+                note("Start buzz failed: \(error.localizedDescription)")
             }
         }
     }

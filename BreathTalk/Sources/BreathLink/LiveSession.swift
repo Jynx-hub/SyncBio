@@ -153,7 +153,7 @@ public struct LiveSession: Sendable {
         case .rr(_, let perMinute):
             rrSamples += 1
             lastRR = perMinute
-        case .needToken, .note, .token, .tokenFailed, .buzz, .refused, .board, .screen, .unknown:
+        case .needToken, .note, .token, .tokenFailed, .buzz, .cueStart, .refused, .board, .screen, .unknown:
             break
         }
         return []

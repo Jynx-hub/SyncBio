@@ -43,6 +43,8 @@ public class SB_SDK: @unchecked Sendable {
     public func endPairing() {}
 
     public func hapticMotor(pulse: Bool = false, intensity: Int, for seconds: Int) async throws {}
+    public func userLED(red: Bool = false, green: Bool = false, blue: Bool = false, blink: Bool = false,
+                        for seconds: Int) async throws {}
 
     @MainActor public func recordActivity(activityName: String, minDuration: TimeInterval) async throws {}
     @MainActor public func recordMeditation(duration: TimeInterval, minDuration: TimeInterval, sessionName: String? = nil,

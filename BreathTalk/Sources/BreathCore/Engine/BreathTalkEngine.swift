@@ -150,12 +150,14 @@ public final class BreathTalkEngine {
             now = max(now, sample.time)
             sawSamples = true
             let source = pipeline.activeSignal
+            let wasSettling = pipeline.detector.sigma == nil
             let breaths = pipeline.ingest(sample)
             if let active = pipeline.activeSignal, active != source {
                 decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
                 game.timing = active == .hr ? config.perSecondHRGameTiming : config.gameTiming
                 out.append(.signalChanged(active))
             }
+            if wasSettling, pipeline.detector.sigma != nil { out.append(.effect(.cueStart)) }
             for breath in breaths { out += accept(breath) }
         case .breath(let breath):
             now = max(now, breath.end)

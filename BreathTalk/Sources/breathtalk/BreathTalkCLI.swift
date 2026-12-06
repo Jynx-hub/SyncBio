@@ -168,7 +168,8 @@ struct BreathTalkCLI {
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
             LiveCommands.quitOnQ { source.stop() }
-            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz,
+            try await play(source, config: config, options: &options, saveByDefault: true,
+                           buzz: source.buzz, cueStart: source.cueStart,
                            publish: { source.show(ScreenState(engine: $0, lastSpoken: $1),
                                                   board: BoardPhrase.board(for: $0.composer.vocabulary)) })
             Terminal.restore()
@@ -243,7 +244,7 @@ struct BreathTalkCLI {
 
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
-                     saveByDefault: Bool, buzz: (() -> Void)? = nil,
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil, cueStart: (() -> Void)? = nil,
                      publish: ((BreathTalkEngine, String?) -> Void)? = nil,
                      tag: String? = nil, speakByDefault: Bool = false) async throws -> BreathTalkEngine {
         // Silent by default for now (2026-12-05, Steven): words print as SPEAK lines. --speak says them out loud.
@@ -287,7 +288,7 @@ struct BreathTalkCLI {
             display = TeeDisplay(display, page, engine: engine, startNotes: ["live screen: \(url)"])
             server = started
         }
-        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, publish: publish).run(source)
+        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, cueStart: cueStart, publish: publish).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }

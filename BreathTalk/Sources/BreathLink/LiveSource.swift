@@ -120,6 +120,11 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         sendToPhone(.buzz(seconds: 1))
     }
 
+    /// Tells the user, through the band, that breaths can be found now.
+    public func cueStart() {
+        sendToPhone(.cueStart)
+    }
+
     /// Shows the talk screen and phrase board on the phone. Each is sent only when it changed, so a countdown sends
     /// about one message a second. Sent in the caller's order, so the phone never ends on an older screen.
     public func show(_ screen: ScreenState, board: [BoardPhrase]? = nil) {

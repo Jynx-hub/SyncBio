@@ -102,6 +102,16 @@ struct GameView: View {
                 context.fill(Path(ellipseIn: CGRect(x: point.x - halo, y: point.y - halo, width: 2 * halo, height: 2 * halo)),
                              with: .color(.white.opacity(0.16)))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18)), with: .color(.white))
+                // The band just settled: "Go" and a green frame fade out over 3 s, while the band lights green and pulses.
+                if let cued = game.cuedAt {
+                    let fade = 1 - min(1, max(0, timeline.date.timeIntervalSince(cued) / 3))
+                    if fade > 0 {
+                        let frame = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
+                        context.stroke(Path(roundedRect: frame, cornerRadius: 20), with: .color(.green.opacity(fade)), lineWidth: 4)
+                        context.draw(Text("Go").font(.system(size: 56, weight: .heavy)).foregroundStyle(.green.opacity(fade)),
+                                     at: CGPoint(x: size.width / 2, y: size.height / 2))
+                    }
+                }
             }
         }
         .background(

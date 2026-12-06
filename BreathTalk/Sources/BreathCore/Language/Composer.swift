@@ -5,6 +5,9 @@ public enum Effect: Sendable, Equatable {
     case speak(String)
     /// Buzz the band to confirm (a letter, or SOS).
     case buzz
+    /// Tell the user to start: the detector has settled, so breaths can be found from now on. The band lights green and
+    /// pulses, unlike the steady confirming buzz.
+    case cueStart
 }
 
 /// Builds words from decoded letters, speaks each one as soon as it finishes, and handles phrase shortcuts and

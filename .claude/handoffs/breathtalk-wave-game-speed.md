@@ -2,7 +2,7 @@
 
 **Status:** Phase 3 of 3 complete (Phases 1–2 committed in `4003e48`; Phase 3 uncommitted) · **Last updated:** 2026-12-05
 **Repo / branch:** `/Users/stevenortega/SyncBio` · `breathtalk` (last commit `4497f38`, not pushed)
-**Next up:** Steven checks the ball on a phone with the band streaming (Phase 3). Then commit through `ship` when he asks. Open item: the pre-existing LAN rate-limit issue (below).
+**Next up:** Steven checks the ball on a phone with the band streaming (Phase 3), and that the band lights green and pulses when settling ends (start cue, below). Then commit through `ship` when he asks. Open item: the pre-existing LAN rate-limit issue (below).
 **Background:** `.claude/handoffs/breathtalk-wave-game.md` covers how the game works (rounds of 4 words, each a 2-breath wave line, the ball moving along the lines that still match).
 
 ## Phases
@@ -11,6 +11,23 @@
 | 1 | **Faster:** count a breath at its peak; new words after 15 s instead of 25 s | ✅ done (each breath counts about 2 s sooner; steady-state words per minute unchanged, see the results) |
 | 2 | **Smoother:** iPhone ball glides and lines fade; terminal redraws at 20 Hz | ✅ done (simulator build and screenshots; the glide still needs a look on a device) |
 | 3 | **The ball follows the breath:** one height scale at rest and mid-breath, trace read 1.75 s back and interpolated, spring motion, breathing halo | ✅ done (tests, replay of real sessions, simulator build; band motion needs a device) |
+
+## Start cue: the band says "go" when settling ends (2026-12-05, uncommitted)
+**Why:** Steven asked for something on the band that signals the start. Before this, the 30 s settle ring ran out with no cue on the band or the screen.
+
+**Done**
+- **`Effect.cueStart`** (BreathCore): the engine emits it once, on the sample where the detector's σ is first set. It fires in both modes, never with `fixedSigma`, and never on timed input.
+- **Phone, Game tab, Band input:** `BridgeModel.cueStart()` runs `userLED(green: true, for: 3)` and `hapticMotor(pulse: true, for: 2)` side by side. The steady buzz still means a picked word. The card shows a green frame and "Go", fading over 3 s, and the header reads "Go: breathe the line of the word you want".
+- **Mac live path:** a new `BridgeMessage.cueStart` (wire type `cueStart`; an older Bridge ignores it). `Runner` sends it through `LiveSource.cueStart()`, and the Bridge runs the same light and pulse. The terminal, the web live screen and `fake-bridge` log "settled, start breathing".
+- **Docs:** `README.md` (wire protocol) and `Bridge/README.md` (Band input).
+
+**Verified by**
+- **`swift test`:** 224 pass. New: `theBandCuesTheStartOnceItSettles` (Morse and game: one cue, on the sample that ends settling, before the first breath) and `nothingToSettleNoCue`. `cueStart` was added to the wire round-trip test.
+- **`Bridge/Typecheck/typecheck.sh`:** passes.
+- **`xcodebuild`** against the real SDK, generic iOS Simulator: BUILD SUCCEEDED.
+- **Live link test:** `live --local --game --port 7568` with `fake-bridge "[..]"`. The fake bridge got `cue start` at 39.9 s, then the pick buzz at 51.2 s.
+
+**Open:** `userLED` has never run on the band. If the band rejects a light and a buzz at the same moment, the Bridge log shows "Start light failed" or "Start buzz failed".
 
 ## Phase 3: what was built (2026-12-05)
 **Why:** Steven asked for the ball to *be* his breathing and move more smoothly. With band input, the ball stepped about once a beat, because the trace arrives a beat at a time (`BeatResampler` emits all of a beat's 10 Hz grid points at once, and `hr` comes once a second) and `ball.height` read `trace.last`. At rest it showed only 25% of the trace, then jumped to 100% when a breath started forming.

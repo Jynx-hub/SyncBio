@@ -21,15 +21,18 @@ final class Runner {
     let display: Display
     /// Buzzes the band (live only).
     let buzz: (() -> Void)?
+    /// Cues the start on the band (live only).
+    let cueStart: (() -> Void)?
     /// Shows the engine's state somewhere else, with the last thing spoken (live: the phone's talk screen).
     let publish: ((BreathTalkEngine, String?) -> Void)?
 
     init(engine: BreathTalkEngine, speaker: Speaker, display: Display, buzz: (() -> Void)? = nil,
-         publish: ((BreathTalkEngine, String?) -> Void)? = nil) {
+         cueStart: (() -> Void)? = nil, publish: ((BreathTalkEngine, String?) -> Void)? = nil) {
         self.engine = engine
         self.speaker = speaker
         self.display = display
         self.buzz = buzz
+        self.cueStart = cueStart
         self.publish = publish
     }
 
@@ -50,6 +53,8 @@ final class Runner {
                     speaker.speak(text)
                 case .effect(.buzz):
                     buzz?()
+                case .effect(.cueStart):
+                    cueStart?()
                 default:
                     break
                 }
