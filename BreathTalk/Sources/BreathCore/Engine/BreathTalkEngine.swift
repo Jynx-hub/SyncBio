@@ -351,7 +351,9 @@ public final class BreathTalkEngine {
             return out
         case .game:
             // The new words shouldn't page past while the detector can't find breaths yet, or the signal is too weak.
-            if isSettling || isHolding {
+            // Cross-off, once started (Go or a breath): the beat still runs, so the 7 s timer isn't reset every tick
+            // while the band settles in the background (`GameModel` shows the game's timers after Go).
+            if isSettling || isHolding, !(isCrossOff && game.started) {
                 game.hold(now: now)
                 return []
             }

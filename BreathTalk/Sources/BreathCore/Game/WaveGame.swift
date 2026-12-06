@@ -398,6 +398,9 @@ public struct WaveGame: Sendable {
         roundStartedAt = now
         lastActivity = now
         if lastBreath != nil { lastBreath = now }
+        // Cross-off, once started: the beat is already running. Restarting it here froze the ring at a full beat
+        // while the band settled.
+        if config.select == .crossoff, started { return }
         resetCursor(now: now)
     }
 

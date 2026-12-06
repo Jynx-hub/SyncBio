@@ -52,4 +52,57 @@ import Testing
         #expect(game.crossOff?.clock.windows.first?.from == 3, "the round restarted at the latest tick inside the wait")
         #expect(game.crossOff?.openedAt == 0)
     }
+
+    /// After Go, `advance` used to call `hold`, which restarted the beat at every tick while the band was still
+    /// settling, so the ring sat at a full 7 s beat and never counted down.
+    @Test func goStartsTheBeatClockEvenWhileTheBandIsSettling() throws {
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        config.game.select = .crossoff
+        config.gameTiming.beatSeconds = 7
+        config.watch.hold = false
+        config.watch.startGate = false
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.sample(.ppg(time: 1, value: 0)))
+        #expect(engine.isSettling)
+        #expect(GoKey.press(engine).started)
+        for t in stride(from: 1.1, through: 10.0, by: 0.1) {
+            _ = engine.handle(.tick(t))
+        }
+        #expect(engine.isSettling && engine.game.started)
+        let remaining = engine.game.beatRemaining(now: engine.now)
+        #expect(try #require(remaining) < 6, "the 7 s beat ran instead of sitting at 7")
+    }
+
+    @Test func goStartsTheBeatClockWithNoBandSamples() throws {
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        config.game.select = .crossoff
+        config.gameTiming.beatSeconds = 7
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        #expect(!engine.isSettling)
+        #expect(GoKey.press(engine).started)
+        for t in stride(from: 0.1, through: 3.0, by: 0.1) {
+            _ = engine.handle(.tick(t))
+        }
+        #expect(try #require(engine.game.beatRemaining(now: engine.now)) < 5)
+    }
+
+    @Test func goStartsTheBeatClockWhenSamplesThenStop() throws {
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        config.game.select = .crossoff
+        config.gameTiming.beatSeconds = 7
+        config.watch.hold = true
+        config.watch.startGate = false
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.sample(.ppg(time: 1, value: 0)))
+        #expect(GoKey.press(engine).started)
+        // No further samples: a stalled band. Wall-clock ticks must still move the beat.
+        for t in stride(from: 1.1, through: 5.0, by: 0.1) {
+            _ = engine.handle(.tick(t))
+        }
+        #expect(try #require(engine.game.beatRemaining(now: engine.now)) < 4)
+    }
 }
