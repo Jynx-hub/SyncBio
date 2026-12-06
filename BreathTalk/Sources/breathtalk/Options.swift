@@ -25,7 +25,7 @@ struct Options {
                 let key = String(arg.dropFirst(2))
                 if let eq = key.firstIndex(of: "=") {
                     values[String(key[..<eq])] = String(key[key.index(after: eq)...])
-                } else if Self.booleanFlags.contains(key) {
+                } else if Self.booleanFlags.contains(key) || Self.signalFlags.contains(key) {
                     flags.insert(key)
                 } else {
                     guard i + 1 < args.count else { throw CLIError("--\(key) needs a value") }

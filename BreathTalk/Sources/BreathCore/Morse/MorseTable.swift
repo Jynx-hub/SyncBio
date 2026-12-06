@@ -8,6 +8,8 @@ public enum Command: String, Sendable, CaseIterable, Equatable {
     case next = "---."
     /// Say the whole sentence again, then start a new one.
     case speak = ".-.-"
+    /// Take back the last letter of the word, or else the last word said (four long breaths).
+    case undo = "----"
 
     public var code: String { rawValue }
     public var breaths: Int { rawValue.count }

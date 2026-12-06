@@ -34,6 +34,7 @@ Useful flags: `--fast` (4× speed), `--speed 0` (as fast as possible), `--speak`
 - **Dot:** a deep 1–2 s inhale. **Dash:** a slow 5–6 s inhale. Relax the exhale after each one, then go again once it shows up ("ready").
 - **Letters and words:** a letter ends after a pause of 7 s (5 s with the spacebar). The word ends and is spoken after 16 s (10 s with the spacebar).
 - **Commands:** `..--` accepts the highlighted suggestion, `---.` highlights the next one, `.-.-` says the whole sentence again. `...---...` (or S·O·S) says "I need help now" twice.
+- **Undo:** `----` (four long breaths) takes back the last letter of the word, or if the word is empty, the last word said. On the spacebar or the phone's hold button, one breath held 9 s or more does the same, in Morse or the wave game (there it sends a part-way word back to the start, or else drops the last pick). Words already spoken stay spoken and stay learned; undo only takes them out of the sentence. It's off in accuracy runs (`--no-undo` turns it off anywhere).
 - **Phrase shortcuts** work at the start of a sentence: Y Yes · N No · P I'm in pain · W I need water · H Please help me · C Please call the nurse · M Please move me · U I'm uncomfortable · R Can you repeat that? · B I need the bathroom · F Please get my family · L I love you · TY Thank you.
 - **Phrase or spelling:** breathe a shortcut and stay still, and the phrase is spoken: 19 s after the last breath on beats (about 12 s after the letter shows), 10 s with the spacebar. Breathe again inside the window the panel shows ("breathe within N s to keep spelling") and you keep spelling instead. The phrase waits longer than a plain word because heart rate shows a breath up to ~4.5 s after it starts.
 
@@ -106,6 +107,21 @@ Band timestamps are mapped onto the Mac's clock. The unit is learned from how fa
 Demo day: [`docs/project/demo-runbook.md`](../docs/project/demo-runbook.md) covers recording a clean take, the pre-demo checklist, and switching to `breathtalk demo` (a recorded session on the live panel, with speech) if the band drops.
 
 No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swift run breathtalk fake-bridge "HI" --host 127.0.0.1` in another. The fake bridge streams generated beats in real time through the same client code the phone uses, and reads this Mac's link code by itself.
+
+## Signal checks
+
+A loose band drops beats, and on 2026-12-05 that broke the start. Beat coverage ran 14–84%. A 30 s settle measured on the islands that were left froze σ at 4–7 bpm, so the breath threshold sat at 10–17 bpm while real breaths swing 3–8 bpm, and none counted. Now:
+
+- **Start gate.** The warm-up waits until beats cover at least 70% of 10 s. Until then every screen says "adjust the band: waiting for steady beats". Once open, it closes again only under 50%. It acts only for the first 30 s after the first beat, then warms up anyway ("beats still patchy… warming up anyway"). With a snug band it never closes.
+- **Gaps in the warm-up.** A jump in the heart-rate grid of more than 2 s (a dropout, or a change of source) leaves the next 5 s out of the noise measure, so the jump and the filter's swing after it can't inflate σ. The measure stays median/MAD.
+- **Noisy restart.** A warm-up that measures σ over 4.5 bpm runs again ("noisy start: σ 5.4 bpm is over 4.5, warming up again (1 of 2): sit still, snug the band"), at most twice. After that it keeps σ and says so.
+- **Threshold cap.** The breath threshold is capped at 6 bpm (the floor is still 4). The deep breath that starts the game is still measured against the uncapped threshold, so the cap can't make the game start by itself.
+- **Weak-signal hold.** After the warm-up, if beats cover less than 40% of the last 20 s, or no beat comes for 10 s, the screens show "weak signal, adjust the band" (red on the panel, a red banner on `--web`, a red line on the phone). A breath found then is dropped ("breath held back") unless its own beats were clean (confidence 0.5 or more). It clears by itself once beats cover 70% of 10 s again. The wave game's timers wait meanwhile.
+- **Confidence.** Every detected breath carries a 0–1 confidence from how much of the 5 s before it (and the breath itself) the beats covered, the longest gap between them, and a little from how far it cleared the threshold. It's on the `--plain` breath line (`confidence 0.82`), on `--web` (marks under 0.5 drawn dim, with a %), and on the phone ("hard to read" under 0.5).
+- **SNR 255** is the band's "no reading". It shows as "SNR unknown", and it no longer counts as a good signal.
+- **Port check.** `live`, `pace` and `accuracy live` refuse to start when the link port is already taken, and name the process holding it: `port 7468 is already in use by pid N (breathtalk): another live, pace or accuracy run is still going. Stop it, or pass --port N.` They never kill anything.
+
+Each check has a switch, for comparing runs: `--threshold-cap BPM` (0 = none), `--no-start-gate`, `--no-settle-gap`, `--no-noisy-restart`, `--no-hold`, `--weak-coverage F`, `--steady-coverage F`, `--no-undo`. Replaying the 2026-12-05 recordings, the accuracy take scores 3/20 trials (6/26 symbols) against 2/20 (4/26) before. Most of that is the cap: with every check off but the cap it's 5/20, and the hold gives back two trials whose breaths were read from patchy beats. `.claude/handoffs/breathtalk-signal-confidence.md` has the per-recording numbers.
 
 ## Profiles (`--profile NAME`)
 

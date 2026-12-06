@@ -78,6 +78,8 @@ public struct ViewQuality: Codable, Sendable, Equatable {
     public var beatAgeSeconds: Double?
     /// 0–100, display only (see `QualityScore`).
     public var score: Int?
+    /// The band's newest SNR reading is 255 (no reading): shown as "SNR unknown". `snrDb` stays nil then.
+    public var snrUnknown: Bool? = nil
 }
 
 public struct ViewChoice: Codable, Sendable, Equatable {
@@ -154,6 +156,21 @@ public struct LiveViewState: Codable, Sendable, Equatable {
 
     public var game: ViewGame?
     public var link: LinkStatus?
+    /// The signal checks (`SignalWatch`); nil from older engines.
+    public var signal: ViewSignalState? = nil
+}
+
+/// Whether breaths can be trusted right now.
+public struct ViewSignalState: Codable, Sendable, Equatable {
+    /// waitingForSteadyBeats (the settle waits: adjust the band), reading, or holding (weak signal: breaths dropped).
+    public var state: String
+    /// Share of the last 10 s covered by beats, 0…1.
+    public var coverage: Double?
+    /// Seconds since the newest beat.
+    public var beatGapSeconds: Double?
+    public var heldBreaths: Int
+    /// Settles run again because the noise came out too high.
+    public var settleRestarts: Int
 }
 
 public struct ViewFrame: Codable, Sendable, Equatable {
@@ -173,6 +190,8 @@ public struct ViewBreath: Codable, Sendable, Equatable {
     public var peak: Double
     public var origin: String
     public var text: String
+    /// How much to trust the breath, 0…1 (`BreathConfidence`); nil from older engines.
+    public var confidence: Double? = nil
 }
 
 public struct ViewDecoded: Codable, Sendable, Equatable {

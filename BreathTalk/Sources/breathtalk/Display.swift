@@ -25,7 +25,13 @@ enum Describe {
         let detail = breath.origin == .direct
             ? String(format: "held %.1f s", breath.width)
             : String(format: "climb %.1f s, rise %.1f s, width %.1f s, peak %.1fσ", breath.climb, breath.rise, breath.width, breath.peak)
-        return "breath → \(name)  (\(detail))\(symbol.uncertain ? "  uncertain" : "")"
+        return "breath → \(name)  (\(detail))\(symbol.uncertain ? "  uncertain" : "")" + confidence(breath)
+    }
+
+    /// Appended to a detected breath's line: "  confidence 0.82" (`BreathConfidence`).
+    static func confidence(_ breath: BreathEvent) -> String {
+        guard breath.origin == .detected, let confidence = breath.confidence else { return "" }
+        return String(format: "  confidence %.2f", confidence)
     }
 
     static func decoded(_ output: DecoderOutput, composer: Composer) -> String? {
@@ -92,6 +98,7 @@ enum Describe {
 /// One line per event, for logs, pipes and headless checks.
 final class PlainDisplay: Display {
     private var noiseReported = false
+    private var heldBreaths = 0
     private var lastSuggestions = ""
     private var nextStatus = 0.0
     /// Scan mode: the option last reported lit, and whether Say it / Back were the options.
@@ -126,6 +133,11 @@ final class PlainDisplay: Display {
             print("\(t) settled, \(Describe.startHint(engine))")
         case .signalChanged(let signal):
             print("\(t) source → \(signal.rawValue)")
+        case .signal(let notice):
+            print("\(t) \(notice.text)")
+            if notice == .heldBreath { heldBreaths += 1 }
+        case .undo(let result):
+            print("\(t) \(result.text)")
         }
     }
 
@@ -153,6 +165,7 @@ final class PlainDisplay: Display {
     }
 
     func finish(spoken: [String]) {
+        if heldBreaths > 0 { print("held back \(heldBreaths) breath\(heldBreaths == 1 ? "" : "s") during weak signal") }
         print("spoken: " + (spoken.isEmpty ? "(nothing)" : spoken.map { "\"\($0)\"" }.joined(separator: ", ")))
     }
 }
@@ -183,6 +196,8 @@ final class PanelDisplay: Display {
         case .effect(.buzz): break
         case .effect(.cueStart): log.append("\(green)settled\(reset), \(Describe.startHint(engine))")
         case .signalChanged(let signal): log.append("source → \(signal.rawValue)")
+        case .signal(let notice): log.append(notice.text)
+        case .undo(let result): log.append(result.text)
         }
         if log.count > 6 { log.removeFirst(log.count - 6) }
         draw(engine)
@@ -227,7 +242,11 @@ final class PanelDisplay: Display {
             let color = quality == .bad ? red : quality == .fair ? yellow : green
             let source = engine.pipeline.activeSignal?.rawValue ?? "–"
             let hr = (engine.pipeline.heartRate.map { String(format: "%.0f bpm", $0) } ?? "–") + " from \(source)"
-            if let sigma = detector.sigma {
+            if engine.isHolding {
+                lines.append("signal  \(red)weak signal, adjust the band\(reset) · breaths held back · heart rate \(hr)")
+            } else if engine.pipeline.watch.isWaitingForSteadyBeats, engine.isSettling {
+                lines.append("signal  \(yellow)adjust the band: waiting for steady beats\(reset) · heart rate \(hr)")
+            } else if let sigma = detector.sigma {
                 lines.append(String(format: "signal  %@%@%@ · heart rate %@ · noise σ %.1f bpm", color, quality.rawValue, reset, hr, sigma))
             } else {
                 lines.append(String(format: "signal  %@settling: breathe normally %.0f/%.0f s%@ · heart rate %@", yellow,
@@ -266,7 +285,7 @@ final class PanelDisplay: Display {
         lines.append("said    " + composer.sentence.joined(separator: " · "))
         let suggestions = Describe.suggestions(composer)
         lines.append("next    " + (suggestions.isEmpty ? "\(dim)–\(reset)" : suggestions)
-                     + "\(dim)   ..-- accept · ---. next · .-.- speak all\(reset)")
+                     + "\(dim)   ..-- accept · ---. next · .-.- speak all · ---- undo\(reset)")
         if let countdown = engine.phraseCountdown {
             let phrase = countdown.entry
             let within = Int(countdown.startBreathWithin.rounded(.down))
@@ -286,7 +305,9 @@ final class PanelDisplay: Display {
         var lines: [String] = []
         var status = engine.isRelaxing ? "\(green)counted\(reset), relax the exhale"
             : engine.isPending ? "\(yellow)breathing in…\(reset)" : "\(green)ready\(reset)"
-        if engine.isSettling {
+        if engine.isHolding {
+            status = "\(red)weak signal\(reset) · the words wait until the signal is back"
+        } else if engine.isSettling {
             status = "\(yellow)settling\(reset) · the words wait until breaths can be found"
         } else if let lit = Describe.scanLit(game) {
             status = engine.isPending ? "\(yellow)holding while your breath shows…\(reset)"

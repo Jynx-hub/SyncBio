@@ -21,6 +21,10 @@ struct TalkSection: View {
                         .foregroundStyle(screen.ready ? .green : .orange)
                         .font(.callout)
                 }
+                if let signal = screen.signal {
+                    Label(signal, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                }
                 if !screen.said.isEmpty {
                     LabeledContent("Said", value: screen.said.joined(separator: " · "))
                 }
