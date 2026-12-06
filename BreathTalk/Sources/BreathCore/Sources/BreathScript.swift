@@ -3,12 +3,18 @@ import Foundation
 /// The text a simulated user breathes.
 ///
 /// Syntax: letters and digits are spelled; a space is a word gap; `{ACCEPT}`, `{NEXT}`, `{SPEAK}`, `{UNDO}`, `{SOS}` send those
-/// codes; `{PAUSE 12}` breathes normally for 12 s; `[.-..]` sends a raw code.
+/// codes; `{PAUSE 12}` breathes normally for 12 s; `[.-..]` sends a raw code. In the wave game, `{PICK 3}` picks the
+/// round's third choice (scanning: waits for it to light, then one breath; otherwise breathes its line), and
+/// `{BREATHE}` is one short breath right away.
 public enum BreathScript {
     public enum Token: Sendable, Equatable {
         case code(String, label: String)
         case wordGap
         case pause(Double)
+        /// Pick the round's nth choice, from 1.
+        case pick(Int)
+        /// One breath now.
+        case breathe
     }
 
     public enum ParseError: Error, Equatable, CustomStringConvertible {
@@ -19,7 +25,7 @@ public enum BreathScript {
         public var description: String {
             switch self {
             case .unknownCharacter(let c): "no Morse code for \"\(c)\""
-            case .unknownCommand(let s): "unknown command {\(s)}; use ACCEPT, NEXT, SPEAK, SOS, UNDO or PAUSE n"
+            case .unknownCommand(let s): "unknown command {\(s)}; use ACCEPT, NEXT, SPEAK, SOS, UNDO, PAUSE n, PICK n or BREATHE"
             case .badCode(let s): "raw code [\(s)] must be dots and dashes"
             }
         }
@@ -52,6 +58,12 @@ public enum BreathScript {
                 case "PAUSE":
                     guard parts.count == 2, let seconds = Double(parts[1]) else { throw ParseError.unknownCommand(body) }
                     tokens.append(.pause(seconds))
+                case "PICK":
+                    guard parts.count == 2, let n = Int(parts[1]), n >= 1 else { throw ParseError.unknownCommand(body) }
+                    tokens.append(.pick(n))
+                case "BREATHE":
+                    guard parts.count == 1 else { throw ParseError.unknownCommand(body) }
+                    tokens.append(.breathe)
                 default: throw ParseError.unknownCommand(body)
                 }
             case "[":
@@ -155,7 +167,16 @@ public final class BreathSimulation {
     private func perform(_ tokens: [BreathScript.Token]) {
         breatheNormally(for: timing.leadIn)
         breatheNormally(until: { self.engine.pipeline.detector.sigma != nil }, timeout: 30)
-        // The wave game waits for a start: the simulated user presses Go once the band is ready.
+        // The wave game waits for a start: the simulated user presses Go once the band is ready. Scanning starts with
+        // the deep breath instead, as on the band, so a replay of these beats (sim's panel) starts too.
+        if engine.config.mode == .game, engine.config.game.select == .scan {
+            // A breath that wasn't deep enough: try again, as a person would.
+            for _ in 0..<3 where !engine.game.started {
+                breatheDeliberately(dash: true)
+                breatheNormally(until: { self.engine.game.started && !self.engine.isPending }, timeout: timing.readyTimeout)
+                breatheNormally(for: timing.reaction)
+            }
+        }
         _ = engine.start()
         for token in tokens {
             switch token {
@@ -184,9 +205,46 @@ public final class BreathSimulation {
                 breatheNormally(for: timing.reaction)
             case .pause(let seconds):
                 breatheNormally(for: seconds)
+            case .pick(let n):
+                pick(n - 1)
+            case .breathe:
+                let symbolsBefore = symbolsSeen
+                breatheDeliberately(dash: false)
+                breatheNormally(until: { self.symbolsSeen > symbolsBefore && !self.engine.isPending }, timeout: timing.readyTimeout)
+                breatheNormally(for: timing.reaction)
             }
         }
         breatheNormally(for: timing.tail)
+    }
+
+    /// `{PICK n}`: scanning, wait until the choice is freshly lit with nothing forming, then one short breath and wait
+    /// for the pick; otherwise breathe the choice's line, like a raw code.
+    private func pick(_ index: Int) {
+        let lettersBefore = lettersSeen
+        let game = engine.game
+        if game.cursor != nil, !game.isConfirmScan {
+            breatheNormally(until: {
+                let game = self.engine.game
+                guard game.scanLit == index, !self.engine.isPending, let left = game.scanStepRemaining(now: self.engine.now)
+                else { return false }
+                return game.timing.scanDwell - left < 1
+            }, timeout: 4 * Double(max(1, game.choices.count)) * game.timing.scanDwell)
+            breatheNormally(for: timing.reaction)
+            breatheDeliberately(dash: false)
+        } else if game.choices.indices.contains(index) {
+            for (k, kind) in game.choices[index].pattern.enumerated() {
+                let symbolsBefore = symbolsSeen
+                breatheDeliberately(dash: kind == .dash)
+                if k < game.choices[index].pattern.count - 1 {
+                    rest(until: { self.symbolsSeen > symbolsBefore && !self.engine.isPending }, timeout: timing.readyTimeout)
+                    rest(for: timing.reaction)
+                }
+            }
+        } else {
+            return
+        }
+        breatheNormally(until: { self.lettersSeen > lettersBefore && !self.engine.isPending }, timeout: timing.letterTimeout)
+        breatheNormally(for: timing.reaction)
     }
 
     private func vary(_ x: Double) -> Double { x * (1 + timing.jitter * rng.gaussian()) }

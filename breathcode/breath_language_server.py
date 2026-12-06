@@ -1,11 +1,12 @@
 """Loopback-only JSON bridge for Ryan (menus) and Steven (classified symbols).
-Ryan's generator can be enabled explicitly. `breathtalk live` relays menus to the phone's Word Waves game.
+Ryan's generator can be enabled explicitly; without it `/suggest` serves offline rule cards. `breathtalk live` relays menus to the phone's Word Waves game.
 """
 import argparse
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from breath_language import ResponseSelector
+from offline_replies import offline_replies
 from ryan_adapter import RyanAdapter, DEFAULT_SCRIPT
 
 
@@ -51,18 +52,27 @@ def make_handler(selector, ryan=None):
                 if not isinstance(body, dict):
                     raise ValueError('JSON object required')
                 if self.path in ('/suggest', '/listen'):
-                    if ryan is None:
+                    if ryan is None and self.path == '/listen':
                         return self.send_json({'error': 'live AI is disabled'}, 503)
                     selector.tick()
                     if selector.active:
                         raise RuntimeError('menu already active; cancel or finish before replacing it')
-                    try:
-                        transcript = ryan.listen() if self.path == '/listen' else body['transcript']
-                        replies = ryan.suggest(transcript)
-                    except (KeyError, ValueError, TypeError):
-                        raise ValueError('invalid transcript or AI response') from None
-                    except Exception:
-                        return self.send_json({'error': 'AI or microphone unavailable'}, 502)
+                    if ryan is None:
+                        # Offline rules: no network, best card first, at most four.
+                        transcript = body['transcript']
+                        if not isinstance(transcript, str) or not transcript.strip() or len(transcript) > 4000:
+                            raise ValueError('nonempty transcript required')
+                        transcript = transcript.strip()
+                        replies, source = offline_replies(transcript), 'offline'
+                    else:
+                        try:
+                            transcript = ryan.listen() if self.path == '/listen' else body['transcript']
+                            replies = ryan.suggest(transcript)
+                        except (KeyError, ValueError, TypeError):
+                            raise ValueError('invalid transcript or AI response') from None
+                        except Exception:
+                            return self.send_json({'error': 'AI or microphone unavailable'}, 502)
+                        source = 'ai'
                     result = selector.open_menu(replies)
                     ai_menu_id = result.menu_id
                     ai_transcript = transcript
@@ -82,6 +92,7 @@ def make_handler(selector, ryan=None):
                     ryan.confirmed(result.selected)
                 if self.path in ('/suggest', '/listen'):
                     output['transcript'] = transcript
+                    output['source'] = source
                 if self.path in ('/menu', '/suggest', '/listen'):
                     output['responses'] = [asdict(r) for r in selector.responses]
                 self.send_json(output)

@@ -117,6 +117,13 @@ public struct ViewGame: Codable, Sendable, Equatable {
     public var score: ViewScore
     public var stepRemaining: Double?
     public var refreshRemaining: Double?
+    /// Scan mode only (nil when lines are breathed): "scan", the lit option, seconds until it steps on, seconds each
+    /// option stays lit, and the options while confirming a reply (Say it, Back) in place of the choices.
+    public var select: String? = nil
+    public var lit: Int? = nil
+    public var litRemaining: Double? = nil
+    public var dwell: Double? = nil
+    public var confirm: [String]? = nil
 }
 
 /// Everything on screen except the wave points, which travel as deltas.

@@ -50,13 +50,30 @@ swift run breathtalk sim --game --challenge "[..] [-.]"   # one word per round i
 swift run breathtalk sim --game --choices 8 "[...] [-.-]" # 8 words a round, 3 breaths each
 ```
 
-- **Which words:** a new sentence starts with Yes · No · I need water · I'm in pain. After a word, the words you've said after it before come first, then your most-used words. The likeliest word gets the quickest line (short·short).
+- **Which words:** a new sentence starts with Yes · No · I need water · I'm in pain. After a word, the next word of a sentence you've said before comes first, then the words you've said after it, then your most-used words. After a caregiver's question from the reply server, the options offered ("water or juice") lead, even a word you've never said, and Yes · No lead a yes/no question, until the sentence ends or 3 minutes pass. The likeliest word gets the quickest line (short·short). `breathtalk word-cost` measures this on sample sentences: breaths and picks per word with and without that context.
 - **None of these?** Stay still. After 15 s from "ready" (10 s on the spacebar) the next 4 words come up. The countdown waits while a breath may be forming, but heart rate shows a breath a few seconds after you start it, so start within about 10 s.
 - **Changed your mind halfway?** Stop. After 16 s (10 s on the spacebar) the ball goes back to the start.
 - A breath counts at its peak, a few seconds before heart rate settles. The panel then says "counted, relax the exhale": wait for "ready" before the next breath, or it lands on the last one's tail.
 - A breath near the short/long cutoff counts as its likelier reading and is marked "unsure" on screen.
 - 45 s with no word ends the sentence. Your vocabulary learns from the game as it does from Morse (`keys` and `live` save it).
 - It takes about 2 breaths, roughly 20 s on heart rate, to say a whole word. Morse takes about that long per letter. On synthetic heartbeats at typical noise, `sim --game "[..] [-.]"` says the right two words on 10 of 10 seeds.
+
+### Scan (`--select scan`)
+
+Telling short from long is the weak part on a loose band. With scanning, the words light up one at a time, and **one breath of any length picks the lit one**: only the breath has to be found. Reply cards work the same way. The lit card's code goes to the reply server, then **Say it** and **Back** light up in turn, and one breath picks.
+
+```bash
+swift run breathtalk sim --game --select scan "{PICK 1}{PICK 3}"   # waits for each to light, then one breath
+swift run breathtalk keys --game --select scan                    # tap space while your word is lit
+swift run breathtalk live --game --select scan --dwell 6          # each word lit for 6 s
+```
+
+- **Default:** on the Mac, `code` stays the default, so existing runs don't change. On the phone's Game tab, **Scan is the default** (the menu has Pick by › Pattern), because the demo runs there on the band, where detection works and classification doesn't.
+- **Dwell:** each word stays lit for 5 s on beats, 6 s on the band's once-a-second heart rate and 2.5 s on keys and the hold button. `--dwell S` changes it (at least 1 s).
+- **Lag:** heart rate shows a breath a few seconds after it starts. The highlight **holds still while a breath may be forming** ("holding while your breath shows…"), and the pick goes to the word lit **when the breath started**, with 1.5 s of lookback on beats, 3 s on per-second heart rate and 0.3 s on keys. A breath that started just after the highlight moved on picks the word before it, and one that started before the words appeared picks nothing.
+- The start gate is unchanged: one deep breath or Go starts the game, and that breath picks nothing. With no breath, the words cycle twice, then the next page comes up. Two quiet pages stop the game.
+- **Trade-off:** any breath picks, so a normal breath the detector takes for a deliberate one picks the lit word. On synthetic heartbeats, `{PICK 1}{PICK 3}` on seeds 1–10 picked 20/20 right at noise 1 (code mode: 20/20), 18/20 on `--signal hr` (code: 18/20), and 14/20 at noise 1.5 with 5 picks nobody asked for (code: 16/20 with 1). It takes about 22–30 s a word, against about 17–20 s for breathing lines. The sim doesn't reproduce the band's short/long confusion, so these numbers show what scanning costs, not what it gains.
+- Sim scripts: `{PICK n}` picks the nth word in either mode (breathing its line in code mode), and `{BREATHE}` is one short breath now.
 
 ## Accuracy test
 
@@ -105,6 +122,27 @@ A loose band drops beats, and on 2026-12-05 that broke the start. Beat coverage 
 - **Port check.** `live`, `pace` and `accuracy live` refuse to start when the link port is already taken, and name the process holding it: `port 7468 is already in use by pid N (breathtalk): another live, pace or accuracy run is still going. Stop it, or pass --port N.` They never kill anything.
 
 Each check has a switch, for comparing runs: `--threshold-cap BPM` (0 = none), `--no-start-gate`, `--no-settle-gap`, `--no-noisy-restart`, `--no-hold`, `--weak-coverage F`, `--steady-coverage F`, `--no-undo`. Replaying the 2026-12-05 recordings, the accuracy take scores 3/20 trials (6/26 symbols) against 2/20 (4/26) before. Most of that is the cap: with every check off but the cap it's 5/20, and the hold gives back two trials whose breaths were read from patchy beats. `.claude/handoffs/breathtalk-signal-confidence.md` has the per-recording numbers.
+
+## Profiles (`--profile NAME`)
+
+A run normally needs 30 quiet seconds at the start: the detector measures your resting noise level (σ) once, from 10 to 30 s in, and never changes it again. If the band is loose or you fidget in that window, σ gets stuck high, and the breath threshold ends up above your real breaths. A profile saves your σ, your typical breath size and your dot/dash timing from an earlier clean warm-up, so the next run starts from them:
+
+```bash
+swift run breathtalk live --profile steven              # read and update steven's profile
+swift run breathtalk profile learn steven sessions/live-….ndjson   # build one from a good recording
+swift run breathtalk profile                            # list; also: profile show steven, profile reset steven
+```
+
+- **Breaths count after 10 s** instead of 30. The settle keeps measuring, then refines σ to within 0.5–1.5× the saved value.
+- **Caps keep a bad profile from hurting a run.** A saved σ is used up to 3 bpm. The threshold is capped at 0.6× your breath size, kept within 4–8 bpm.
+- **A profile only saves after a clean warm-up.** That means a measured σ of 3 bpm or less, and at least 50% of samples present over the stretch it was measured on. Otherwise the run prints the reason, for example `profile steven not saved: warm-up too noisy (σ 6.1 > 3.0 bpm)`. Each update is blended half and half with what was already saved.
+- **Only labelled `accuracy` trials move the dot/dash cutoff.** They need at least 3 dots and 3 dashes, well apart, and the cutoff can shift at most 25%.
+- **Which runs save:**
+  - `live` and `accuracy live` save by default (`--no-save-profile` stops that).
+  - `sim`, `replay`, `demo` and `accuracy sim` only read the profile, unless you pass `--save-profile`.
+- **Where profiles live:** `~/Library/Application Support/BreathTalk/profiles/<name>.json`, outside the repo. `--profile-dir` changes it.
+- **Without `--profile`, nothing changes.**
+- **The phone (Bridge Game tab) is off by default.** Turn on **Band starts from last time** in the game's menu and the band starts from the phone's own profile, "phone", and saves σ after a clean warm-up; the screen then says "settling (from last time)". **Forget last time** in the same menu deletes it. While the toggle is off, the phone neither reads nor writes a profile.
 
 ## Live screen (`--web`)
 

@@ -22,6 +22,7 @@ struct GameView: View {
             header
             waves
                 .frame(minHeight: 240, maxHeight: .infinity)
+                .overlay { if game.confirmScan { ConfirmScan(game: game) } }
                 .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming) }
             said
             if game.challenge { scoreRow }
@@ -68,6 +69,7 @@ struct GameView: View {
     }
 
     static let replyTint = Color(red: 0.36, green: 0.86, blue: 0.62)
+    static let litTint = Color(red: 1.0, green: 0.8, blue: 0.25)
 
     /// Counts down to the next words, the ball going back, or the end of the band's settling.
     private var ring: some View {
@@ -97,6 +99,14 @@ struct GameView: View {
                 guard !choices.isEmpty else { return }
                 let layout = WaveLayout(size: size, breaths: choices[0].pattern.count, lanes: choices.count)
                 let labelSize: CGFloat = choices.count > 4 ? 12 : 16
+                // Scan mode: the lit word's lane glows, with its dwell filling underneath.
+                if let lit = game.lit, !game.confirmScan, choices.indices.contains(lit) {
+                    let y = layout.laneY(lit)
+                    let band = CGRect(x: 6, y: y - 30, width: size.width - 12, height: 44)
+                    context.fill(Path(roundedRect: band, cornerRadius: 12), with: .color(Self.litTint.opacity(0.16)))
+                    let fill = CGRect(x: band.minX, y: band.maxY - 4, width: band.width * (game.litFraction ?? 0), height: 4)
+                    context.fill(Path(roundedRect: fill, cornerRadius: 2), with: .color(Self.litTint.opacity(0.8)))
+                }
                 for (i, choice) in choices.enumerated() {
                     // 0 while the line is live, rising to 1 over 0.4 s once a breath rules it out.
                     let out = game.remaining.contains(i) ? 0
@@ -116,8 +126,9 @@ struct GameView: View {
                     context.stroke(path, with: .color(color.opacity(1 - 0.86 * out)),
                                    style: StrokeStyle(lineWidth: 3.5 - 1.5 * out, lineCap: .round, lineJoin: .round))
                     let isTarget = i == game.target
-                    let label = Text((isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text)
-                        .font(.system(size: labelSize, weight: isTarget || isPreview ? .heavy : .semibold))
+                    let isLit = i == game.lit && !game.confirmScan
+                    let label = Text((isLit ? "▶ " : isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text)
+                        .font(.system(size: labelSize, weight: isTarget || isPreview || isLit ? .heavy : .semibold))
                         .foregroundStyle(color.opacity(1 - 0.7 * out))
                     context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
                 }
@@ -184,6 +195,14 @@ struct GameView: View {
             Menu {
                 Toggle("Challenge (score a target word)", isOn: $game.challenge)
                 Toggle("8 words a round (3 breaths)", isOn: $game.eightWords)
+                Picker("Pick by", selection: $game.select) {
+                    Text("Scan: one breath on the lit word").tag(SelectMode.scan)
+                    Text("Pattern: breathe the word's line").tag(SelectMode.code)
+                }
+                Toggle("Band starts from last time", isOn: $game.useProfile)
+                if game.useProfile {
+                    Button("Forget last time", role: .destructive) { game.forgetProfile() }
+                }
                 Button("New game") { game.restart() }
             } label: {
                 Image(systemName: "slider.horizontal.3").font(.title3)
@@ -204,9 +223,11 @@ struct GameView: View {
     private var inputArea: some View {
         switch game.input {
         case .hold:
+            let scan = game.select == .scan && !game.waitingForStart
             let text = game.held.map { held in
-                String(format: "Breathing in %.1f s → %@", held, held < game.longFrom ? "short" : "long")
-            } ?? "Hold while you breathe in"
+                scan ? String(format: "Breathing in %.1f s", held)
+                    : String(format: "Breathing in %.1f s → %@", held, held < game.longFrom ? "short" : "long")
+            } ?? (scan ? "Press while your word is lit" : "Hold while you breathe in")
             RoundedRectangle(cornerRadius: 18)
                 .fill(pressing ? Color.orange.opacity(0.85) : Color.white.opacity(0.1))
                 .overlay(Text(text).font(.headline.monospacedDigit()))
@@ -221,7 +242,8 @@ struct GameView: View {
                 .onChange(of: pressing) { _, isPressing in
                     if isPressing { game.pressBegan() } else { game.cancelPress() }
                 }
-            Text(String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
+            Text(scan ? "Any length picks: the word lit when you pressed."
+                 : String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .band:
@@ -346,7 +368,10 @@ private struct StartGuide: View {
     private func headline(depth: Double, forming: Bool, missed: Bool, paced: (inhaling: Bool, scale: Double)) -> String {
         if !streaming { return "Start streaming the band below" }
         if let warning = game.signalWarning { return warning }
-        if game.settling { return "The band is settling: breathe normally" }
+        if game.settling {
+            return game.fromLastTime ? "The band is settling (from last time): breathe normally"
+                : "The band is settling: breathe normally"
+        }
         if depth >= 1 { return game.input == .hold ? "Deep enough! Let go and breathe out" : "Deep enough! Now breathe all the way out" }
         if forming { return game.input == .hold ? "Keep holding and breathing in…" : "Keep breathing in, slow and deep…" }
         if missed { return "Almost: make it longer and deeper" }
@@ -397,6 +422,7 @@ private struct StartGuide: View {
             Text(game.startedByBreath ? "You did it!" : "Started")
                 .font(.largeTitle.bold())
             Text(game.settling ? "Breaths count once the band settles"
+                 : game.select == .scan ? "Now breathe once when your \(game.isReplyRound ? "reply" : "word") lights up"
                  : game.isReplyRound ? "Now breathe the line of your reply" : "Now breathe the line of the word you want")
                 .font(.headline)
                 .foregroundStyle(.secondary)
@@ -407,6 +433,44 @@ private struct StartGuide: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(panel)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Scan mode, after the ball reached a reply: Say it and Back light up in turn over the cards, and one breath picks.
+private struct ConfirmScan: View {
+    var game: GameModel
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(game.previewed.flatMap { game.choices.indices.contains($0) ? "“\(game.choices[$0].text)”" : nil } ?? "")
+                .font(.title3.bold())
+                .multilineTextAlignment(.center)
+            ForEach(Array(ScanCursor.confirmLabels.enumerated()), id: \.offset) { i, label in
+                let lit = i == game.lit
+                Text((lit ? "▶ " : "") + label)
+                    .font(.title2.weight(lit ? .heavy : .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(GameView.litTint.opacity(lit ? 0.22 : 0.06))
+                            .overlay(alignment: .bottomLeading) {
+                                GeometryReader { geo in
+                                    Capsule().fill(GameView.litTint.opacity(0.8))
+                                        .frame(width: geo.size.width * (lit ? game.litFraction ?? 0 : 0), height: 4)
+                                        .frame(maxHeight: .infinity, alignment: .bottom)
+                                }
+                            }
+                    )
+                    .foregroundStyle(lit ? GameView.litTint : .secondary)
+            }
+            Text("Breathe once while the one you want is lit")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 22).fill(Color(red: 0.05, green: 0.07, blue: 0.13).opacity(0.9)))
         .allowsHitTesting(false)
     }
 }

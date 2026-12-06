@@ -28,6 +28,11 @@ public struct BreathEventDetector: Sendable {
         public var minSigma = 0.25
         /// Skips settling when the noise level is already known (bpm).
         public var fixedSigma: Double?
+        /// A noise level saved from an earlier clean warm-up (bpm, a user profile): used once the baseline has filled
+        /// (`settleSkipSeconds`), so breaths count from then, until the settle measures this run's own σ, which is then
+        /// kept within `priorRange` times the prior.
+        public var prior: Double?
+        public var priorRange = 0.5...1.5
         public var traceSeconds = 40.0
         /// Report each breath as soon as its peak is confirmed, instead of waiting for heart rate to fall back under the
         /// low threshold (2.5–4.5 s later). Short or long is already decidable at the peak. A peak is confirmed once the
@@ -40,7 +45,8 @@ public struct BreathEventDetector: Sendable {
         /// after all, and a lasting rise drops out as it does without `reportAtPeak`. Synthetic breaths confirm 1.5 s
         /// after their peak (median), 3 s at the 99th percentile.
         public var peakConfirmSeconds = 6.0
-        /// Cap on the high threshold (bpm), nil for none. A noisy settle (a loose band, a jump) once froze σ at 4–7 bpm,
+        /// Cap on the high threshold (bpm), nil for none, never below `minThresholdBpm`. A user profile replaces it with
+        /// a cap from its breath size. A noisy settle (a loose band, a jump) once froze σ at 4–7 bpm,
         /// so the threshold sat at 10–17 bpm while real breaths swing 3–8 bpm and none counted.
         public var maxThresholdBpm: Double? = 6.0
         /// A settle that measures σ above this (bpm) is thrown away and run again (nil: never), up to `maxSettleRestarts`
@@ -65,6 +71,11 @@ public struct BreathEventDetector: Sendable {
 
     public let config: Config
     public private(set) var sigma: Double?
+    /// The σ this run's own settle measured, before any prior's clamp; nil until the settle ends.
+    public private(set) var measuredSigma: Double?
+    /// Share of grid samples that arrived over the stretch the settle measured σ on (0…1; gaps in the beats leave none),
+    /// once it ends. A source switch before that stretch (auto starting on heart rate, then beats) doesn't count.
+    public private(set) var settleCoverage: Double?
     public private(set) var trace: [TracePoint] = []
     /// Settles run again because σ came out over `maxSettleSigma`, the σ last thrown away, and settle pauses for a gap
     /// in the grid.
@@ -79,6 +90,7 @@ public struct BreathEventDetector: Sendable {
     private var settleValues: [Double] = []
     /// The end of the pause after the last gap (`settleGapSeconds`).
     private var settlePauseUntil = -Double.infinity
+    private var settleValuesSince: Double?
     private var candidate: [TracePoint] = []
     /// Raw heart rate behind `candidate`, held back from the baseline unless the candidate turns out not to be a breath.
     private var candidateBPM: [Double] = []
@@ -121,6 +133,7 @@ public struct BreathEventDetector: Sendable {
         guard sigma == nil else { return }
         firstTime = time
         settleValues = []
+        settleValuesSince = nil
         settlePauseUntil = -.infinity
     }
 
@@ -145,7 +158,12 @@ public struct BreathEventDetector: Sendable {
         if sigma != nil { return 1 }
         guard let first = firstTime, let last = lastTime else { return 0 }
         // A restart can start the settle a moment ahead of the newest grid point (it's set on the engine's clock).
-        return min(1, max(0, last - first) / config.settleSeconds)
+        return min(1, max(0, last - first) / effectiveSettleSeconds)
+    }
+
+    /// How long until breaths can count: the whole settle, or with a prior only the baseline's fill.
+    public var effectiveSettleSeconds: Double {
+        config.prior != nil ? config.settleSkipSeconds : config.settleSeconds
     }
 
     /// Feeds one grid sample of heart rate (bpm). Returns breaths that just finished, or with `reportAtPeak`, breaths
@@ -168,10 +186,13 @@ public struct BreathEventDetector: Sendable {
         let keepAfter = time - config.traceSeconds
         if let drop = trace.firstIndex(where: { $0.time >= keepAfter }), drop > 0 { trace.removeFirst(drop) }
 
-        guard let high = thresholdHigh else {
+        // With a prior the settle carries on after σ is set, to measure this run's own noise level.
+        if sigma == nil || (config.prior != nil && measuredSigma == nil) {
+            let settled = sigma != nil
             settle(point, previous: previous)
-            return []
+            if !settled { return [] }
         }
+        guard let high = thresholdHigh else { return [] }
         let low = high * config.lowRatio
 
         if candidate.isEmpty {
@@ -247,18 +268,42 @@ public struct BreathEventDetector: Sendable {
             settlePauseUntil = point.time + config.settleGapPauseSeconds
         }
         guard let first = firstTime else { return }
-        if point.time - first >= config.settleSkipSeconds, point.time >= settlePauseUntil { settleValues.append(point.value) }
-        if point.time - first >= config.settleSeconds, settleValues.count >= 20 {
+        let elapsed = point.time - first
+        if elapsed >= config.settleSkipSeconds {
+            if sigma == nil, let prior = config.prior { sigma = max(prior, config.minSigma) }
+            if point.time >= settlePauseUntil {
+                settleValues.append(point.value)
+                if settleValuesSince == nil { settleValuesSince = point.time }
+            }
+        }
+        if elapsed >= config.settleSeconds, settleValues.count >= 20 {
             let measured = RobustStats.robustSigma(settleValues).map { max($0, config.minSigma) }
-            settleValues = []
-            if let measured, let limit = config.maxSettleSigma, measured > limit, settleRestarts < config.maxSettleRestarts {
+            // A saved profile already vouches for σ (and clamps this run's own), so only a run without one measures again.
+            if config.prior == nil, let measured, let limit = config.maxSettleSigma, measured > limit,
+               settleRestarts < config.maxSettleRestarts {
                 // Too noisy to trust: measure again. The baseline is already full, so no second skip.
                 settleRestarts += 1
                 lastRejectedSigma = measured
+                settleValues = []
+                settleValuesSince = nil
                 firstTime = point.time - config.settleSkipSeconds
                 return
             }
-            sigma = measured
+            if let measured {
+                measuredSigma = measured
+                let expected = (point.time - (settleValuesSince ?? point.time)) * config.sampleRate + 1
+                settleCoverage = min(1, Double(settleValues.count) / expected)
+            }
+            if let prior = config.prior {
+                if let measured {
+                    let range = config.priorRange
+                    sigma = max(min(measured, prior * range.upperBound), prior * range.lowerBound, config.minSigma)
+                }
+            } else {
+                sigma = measured
+            }
+            settleValues = []
+            settleValuesSince = nil
         }
     }
 

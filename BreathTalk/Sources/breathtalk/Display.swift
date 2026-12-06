@@ -80,6 +80,14 @@ enum Describe {
         }
     }
 
+    /// Scan mode, once started: the lit option, out of how many, and its text (Say it / Back while confirming a reply).
+    static func scanLit(_ game: WaveGame) -> (index: Int, count: Int, text: String, confirm: Bool)? {
+        guard let index = game.scanLit else { return nil }
+        let labels = game.isConfirmScan ? ScanCursor.confirmLabels : game.choices.map(\.text)
+        guard labels.indices.contains(index) else { return nil }
+        return (index, labels.count, labels[index], game.isConfirmScan)
+    }
+
     static func suggestions(_ composer: Composer) -> String {
         composer.suggestions.enumerated().map { i, s in
             "\(i == composer.selected ? "▸ " : "")\(s.isPhrase ? "\"\(s.text)\"" : s.text) (saves \(s.breathsSaved))"
@@ -93,6 +101,8 @@ final class PlainDisplay: Display {
     private var heldBreaths = 0
     private var lastSuggestions = ""
     private var nextStatus = 0.0
+    /// Scan mode: the option last reported lit, and whether Say it / Back were the options.
+    private var lastLit: (index: Int, confirm: Bool)?
     var status: String?
 
     func start(label: String) {
@@ -111,6 +121,10 @@ final class PlainDisplay: Display {
             lastSuggestions = suggestions
         case .game(let event):
             if let text = Describe.game(event) { print("\(t) \(text)") }
+            if case .round(let choices, _, _) = event, let dwell = engine.game.cursor?.dwell {
+                print(String(format: "%@ scan: %d options, %.1f s each; one breath picks the lit one", t, choices.count, dwell))
+                lastLit = nil
+            }
         case .effect(.speak(let text)):
             print("\(t) SPEAK \"\(text)\"")
         case .effect(.buzz):
@@ -136,6 +150,12 @@ final class PlainDisplay: Display {
         if !noiseReported, let sigma = detector.sigma, let high = detector.thresholdHigh {
             noiseReported = true
             print(String(format: "%@ noise level set: σ %.1f bpm, breath threshold %.1f bpm", Describe.time(engine.now), sigma, high))
+        }
+        if let lit = Describe.scanLit(engine.game) {
+            if lastLit?.index != lit.index || lastLit?.confirm != lit.confirm {
+                print("\(Describe.time(engine.now)) lit \(lit.index + 1)/\(lit.count) \"\(lit.text)\"")
+            }
+            lastLit = (lit.index, lit.confirm)
         }
         // The phone's line (live) every 10 s, so a log shows the streams' counts climbing.
         if let status, engine.now >= nextStatus {
@@ -230,7 +250,7 @@ final class PanelDisplay: Display {
                 lines.append(String(format: "signal  %@%@%@ · heart rate %@ · noise σ %.1f bpm", color, quality.rawValue, reset, hr, sigma))
             } else {
                 lines.append(String(format: "signal  %@settling: breathe normally %.0f/%.0f s%@ · heart rate %@", yellow,
-                                    detector.settleProgress * detector.config.settleSeconds, detector.config.settleSeconds, reset, hr))
+                                    detector.settleProgress * detector.effectiveSettleSeconds, detector.effectiveSettleSeconds, reset, hr))
             }
             lines.append("trace   " + Self.sparkline(detector, width: 60, colors: (red, yellow, dim, reset)))
         } else {
@@ -289,6 +309,10 @@ final class PanelDisplay: Display {
             status = "\(red)weak signal\(reset) · the words wait until the signal is back"
         } else if engine.isSettling {
             status = "\(yellow)settling\(reset) · the words wait until breaths can be found"
+        } else if let lit = Describe.scanLit(game) {
+            status = engine.isPending ? "\(yellow)holding while your breath shows…\(reset)"
+                : "lit \(bold)\"\(lit.text)\"\(reset) · breathe now to pick"
+                + (game.scanStepRemaining(now: now).map { " · next in \(Int($0.rounded(.up))) s" } ?? "")
         } else if let left = game.stepRemaining(now: now) {
             status += " · next breath within \(Int(left.rounded(.up))) s, or the ball goes back"
         } else if let left = game.refreshRemaining(now: now) {

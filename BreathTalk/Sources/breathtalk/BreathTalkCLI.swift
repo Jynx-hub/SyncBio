@@ -22,6 +22,9 @@ USAGE
   breathtalk pace             Breathe to cues on the live band for ~4 min, then score which band signal follows
                               the breath (live's link options; --speak says the cues)
   breathtalk pace-report <file>  Score a recorded pace run again (--csv FILE writes every signal, for plotting)
+  breathtalk profile [list|show N|reset N|learn N <file>]  Saved per-person profiles (see PROFILES)
+  breathtalk word-cost         Breaths and picks per word on sample sentences, ranking before vs after context
+                              (--passes N, default 2; local only)
 
 ACCURACY (accuracy [live|keys|sim|baseline|summary])
   live (default) --name N  The band through the Bridge app; 5–6 minutes (--count 16 for under 5)
@@ -40,7 +43,11 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   --game           Play the wave game instead of Morse
   --choices N      4 words a round (2 breaths each, default) or 8 (3 breaths each)
   --challenge      One word per round is the target; keeps score (never saves the vocabulary)
-  In sim scripts, [..] [-.] breathes short·short, then long·short.
+  --select M       How a word is picked: code (default) breathes its line; scan lights the words one at a time
+                   and one breath of any length picks the lit one (detection only, no short/long)
+  --dwell S        scan: seconds each word stays lit (default 5 on beats, 6 on --signal hr, 2.5 on keys)
+  In sim scripts, [..] [-.] breathes short·short, then long·short; {PICK 3} picks the third word either way
+  (scan: waits for it to light, then one breath); {BREATHE} is one short breath now.
 
 LIVE SCREEN (--web with sim, keys, replay, live, demo)
   A big page for a projector on http://localhost:7470 (this Mac only): the wave, each breath marked dot or dash,
@@ -50,9 +57,20 @@ LIVE SCREEN (--web with sim, keys, replay, live, demo)
   --no-wait        sim, keys, replay: start right away instead of waiting for the page to open, and quit when the
                    run ends instead of keeping the final screen up until q
 
+PROFILES (--profile with live, sim, replay, demo, accuracy; --game too)
+  A profile keeps a person's resting noise level, breath size and dot/dash timing from an earlier clean warm-up, so
+  breaths count after 10 s instead of 30, and a fidget in the warm-up can't push the threshold above their breaths
+  (σ at most 3 bpm and within 0.5–1.5× the saved one; threshold at most 8 bpm). Saved only after a clean warm-up
+  (σ ≤ 3 bpm, ≥ 50% of samples), blended half and half with what was saved.
+  --profile NAME       Start from NAME's profile (a-z, 0-9, _ and -; a new name starts as usual and is created)
+  --save-profile       sim, replay, demo, accuracy sim: update the profile too (live and accuracy live do by default)
+  --no-save-profile    live, accuracy live: read the profile but don't update it
+  --profile-dir DIR    Where profiles live (default ~/Library/Application Support/BreathTalk/profiles)
+  profile learn N FILE Build or update N from a recording's warm-up (replayed silently, no prior)
+
 SCRIPTS (sim, sweep)
   Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {UNDO} {SOS} send those codes,
-  {PAUSE 12} breathes normally for 12 s, [.-..] sends a raw code.
+  {PAUSE 12} breathes normally for 12 s, [.-..] sends a raw code; --game also takes {PICK n} and {BREATHE}.
   Examples: "HI"   "W"   "WA{ACCEPT}"   "I NEED{SPEAK}"
 
 SIGNAL CHECKS (on by default; README › Signal checks)
@@ -260,11 +278,15 @@ struct BreathTalkCLI {
             try await AccuracyCommand.run(&options)
         case "pace":
             try await PaceCommand.live(&options)
+        case "profile":
+            try await ProfileCommand.run(&options)
         case "pace-report":
             guard let path = options.positional.first else { throw CLIError("pace-report needs a recorded pace run (.ndjson)") }
             let csv = options.string("csv")
             try options.checkAllUsed()
             try PaceCommand.report(path: path, csv: csv)
+        case "word-cost":
+            try WordCostCommand.run(&options)
         default:
             throw CLIError("unknown command \"\(command)\"; run breathtalk help")
         }
@@ -276,6 +298,9 @@ struct BreathTalkCLI {
                      publish: ((BreathTalkEngine, String?) -> Void)? = nil,
                      tag: String? = nil, speakByDefault: Bool = false,
                      hybrid: HybridController? = nil) async throws -> BreathTalkEngine {
+        var config = config
+        let profile = try ProfileRun(&options, saveByDefault: saveByDefault, timed: source is KeyboardSource)
+        let profileLine = profile?.apply(to: &config, keepCutoff: options.string("cutoff") != nil)
         if hybrid != nil && config.mode != .morse {
             throw CLIError("--hybrid and --game are separate modes; run either one")
         }
@@ -323,11 +348,13 @@ struct BreathTalkCLI {
             display = TeeDisplay(display, page, engine: engine, startNotes: ["live screen: \(url)"])
             server = started
         }
+        if let profile, let profileLine { display = ProfileTap(display, run: profile, engine: engine, startLine: profileLine) }
         _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, cueStart: cueStart,
                          publish: publish, hybrid: hybrid).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
+        if let profile { print(profile.finish(engine.pipeline)) }
         if let server, let web {
             if web.holdAfter {
                 print("the live screen stays up with the final state; press q or Ctrl-C to quit")
@@ -471,6 +498,19 @@ struct BreathTalkCLI {
         if let choices {
             guard choices == 4 || choices == 8 else { throw CLIError("--choices is 4 (2 breaths a word) or 8 (3 breaths)") }
             config.game.breathsPerWord = choices == 8 ? 3 : 2
+        }
+        if let name = options.string("select") {
+            guard let select = SelectMode(rawValue: name) else { throw CLIError("--select is code or scan") }
+            if select == .scan, config.mode != .game {
+                throw CLIError("--select scan picks from the wave game's rounds (--game); Morse spelling keeps short and long breaths")
+            }
+            config.game.select = select
+        }
+        if let dwell = try options.double("dwell") {
+            guard config.game.select == .scan else { throw CLIError("--dwell goes with --game --select scan") }
+            guard dwell.isFinite, dwell >= 1 else { throw CLIError("--dwell is 1 second or more") }
+            config.gameTiming.scanDwell = dwell
+            config.perSecondHRGameTiming.scanDwell = dwell
         }
         if challenge {
             config.game.challenge = true
