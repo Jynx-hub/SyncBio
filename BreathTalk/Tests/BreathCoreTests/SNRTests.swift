@@ -18,10 +18,10 @@ import Testing
         gate.recordBeat(time: 0)
         gate.recordSNR(time: 0, db: 3)
         #expect(gate.level(at: 1) == .bad)
-        // 255 says nothing: the last real reading still decides.
+        // 255 is no reading: the level rests on the beats, as with no SNR at all, never on the number 255.
         gate.recordSNR(time: 1, db: 255)
-        #expect(gate.level(at: 1.5) == .bad)
-        #expect(gate.lastSNR?.db == 3)
+        #expect(gate.level(at: 1.5) == .good)
+        #expect(gate.lastSNR == nil)
         #expect(gate.snrUnknown(at: 1.5))
         gate.recordSNR(time: 2, db: 9)
         #expect(!gate.snrUnknown(at: 2.5))
