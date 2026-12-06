@@ -66,12 +66,20 @@ public final class BreathTalkEngine {
     public private(set) var now = 0.0
     /// When the current direct inhale started (key held), if one is in progress.
     public private(set) var inhaleStartedAt: Double?
-    /// Whether any band sample has arrived (so the detector has to settle before breaths can count).
-    private var sawSamples = false
 
-    public init(config: Config = Config(), composer: Composer = Composer()) {
+    /// `pipeline` carries on one already running (made by `makePipeline` with the same config), so a new game on the
+    /// same band doesn't settle again.
+    public init(config: Config = Config(), composer: Composer = Composer(), pipeline: BreathPipeline? = nil) {
         self.config = config
         self.composer = composer
+        self.pipeline = pipeline ?? Self.makePipeline(config: config)
+        let perSecond = config.signal == .fixed(.hr) || self.pipeline.activeSignal == .hr
+        decoder = MorseDecoder(config: perSecond ? config.perSecondHRDecoder : config.decoder)
+        game = WaveGame(config: config.game, timing: perSecond ? config.perSecondHRGameTiming : config.gameTiming)
+    }
+
+    /// The pipeline an engine with `config` starts with: band samples can warm it up before the engine exists.
+    public static func makePipeline(config: Config) -> BreathPipeline {
         // The game counts each breath at its peak, a few seconds sooner. Morse waits for the trace to fall: its letter
         // gap counts from the breath's end, and "ready" waits for the trace either way, so an earlier end would cut
         // into the time to start the next breath of a letter. Width needs the whole breath, so a width classifier
@@ -79,10 +87,7 @@ public final class BreathTalkEngine {
         var detector = config.detector
         let usesWidth = config.heartRateClassifier.feature == .width || config.perSecondHRClassifier.feature == .width
         if config.mode == .game, !usesWidth { detector.reportAtPeak = true }
-        pipeline = BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal)
-        let perSecond = config.signal == .fixed(.hr)
-        decoder = MorseDecoder(config: perSecond ? config.perSecondHRDecoder : config.decoder)
-        game = WaveGame(config: config.game, timing: perSecond ? config.perSecondHRGameTiming : config.gameTiming)
+        return BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal)
     }
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
@@ -131,7 +136,7 @@ public final class BreathTalkEngine {
     public var isRelaxing: Bool { inhaleStartedAt == nil && pipeline.detector.isRelaxing }
 
     /// True while the detector is still measuring the resting noise level, so no breath can be found yet.
-    public var isSettling: Bool { sawSamples && pipeline.detector.sigma == nil }
+    public var isSettling: Bool { pipeline.sawSamples && pipeline.detector.sigma == nil }
 
     /// Where the wave game's ball is: the breaths counted in this word, and the breath forming now.
     public var ball: WaveGame.Ball {
@@ -170,7 +175,6 @@ public final class BreathTalkEngine {
         switch event {
         case .sample(let sample):
             now = max(now, sample.time)
-            sawSamples = true
             let source = pipeline.activeSignal
             let wasSettling = pipeline.detector.sigma == nil
             let breaths = pipeline.ingest(sample)

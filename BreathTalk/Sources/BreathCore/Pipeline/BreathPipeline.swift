@@ -16,6 +16,8 @@ public struct BreathPipeline: Sendable {
     public private(set) var quality = QualityGate()
     /// Smoothed heart rate for display.
     public private(set) var heartRate: Double?
+    /// Whether any sample has arrived, so the detector is settling or settled rather than waiting for the band.
+    public private(set) var sawSamples = false
     private let cleanerConfig: BBICleaner.Config
 
     public init(detector: BreathEventDetector.Config = .init(), cleaner: BBICleaner.Config = .init(), signal: SignalMode = .auto) {
@@ -33,6 +35,7 @@ public struct BreathPipeline: Sendable {
     public var activeSignal: HeartSignal? { selector.active }
 
     public mutating func ingest(_ sample: SensorSample) -> [BreathEvent] {
+        sawSamples = true
         switch sample {
         case .bbi(let time, let ms):
             guard use(.bbi, at: time) else { return [] }

@@ -69,6 +69,11 @@ final class GameModel {
     private(set) var previewed: Int?
 
     @ObservationIgnored private var engine: BreathTalkEngine
+    /// The input the engine was made for.
+    @ObservationIgnored private var engineInput = Input.hold
+    /// The band's pipeline, fed from the first sample whatever the input, so it settles in the background and a new game
+    /// on the band starts settled. While the band is the input, the engine's own pipeline is the live one.
+    @ObservationIgnored private var bandPipeline = BreathTalkEngine.makePipeline(config: GameModel.config(input: .band))
     @ObservationIgnored private var session = LiveSession()
     @ObservationIgnored private let clock = ContinuousClock()
     @ObservationIgnored private let started: ContinuousClock.Instant
@@ -100,16 +105,22 @@ final class GameModel {
     /// Seconds a breath can be held before it counts as long.
     var longFrom: Double { engine.config.timedClassifier.cutoff }
 
-    private static func makeEngine(input: Input, challenge: Bool, eightWords: Bool, store: JSONVocabularyStore) -> BreathTalkEngine {
+    private static func config(input: Input) -> BreathTalkEngine.Config {
         var config = input == .hold ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
         config.mode = .game
+        return config
+    }
+
+    private static func makeEngine(input: Input, challenge: Bool, eightWords: Bool, store: JSONVocabularyStore,
+                                   pipeline: BreathPipeline? = nil) -> BreathTalkEngine {
+        var config = config(input: input)
         config.game = WaveGame.Config(breathsPerWord: eightWords ? 3 : 2, challenge: challenge,
                                       seed: UInt64(Date().timeIntervalSince1970))
         let vocabulary: VocabularyStore = challenge ? InMemoryVocabularyStore(store.load()) : store
-        return BreathTalkEngine(config: config, composer: Composer(store: vocabulary))
+        return BreathTalkEngine(config: config, composer: Composer(store: vocabulary), pipeline: pipeline)
     }
 
-    /// A fresh game with the current settings (the detector settles again on band input).
+    /// A fresh game with the current settings. On the band it keeps the detector, settled or part-way.
     func restart() {
         // Learn from the sentence in progress before it's dropped (a sentence said twice becomes a phrase).
         engine.composer.endSentence()
@@ -117,11 +128,15 @@ final class GameModel {
         waitingReply = nil
         context = nil
         sentBreath = nil
-        engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, store: store)
-        session = LiveSession()
+        if engineInput == .band { bandPipeline = engine.pipeline }
+        engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, store: store,
+                                 pipeline: input == .band ? bandPipeline : nil)
+        engineInput = input
         heldSince = nil
         cuedAt = nil
-        message = input == .band ? "Breathe normally while the band settles" : "Hold for each breath: short, or long"
+        message = input == .hold ? "Hold for each breath: short, or long"
+            : engine.pipeline.detector.sigma == nil ? "Breathe normally while the band settles"
+            : "Breathe the line of the word you want"
         handle(.tick(now))
     }
 
@@ -133,12 +148,18 @@ final class GameModel {
         }
     }
 
-    /// A band sample (main queue), the same message the Bridge forwards to the Mac.
+    /// A band sample (main queue), the same message the Bridge forwards to the Mac. Off the band input it only warms
+    /// up the band's pipeline.
     func band(_ message: BridgeMessage) {
-        guard input == .band else { return }
         bandSamples += 1
         lastBandSample = now
-        for event in session.receive(message, at: now) { handle(event) }
+        for event in session.receive(message, at: now) {
+            if engineInput == .band {
+                handle(event)
+            } else if case .sample(let sample) = event {
+                _ = bandPipeline.ingest(sample)
+            }
+        }
     }
 
     func pressBegan() {

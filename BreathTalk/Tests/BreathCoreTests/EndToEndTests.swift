@@ -63,6 +63,32 @@ import Testing
         #expect(try #require(cues.first) <= (try #require(firstBreath)))
     }
 
+    @Test func aCarriedOnPipelineStartsTheGameSettled() throws {
+        let simulation = try BreathSimulation.run(script: "HI", seed: 1)
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        // The band streams before any game: its pipeline settles on its own, in the background.
+        var pipeline = BreathTalkEngine.makePipeline(config: config)
+        let start = try #require(simulation.events.first.map(Playback.time(of:)))
+        var settledAt: Double?
+        for case .sample(let sample) in simulation.events where settledAt == nil {
+            _ = pipeline.ingest(sample)
+            if pipeline.detector.sigma != nil { settledAt = sample.time }
+        }
+        #expect(try #require(settledAt) - start >= pipeline.detector.config.settleSeconds)
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()), pipeline: pipeline)
+        #expect(!engine.isSettling)
+        let outputs = engine.handle(.tick(try #require(settledAt)))
+        #expect(!outputs.contains(.effect(.cueStart)), "settled before the game: nothing to wait for, no cue")
+        #expect(!engine.game.choices.isEmpty)
+        // Still settling: the new game waits for it, and cues the start when it ends.
+        var early = BreathTalkEngine.makePipeline(config: config)
+        _ = early.ingest(.hr(time: start, bpm: 70))
+        let waiting = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()), pipeline: early)
+        #expect(waiting.isSettling)
+        #expect(BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore())).isSettling == false)
+    }
+
     @Test func nothingToSettleNoCue() {
         var config = BreathTalkEngine.Config()
         config.detector.fixedSigma = 1
