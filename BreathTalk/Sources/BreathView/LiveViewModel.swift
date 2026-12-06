@@ -86,6 +86,8 @@ public final class LiveViewModel {
             return LiveViewMessage("signal", ViewSignal(t: t, source: signal.rawValue))
         case .signal(let notice):
             return note(notice.text, engine: engine)
+        case .undo(let result):
+            return note(result.text, engine: engine)
         }
     }
 

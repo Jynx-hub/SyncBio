@@ -122,6 +122,8 @@ final class PlainDisplay: Display {
         case .signal(let notice):
             print("\(t) \(notice.text)")
             if notice == .heldBreath { heldBreaths += 1 }
+        case .undo(let result):
+            print("\(t) \(result.text)")
         }
     }
 
@@ -175,6 +177,7 @@ final class PanelDisplay: Display {
         case .effect(.cueStart): log.append("\(green)settled\(reset), \(Describe.startHint(engine))")
         case .signalChanged(let signal): log.append("source → \(signal.rawValue)")
         case .signal(let notice): log.append(notice.text)
+        case .undo(let result): log.append(result.text)
         }
         if log.count > 6 { log.removeFirst(log.count - 6) }
         draw(engine)
@@ -262,7 +265,7 @@ final class PanelDisplay: Display {
         lines.append("said    " + composer.sentence.joined(separator: " · "))
         let suggestions = Describe.suggestions(composer)
         lines.append("next    " + (suggestions.isEmpty ? "\(dim)–\(reset)" : suggestions)
-                     + "\(dim)   ..-- accept · ---. next · .-.- speak all\(reset)")
+                     + "\(dim)   ..-- accept · ---. next · .-.- speak all · ---- undo\(reset)")
         if let countdown = engine.phraseCountdown {
             let phrase = countdown.entry
             let within = Int(countdown.startBreathWithin.rounded(.down))

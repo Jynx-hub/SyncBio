@@ -2,7 +2,7 @@ import Foundation
 
 /// The text a simulated user breathes.
 ///
-/// Syntax: letters and digits are spelled; a space is a word gap; `{ACCEPT}`, `{NEXT}`, `{SPEAK}`, `{SOS}` send those
+/// Syntax: letters and digits are spelled; a space is a word gap; `{ACCEPT}`, `{NEXT}`, `{SPEAK}`, `{UNDO}`, `{SOS}` send those
 /// codes; `{PAUSE 12}` breathes normally for 12 s; `[.-..]` sends a raw code.
 public enum BreathScript {
     public enum Token: Sendable, Equatable {
@@ -19,7 +19,7 @@ public enum BreathScript {
         public var description: String {
             switch self {
             case .unknownCharacter(let c): "no Morse code for \"\(c)\""
-            case .unknownCommand(let s): "unknown command {\(s)}; use ACCEPT, NEXT, SPEAK, SOS or PAUSE n"
+            case .unknownCommand(let s): "unknown command {\(s)}; use ACCEPT, NEXT, SPEAK, SOS, UNDO or PAUSE n"
             case .badCode(let s): "raw code [\(s)] must be dots and dashes"
             }
         }
@@ -48,6 +48,7 @@ public enum BreathScript {
                 case "NEXT": tokens.append(.code(Command.next.code, label: "{NEXT}"))
                 case "SPEAK": tokens.append(.code(Command.speak.code, label: "{SPEAK}"))
                 case "SOS": tokens.append(.code(MorseTable.sos, label: "{SOS}"))
+                case "UNDO": tokens.append(.code(Command.undo.code, label: "{UNDO}"))
                 case "PAUSE":
                     guard parts.count == 2, let seconds = Double(parts[1]) else { throw ParseError.unknownCommand(body) }
                     tokens.append(.pause(seconds))
@@ -250,7 +251,7 @@ public final class BreathSimulation {
             case .decoded: lettersSeen += 1
             // In the wave game a code ends with a pick, or with the ball sent back to the start.
             case .game(.picked), .game(.reset): lettersSeen += 1
-            case .game, .effect, .signalChanged, .signal: break
+            case .game, .effect, .signalChanged, .signal, .undo: break
             }
         }
     }

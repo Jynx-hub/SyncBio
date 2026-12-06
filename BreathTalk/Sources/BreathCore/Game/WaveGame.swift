@@ -383,6 +383,13 @@ public struct WaveGame: Sendable {
         return .round(choices, page: page, target: target)
     }
 
+    /// Sends a part-way word back to the start (the undo breath). False when no word is part-way.
+    public mutating func cancelWord(at time: Double) -> Bool {
+        guard !breaths.isEmpty else { return false }
+        restart(at: time)
+        return true
+    }
+
     private mutating func restart(at time: Double) {
         breaths = []
         lastBreath = nil

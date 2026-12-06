@@ -11,6 +11,8 @@ public enum EngineOutput: Sendable, Equatable {
     case signalChanged(HeartSignal)
     /// The signal checks changed their mind: steady beats, a noisy settle, a weak signal (`SignalWatch`).
     case signal(SignalNotice)
+    /// A very long, deep breath took back the last letter, word or pick (`UndoGesture`). It isn't a dash.
+    case undo(UndoResult)
 }
 
 /// The whole speaking model: samples or breaths in, dots and dashes, letters, words and speech out.
@@ -58,6 +60,8 @@ public final class BreathTalkEngine {
         public var ballLeadSeconds = BreathTalkEngine.ballLead
         /// The start gate and the weak-signal hold.
         public var watch = SignalWatch.Config()
+        /// The undo breath; nil turns it off (accuracy runs, `--no-undo`).
+        public var undo: UndoGesture? = .default
 
         public init() {}
 
@@ -279,6 +283,7 @@ public final class BreathTalkEngine {
         let classifier = breath.origin == .direct ? config.timedClassifier
             : pipeline.activeSignal == .hr ? config.perSecondHRClassifier : config.heartRateClassifier
         let symbol = classifier.classify(breath)
+        if let undone = undo(symbol, breath) { return undone }
         switch config.mode {
         case .morse:
             if morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true {
@@ -310,6 +315,7 @@ public final class BreathTalkEngine {
                 for decoded in batch {
                     out.append(.decoded(decoded))
                     if case .letter = decoded { out.append(.effect(.buzz)) }
+                    if case .command(.undo) = decoded { out.append(.undo(undoPreview())) }
                     out += composer.handle(decoded).map(EngineOutput.effect)
                 }
                 guard case .letter = batch.last else { break }
@@ -361,6 +367,11 @@ public final class BreathTalkEngine {
     private func deal() -> [EngineOutput] {
         [.game(game.deal(composer.wordChoices(), now: now))]
     }
+
+    // For `undo` (UndoGesture.swift).
+    func clearDecoder() { decoder = MorseDecoder(config: decoder.config) }
+    func cancelGameWord() -> Bool { game.cancelWord(at: now) }
+    func redeal() -> [EngineOutput] { deal() }
 
     /// Shows a reply menu from the reply server as the next round (game mode). Empty, and the round on screen stays,
     /// while a word is part-way, or if the game can't take the menu (`WaveGame.dealReplies`).

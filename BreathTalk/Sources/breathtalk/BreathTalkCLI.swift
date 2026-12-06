@@ -51,9 +51,19 @@ LIVE SCREEN (--web with sim, keys, replay, live, demo)
                    run ends instead of keeping the final screen up until q
 
 SCRIPTS (sim, sweep)
-  Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {SOS} send those codes,
+  Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {UNDO} {SOS} send those codes,
   {PAUSE 12} breathes normally for 12 s, [.-..] sends a raw code.
   Examples: "HI"   "W"   "WA{ACCEPT}"   "I NEED{SPEAK}"
+
+SIGNAL CHECKS (on by default; README › Signal checks)
+  --threshold-cap BPM  Cap on the breath threshold (default 6; 0 = no cap)
+  --no-start-gate      Don't wait for steady beats before the warm-up
+  --no-settle-gap      Don't leave grid gaps out of the warm-up's noise measure
+  --no-noisy-restart   Keep a warm-up's noise level even over 4.5 bpm
+  --no-hold            Count breaths even while the signal is weak
+  --weak-coverage F    Beat coverage over 20 s under which the signal is weak (default 0.4)
+  --steady-coverage F  Beat coverage over 10 s that counts as steady (default 0.7)
+  --no-undo            A 9 s hold (spacebar, hold button) is a dash, not an undo
 
 OPTIONS
   --speed N        Playback speed for sim/replay (default 1; 0 = as fast as possible)
@@ -503,7 +513,9 @@ struct BreathTalkCLI {
         print("COMMANDS")
         print("  ..--  accept the highlighted suggestion (or finish the word as typed)")
         print("  ---.  next suggestion")
-        print("  .-.-  say the whole sentence again, then start a new one\n")
+        print("  .-.-  say the whole sentence again, then start a new one")
+        print("  ----  UNDO: take back the last letter of the word, or else the last word said")
+        print("        (spacebar or the phone's hold button: hold one breath 9 s or more, in Morse or the wave game)\n")
         print("TIMING: dot = deep 1–2 s inhale · dash = slow 5–6 s inhale · relax the exhale after each")
         print("        a letter ends after a pause (7 s on heart rate, 5 s with the spacebar)")
         print("        a word ends and is spoken after a longer pause (16 s on heart rate, 10 s with the spacebar)\n")

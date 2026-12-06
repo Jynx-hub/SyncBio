@@ -17,6 +17,7 @@ extension BreathTalkCLI {
         if options.flag("no-settle-gap") { config.detector.settleGapSeconds = .infinity }
         if options.flag("no-noisy-restart") { config.detector.maxSettleSigma = nil }
         if options.flag("no-hold") { config.watch.hold = false }
+        if options.flag("no-undo") { config.undo = nil }
         if let weak = try options.double("weak-coverage") {
             guard (0...1).contains(weak) else { throw CLIError("--weak-coverage is a share, 0–1") }
             config.watch.weakCoverage = weak

@@ -221,7 +221,7 @@ struct GameView: View {
                 .onChange(of: pressing) { _, isPressing in
                     if isPressing { game.pressBegan() } else { game.cancelPress() }
                 }
-            Text(String(format: "Short: let go before %.1f s. Long: keep holding.", game.longFrom))
+            Text(String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .band:

@@ -25,6 +25,8 @@ public enum AccuracyBaseline {
     public static func makeEngine(_ config: BreathTalkEngine.Config) -> BreathTalkEngine {
         var config = config
         config.mode = .morse
+        // Accuracy scores every dash; none may vanish into an undo.
+        config.undo = nil
         return BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
     }
 
@@ -34,6 +36,7 @@ public enum AccuracyBaseline {
         let deck = AccuracyDeck.make(count: count, seed: seed)
         var engine = engine
         engine.mode = .morse
+        engine.undo = nil
         let simulation = try BreathSimulation.run(script: AccuracyDeck.script(for: deck), physiology: physiology,
                                                   timing: simulationTiming(session: session), seed: seed, engine: engine)
         let scorer = AccuracySession(deck: deck, engine: makeEngine(engine), config: session)

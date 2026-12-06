@@ -342,6 +342,8 @@ final class GameModel {
                 if let text = Self.describe(event, replyRound: engine.game.replyMenu != nil, started: engine.game.started,
                                             settling: engine.isSettling) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
+            case .undo(let result):
+                message = result == .nothing ? "Nothing to undo" : result.text.replacingOccurrences(of: "undo: ", with: "Undone: ")
             case .signal(let notice):
                 if notice != .heldBreath { message = notice.text.prefix(1).uppercased() + notice.text.dropFirst() }
             case .symbol(_, let breath):

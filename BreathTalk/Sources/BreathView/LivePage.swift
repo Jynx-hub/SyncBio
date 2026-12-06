@@ -312,7 +312,7 @@ function renderMorse() {
     row.append(c);
   });
   if (!S.suggestions.length) row.append(el("span", "dim", "–"));
-  row.append(el("span", null, "..-- accept · ---. next · .-.- speak")); row.lastChild.id = "hint";
+  row.append(el("span", null, "..-- accept · ---. next · .-.- speak · ---- undo")); row.lastChild.id = "hint";
 }
 
 // ---------- wave game ----------
