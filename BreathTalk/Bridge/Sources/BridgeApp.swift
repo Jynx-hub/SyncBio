@@ -23,6 +23,9 @@ struct BridgeApp: App {
                 GameView(game: model.game, bridge: model)
                     .tabItem { Label("Game", systemImage: "wind") }
                     .tag("game")
+                CalibrationTabView(game: model.game, bridge: model)
+                    .tabItem { Label("Calibrate", systemImage: "lungs") }
+                    .tag("calibrate")
                 ConversationView(model: model.conversation, macConnected: model.macConnected)
                     .tabItem { Label("Conversation", systemImage: "bubble.left.and.bubble.right") }
                     .tag("conversation")
