@@ -7,12 +7,14 @@ import BreathCore
 struct ConversationClient: Sendable {
     enum Failure: LocalizedError {
         case unreachable
+        case transport(String)
         case http(Int, String?)
         case invalidReply
 
         var errorDescription: String? {
             switch self {
             case .unreachable: "Can't reach the reply server"
+            case .transport(let detail): "Can't reach the reply server (\(detail))"
             case .http(let status, let message): "The reply server said \(status)\(message.map { ": \($0)" } ?? "")"
             case .invalidReply: "The reply server sent something this app can't read"
             }
@@ -87,7 +89,8 @@ struct ConversationClient: Sendable {
         } catch let failure as Failure {
             throw failure
         } catch {
-            throw Failure.unreachable
+            let ns = error as NSError
+            throw Failure.transport("\(ns.domain) \(ns.code): \(ns.localizedDescription)")
         }
     }
 }
