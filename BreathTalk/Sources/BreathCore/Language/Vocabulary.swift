@@ -113,30 +113,39 @@ public struct Vocabulary: Sendable {
     }
 
     /// Suggestions for the letters typed so far in the current word, best first.
-    public func suggestions(prefix rawPrefix: String, previousWord: String?, limit: Int = 3, now: Date = Date()) -> [Suggestion] {
+    /// `context` adds sentences said before, the caregiver's question and sentence position (`Vocabulary+Context`).
+    public func suggestions(prefix rawPrefix: String, previousWord: String?, limit: Int = 3, now: Date = Date(),
+                            context: RankingContext = .none) -> [Suggestion] {
         let prefix = Self.letters(rawPrefix)
         guard !prefix.isEmpty else { return [] }
         let prefixCost = MorseTable.breaths(prefix)
+        let scorer = contextScorer(context, now: now, morse: true)
         var scored: [(Suggestion, Double)] = []
-        for entry in data.entries where isVisible(entry) {
+        for entry in data.entries.filter(isVisible) + heardCandidates(context, now: now) {
             guard let match = match(entry, prefix: prefix) else { continue }
             let saved = MorseTable.breaths(entry.text) - prefixCost - Self.acceptCost
             guard saved > 0 else { continue }
             let suggestion = Suggestion(text: entry.text, isPhrase: entry.isPhrase, breathsSaved: saved, match: match)
-            scored.append((suggestion, score(entry, match: match, previousWord: previousWord, now: now)))
+            scored.append((suggestion, score(entry, match: match, previousWord: previousWord, now: now) + scorer.bonus(entry)))
         }
         return ranked(scored, limit: limit)
     }
 
     /// Likely next words after `previousWord`, from word pairs the user has said.
-    public func nextWords(after previousWord: String, limit: Int = 3) -> [Suggestion] {
-        guard let followers = data.bigrams[previousWord.lowercased()] else { return [] }
+    /// With a `context`, the next words of sentences said before join in and lead.
+    public func nextWords(after previousWord: String, limit: Int = 3, now: Date = Date(),
+                          context: RankingContext = .none) -> [Suggestion] {
+        var followers = data.bigrams[previousWord.lowercased()] ?? [:]
+        let scorer = contextScorer(context, now: now)
+        for word in scorer.continuations.keys where followers[word.lowercased()] == nil { followers[word.lowercased()] = 0 }
+        guard !followers.isEmpty else { return [] }
         let scored: [(Suggestion, Double)] = followers.compactMap { word, count in
             guard let entry = data.entries.first(where: { !$0.isPhrase && $0.text.lowercased() == word }),
                   isVisible(entry) else { return nil }
             let saved = MorseTable.breaths(word) - Self.acceptCost
             guard saved > 0 else { return nil }
-            return (Suggestion(text: entry.text, isPhrase: false, breathsSaved: saved, match: .nextWord), Double(count))
+            return (Suggestion(text: entry.text, isPhrase: false, breathsSaved: saved, match: .nextWord),
+                    Double(count) + scorer.bonus(entry))
         }
         return ranked(scored, limit: limit)
     }
@@ -144,12 +153,16 @@ public struct Vocabulary: Sendable {
     /// Every word and phrase for the wave game, best first, for what's been said so far. At the start of a sentence
     /// phrases and board entries lead (most urgent first while uses are equal); after a word, the words said after it
     /// before lead, then other words. No "breaths saved" filter: every choice costs the same few breaths.
-    public func choices(after previousWord: String?, excluding: Set<String> = [], now: Date = Date()) -> [VocabEntry] {
+    /// `context` adds sentences said before and the caregiver's question (`Vocabulary+Context`); offered options the
+    /// vocabulary lacks join for that question.
+    public func choices(after previousWord: String?, excluding: Set<String> = [], now: Date = Date(),
+                        context: RankingContext = .none) -> [VocabEntry] {
         let previous = previousWord?.lowercased()
         let followers = previous.flatMap { data.bigrams[$0] } ?? [:]
         let urgency = Dictionary(PhraseBoard.gameOrder.enumerated().map { ($1.lowercased(), $0) }, uniquingKeysWith: min)
+        let scorer = contextScorer(context, now: now)
         var scored: [(entry: VocabEntry, score: Double, order: Int)] = []
-        for (index, entry) in data.entries.enumerated() where isVisible(entry) {
+        for (index, entry) in (data.entries + heardCandidates(context, now: now)).enumerated() where isVisible(entry) {
             let key = entry.text.lowercased()
             guard !excluding.contains(key) else { continue }
             var s = 8 * log2(1 + Double(entry.useCount))
@@ -162,6 +175,7 @@ public struct Vocabulary: Sendable {
                 if let pairs = entry.words.first.flatMap({ followers[$0.lowercased()] }) { s += 30 + 6 * log2(1 + Double(pairs)) }
                 if starter { s -= 20 }
             }
+            s += scorer.bonus(entry)
             let order = previous == nil ? urgency[key] ?? PhraseBoard.gameOrder.count + index : index
             scored.append((entry, s, order))
         }
