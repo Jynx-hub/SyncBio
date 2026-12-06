@@ -12,12 +12,12 @@ import Testing
 
     // MARK: compute
 
-    @Test func goodSeparationPicksAMidpointBiasedTowardBigBreaths() {
+    @Test func goodSeparationPicksALevelBiasedTowardNormalBreaths() {
         let result = compute(normal: [2, 3, 2.5], big: [9, 10, 11])
         #expect(result.calibrated)
         #expect(result.normalLevel == 2.5)
         #expect(result.bigLevel == 10)
-        #expect(abs(result.minPeak - 7) < 1e-9, "0.4 × 2.5 + 0.6 × 10")
+        #expect(abs(result.minPeak - 4.75) < 1e-9, "0.7 × 2.5 + 0.3 × 10")
         #expect(result.suggested == result.minPeak)
         #expect(result.normalLevel < result.minPeak && result.minPeak <= result.bigLevel!)
     }
@@ -27,14 +27,13 @@ import Testing
         let result = compute(normal: [3], big: [4.2, 4.2])
         #expect(result.calibrated)
         #expect(result.failure == nil)
-        #expect((3.6...3.8).contains(result.minPeak))
-        #expect(abs(result.minPeak - 3.72) < 1e-9)
+        #expect(abs(result.minPeak - 3.36) < 1e-9, "0.7 × 3 + 0.3 × 4.2")
     }
 
     @Test func separationAtTheGateCalibrates() {
         let result = compute(normal: [4], big: [5, 5])
         #expect(result.calibrated, "5 is exactly 1.25 × 4")
-        #expect(abs(result.minPeak - 4.6) < 1e-9)
+        #expect(abs(result.minPeak - 4.3) < 1e-9)
     }
 
     @Test func poorSeparationStillSuggestsALevelBetweenThem() {
@@ -43,7 +42,7 @@ import Testing
         #expect(result.failure == .poorSeparation(normal: 4, big: 4.8))
         let suggested = try! #require(result.suggested)
         #expect(4 < suggested && suggested <= 4.8)
-        #expect(abs(suggested - 4.48) < 1e-9)
+        #expect(abs(suggested - 4.24) < 1e-9)
         #expect(result.minPeak == suggested, "not \(CrossOffOptions.defaultMinPeak)σ")
         let text = result.failure!.text
         #expect(text.contains("4.0σ") && text.contains("4.8σ"))
@@ -62,9 +61,17 @@ import Testing
 
     @Test func thresholdIsClampedToTheRange() {
         let low = compute(normal: [2], big: [2.5, 2.5])
-        #expect(low.calibrated && low.minPeak == 2.5, "0.4 × 2 + 0.6 × 2.5 = 2.3, clamped up")
+        #expect(low.calibrated && low.minPeak == 2.5, "0.7 × 2 + 0.3 × 2.5 = 2.15, clamped up")
         let high = compute(normal: [9], big: [16, 16])
         #expect(high.calibrated && high.minPeak == 10)
+    }
+
+    /// A rested calibration with very big breaths mustn't lift the bar past the default: in-use breaths peak lower.
+    @Test func theLevelIsCappedAtTheDefaultUnlessNormalBreathsAreNearIt() {
+        let big = compute(normal: [4], big: [16, 16])
+        #expect(big.calibrated && big.minPeak == CrossOffOptions.defaultMinPeak, "0.7 × 4 + 0.3 × 16 = 7.6, capped")
+        let loud = compute(normal: [4.5], big: [16, 16])
+        #expect(loud.calibrated && abs(loud.minPeak - 5.625) < 1e-9, "the cap moves to 1.25 × normal")
     }
 
     @Test func aClampedThresholdOutsideTheLevelsFails() {
@@ -87,7 +94,7 @@ import Testing
         let result = compute(normal: [], big: [8, 8, 8])
         #expect(result.normalLevel == Calibration.normalFloor)
         #expect(result.calibrated)
-        #expect(abs(result.minPeak - 5.6) < 1e-9, "0.4 × 2 + 0.6 × 8")
+        #expect(abs(result.minPeak - 3.8) < 1e-9, "0.7 × 2 + 0.3 × 8")
         #expect(compute(normal: [1], rises: [0.5, 1.2], big: [8, 8]).normalLevel == Calibration.normalFloor)
     }
 

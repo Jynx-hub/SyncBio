@@ -19,15 +19,17 @@ private struct Wearer {
     var inhale: Double
     var log: [String] = []
 
-    init(seed: UInt64, noise: Double, window: ClosedRange<Double>, depth: Double, inhale: Double) {
+    init(seed: UInt64, noise: Double, window: ClosedRange<Double>, depth: Double, inhale: Double, heartLag: Double = 1.2,
+         ppgRate: Double = 25) {
         var rng = SeededRandom(seed: seed)
         var config = SyntheticPhysiology.Config()
         config.noise = noise
+        config.heartLag = heartLag
         body = SyntheticPhysiology(config: config, rng: &rng)
         self.rng = rng
         hr = BandHREmulator(smoothingSeconds: config.hrSmoothingSeconds)
         var p = SyntheticPPG.Config()
-        p.sampleRate = 25; p.pulsePerLitre = -0.06; p.baselinePerLitre = 0.15
+        p.sampleRate = ppgRate; p.pulsePerLitre = -0.06; p.baselinePerLitre = 0.15
         ppg = SyntheticPPG(config: p, seed: seed)
         self.window = window; self.depth = depth; self.inhale = inhale
     }
@@ -69,8 +71,11 @@ private struct Wearer {
 }
 
 private func trial(seed: UInt64, target: Int, count: Int = 4, window: ClosedRange<Double>, depth: Double = 3.2,
-                   inhale: Double = 2.0) -> (ok: Bool, picked: Int?, log: [String]) {
-    var w = Wearer(seed: seed, noise: 1, window: window, depth: depth, inhale: inhale)
+                   inhale: Double = 2.0, heartLag: Double = 1.2, ppgRate: Double = 25,
+                   latency: Double = 0, minPeak: (Double?) -> Double = { _ in CrossOffOptions.defaultMinPeak })
+    -> (ok: Bool, picked: Int?, log: [String]) {
+    var w = Wearer(seed: seed, noise: 1, window: window, depth: depth, inhale: inhale, heartLag: heartLag, ppgRate: ppgRate)
+    var queued: [(at: Double, m: BridgeMessage)] = []
     var session = LiveSession()
     var pipeline = CardCrossOff.makePipeline()
     let cards = (0..<count).map { ConversationCard(slot: $0 + 1, code: ConversationExchange.slotCodes[$0], text: "Card \($0)", source: "rules") }
@@ -81,7 +86,7 @@ private func trial(seed: UInt64, target: Int, count: Int = 4, window: ClosedRang
     while w.time < 200, picked == nil {
         let now = w.time
         if round == nil, now >= armAt {
-            round = CardCrossOff(cards: cards, pipeline: pipeline)
+            round = CardCrossOff(cards: cards, minPeak: minPeak(pipeline.detector.sigma), pipeline: pipeline)
             round!.handle(.tick(now))
         }
         if let r = round {
@@ -98,8 +103,11 @@ private func trial(seed: UInt64, target: Int, count: Int = 4, window: ClosedRang
             }
         }
         w.normalIfDue()
-        for m in w.step() {
-            for e in session.receive(m, at: w.time) {
+        queued += w.step().map { (w.time + latency, $0) }
+        let due = queued.filter { $0.at <= w.time }
+        queued.removeAll { $0.at <= w.time }
+        for (at, m) in due {
+            for e in session.receive(m, at: at) {
                 if let r = round {
                     let u = r.handle(e)
                     if let p = u.picked { picked = r.assignments.firstIndex { $0.slot == p.slot } }
@@ -214,5 +222,30 @@ private func trial(seed: UInt64, target: Int, count: Int = 4, window: ClosedRang
         paused.go()
         #expect(paused.state.started)
         #expect(paused.state.beat == 0)
+    }
+}
+
+// The real band (2026-12-06): 12.5 Hz PPG, ~1 s late, and a heart that answers a breath seconds after it. Calibrated
+// on that timing, then picking: before the fixes (a calibration that found too few big breaths left the old 6σ default, and
+// the level leaned toward big breaths) this picked 18/48 at a 3 s heart lag; after, 35/48. Most misses left are a start
+// breath shown so late (8.5–12 s) that the wearer breathed again and that breath read as beat 0's.
+@Suite struct RealBandPickTests {
+    @Test func calibratedPicksWorkOnTheRealBandsTiming() {
+        var ok = 0, n = 0
+        var misses: [String] = []
+        for seed in 1...12 {
+            var calibration = PhoneCalibrationRun()
+            calibration.ppgRate = 12.5; calibration.heartLag = 3; calibration.latency = 1
+            let run = calibration.run(seed: UInt64(seed))
+            guard let level = run.result?.minPeak, let sCal = run.sigma else { misses.append("seed \(seed) uncalibrated"); continue }
+            for target in 0..<4 {
+                n += 1
+                let t = trial(seed: UInt64(seed), target: target, window: 0.2...0.5, heartLag: 3, ppgRate: 12.5, latency: 1,
+                              minPeak: { sigma in sigma.map { level * sCal / $0 } ?? level })
+                if t.ok { ok += 1 } else { misses.append("seed \(seed) card \(target) → \(t.picked.map(String.init) ?? "none")") }
+            }
+        }
+        #expect(n == 48)
+        #expect(ok >= 33, "\(ok)/\(n): \(misses.joined(separator: ", "))")
     }
 }

@@ -81,8 +81,7 @@ public final class CardCrossOff {
         CrossOffOptions.applyPhoneBandDetection(to: &config)
         config.game = WaveGame.Config(breathsPerWord: max(1, beats), challenge: false, seed: 1)
         config.game.select = .crossoff
-        config.gameTiming.beatSeconds = CrossOffOptions.phoneBeatSeconds
-        config.perSecondHRGameTiming.beatSeconds = CrossOffOptions.phoneBeatSeconds
+        CrossOffOptions.applyPhoneBeats(to: &config)
         config.crossOffMinPeak = minPeak
         return config
     }

@@ -11,7 +11,7 @@ private func cards(_ texts: [String]) -> [ConversationCard] {
     texts.enumerated().map { ConversationCard(slot: $0.offset + 1, code: ConversationExchange.slotCodes[$0.offset % 4], text: $0.element, source: "rules") }
 }
 
-/// A big detected breath (well over the 6σ filter) that began at `start`.
+/// A big detected breath (well over the 5σ filter) that began at `start`.
 private func big(_ start: Double, length: Double = 2) -> SourceEvent {
     .breath(BreathEvent(start: start, end: start + length, width: length, rise: length / 2, climb: length / 2, peak: 12, origin: .detected))
 }

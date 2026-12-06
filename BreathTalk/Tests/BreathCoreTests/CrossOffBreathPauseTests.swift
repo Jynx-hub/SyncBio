@@ -16,7 +16,7 @@ import Testing
         var small = false
     }
 
-    /// The phone's cross-off (7 s beats, 6σ minimum peak) on band beats with σ known (1 bpm). Go at 40 s once the
+    /// The phone's cross-off (7 s beats, 5σ minimum peak) on band beats with σ known (1 bpm). Go at 40 s once the
     /// baseline has filled, so beat 0 is [40, 47). Heart rate sits at 70 bpm with a little breathing wobble; a breath
     /// is a raised-cosine rise of `height` bpm over `inhale` s from `riseAt`, then a fall over `exhale` s. Beats are
     /// fed at their real times (one per beat interval) and the engine ticks every 0.1 s, until beat 0's verdict and at
@@ -74,10 +74,10 @@ import Testing
         #expect(Set(verdict.crossedOff) == ["Help", "Water"])
     }
 
-    /// A 5σ breath (over the 4 bpm detection threshold, under the 6σ minimum) may hold the beat while it rises (it can't
-    /// be told from a big one yet), but is dropped as small, so the beat reads H.
+    /// A 4.5σ breath (over the 4 bpm detection threshold, under the 5σ minimum) may hold the beat while it rises (it
+    /// can't be told from a big one yet), but is dropped as small, so the beat reads H.
     @Test func aBreathTooSmallToCountReadsH() throws {
-        let run = run(height: 5, exhale: 6)
+        let run = run(height: 4.5, exhale: 6)
         #expect(run.small, "it is detected, and left out as small")
         let verdict = try #require(run.verdict)
         #expect(verdict.symbol == .hold)

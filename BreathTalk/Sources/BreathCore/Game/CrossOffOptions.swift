@@ -4,8 +4,10 @@ import Foundation
 /// list that always works, with no Mac and no cards.
 public enum CrossOffOptions {
     /// The smallest breath (peak, in σ of the resting noise) that counts in cross-off on the band: a normal breath
-    /// reads as a hold, a big deliberate one as B. See `BreathTalkEngine.Config.crossOffMinPeak`.
-    public static let defaultMinPeak = 6.0
+    /// reads as a hold, a big deliberate one as B. See `BreathTalkEngine.Config.crossOffMinPeak`. 5σ, not 6: in the
+    /// simulated wearer, uncalibrated, 6σ picked 44/48 on the simulated band (27/48 at noise 1.5) and 18/48 on the real
+    /// band's timing (3 s heart lag); 5σ picked 48/48 (39/48) and 29/48, reading about as few holds as B.
+    public static let defaultMinPeak = 5.0
     /// Peaks the phone's Game tab can pick for the big-breaths-only filter (σ).
     public static let phoneMinPeaks = [5.0, 6.0, 7.0]
     /// Detection that worked on the band with `--signal ppg` on 2026-12-06: PPG beats, a 4 bpm threshold cap,
@@ -13,6 +15,12 @@ public enum CrossOffOptions {
     public static let phoneThresholdCapBpm = 4.0
     public static let phoneWeakCoverage = 0.3
     public static let phoneBeatSeconds = 7.0
+    /// The phone's cross-off beat: 7 s beats, for every signal.
+    public static func applyPhoneBeats(to config: inout BreathTalkEngine.Config) {
+        for timing in [\BreathTalkEngine.Config.gameTiming, \.perSecondHRGameTiming] {
+            config[keyPath: timing].beatSeconds = phoneBeatSeconds
+        }
+    }
 
     /// PPG source, threshold cap, weak coverage and no hold: the pipeline the phone's Game tab settles on the band.
     public static func applyPhoneBandDetection(to config: inout BreathTalkEngine.Config) {
@@ -22,12 +30,11 @@ public enum CrossOffOptions {
         config.watch.hold = false
     }
 
-    /// Cross-off on the phone: the band detection, 7 s beats, and the big-breaths-only filter (default 6σ). A breath
+    /// Cross-off on the phone: the band detection, 7 s beats, and the big-breaths-only filter (default 5σ). A breath
     /// that passes the filter starts the game, short or long.
     public static func applyPhoneCrossOff(to config: inout BreathTalkEngine.Config, minPeak: Double = defaultMinPeak) {
         applyPhoneBandDetection(to: &config)
-        config.gameTiming.beatSeconds = phoneBeatSeconds
-        config.perSecondHRGameTiming.beatSeconds = phoneBeatSeconds
+        applyPhoneBeats(to: &config)
         config.crossOffMinPeak = minPeak
     }
 

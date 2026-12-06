@@ -82,7 +82,7 @@ PROFILES (--profile with live, sim, replay, demo, accuracy; --game too)
   --profile-dir DIR    Where profiles live (default ~/Library/Application Support/BreathTalk/profiles)
   profile learn N FILE Build or update N from a recording's warm-up (replayed silently, no prior)
   calibrate --profile N [FILE]  Settle, 20 s of normal breathing, then 3 big breaths; saves N's cross-off
-                       big-breath level (3–10σ) or keeps 6σ and says why. Live by default, or replays a recorded
+                       big-breath level (3–10σ) or keeps 5σ and says why. Live by default, or replays a recorded
                        session; uses the phone's band detection (PPG, 4 bpm cap, weak coverage 0.3) unless --signal,
                        --threshold-cap or --weak-coverage say otherwise
 

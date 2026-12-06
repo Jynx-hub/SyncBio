@@ -26,9 +26,9 @@ import Testing
         outputs.contains { if case .game(.started) = $0 { true } else { false } }
     }
 
-    @Test func defaultIsOffInTheEngineAndSixSigmaOnTheBand() {
+    @Test func defaultIsOffInTheEngineAndFiveSigmaOnTheBand() {
         #expect(BreathTalkEngine.Config().crossOffMinPeak == nil)
-        #expect(CrossOffOptions.defaultMinPeak == 6.0)
+        #expect(CrossOffOptions.defaultMinPeak == 5.0)
     }
 
     @Test func aSmallBreathIsIgnoredAndDoesNotStartTheGame() {
@@ -96,7 +96,7 @@ import Testing
         #expect(config.watch.hold == false)
         #expect(config.gameTiming.beatSeconds == 7)
         #expect(config.perSecondHRGameTiming.beatSeconds == 7)
-        #expect(config.crossOffMinPeak == 6)
+        #expect(config.crossOffMinPeak == 5)
         CrossOffOptions.applyPhoneCrossOff(to: &config, minPeak: 5)
         #expect(config.crossOffMinPeak == 5)
         #expect(CrossOffOptions.phoneMinPeaks == [5.0, 6.0, 7.0])

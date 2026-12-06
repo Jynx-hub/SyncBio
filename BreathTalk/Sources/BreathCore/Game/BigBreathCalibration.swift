@@ -9,8 +9,15 @@ public enum BigBreathCalibration {
     public static let normalFloor = 2.0
     /// A big breath must peak at least this many times the normal level.
     public static let minSeparation = 1.25
-    /// The threshold's weight on the big level (the rest on normal): a midpoint biased slightly toward big breaths.
-    public static let bigWeight = 0.6
+    /// The threshold's weight on the big level (the rest on normal), biased toward normal: big breaths taken in use
+    /// (heart rate up, mind on the cards) peak lower than the rested ones calibration measures. With the band's slow
+    /// heart response in the simulated wearer, 0.6 put the level above most in-use breaths; 0.3 picks every card on the
+    /// simulated band and the most on the real band's timing.
+    public static let bigWeight = 0.3
+    /// The highest level a calibration picks while normal breaths sit well under it (`CrossOffOptions.defaultMinPeak`):
+    /// calibration lowers the bar for small breathers, but a rested calibration that peaked high mustn't lift it past
+    /// the breaths taken in use. Normal breaths near it push the cap to `minSeparation` above them instead.
+    public static let ceiling = CrossOffOptions.defaultMinPeak
     /// Big prompts that must produce a detected breath.
     public static let minBigBreaths = 2
     /// The engine's minimum peak while measuring (`CrossOffOptions.applyCalibration`): no breath reaches it, so every
@@ -76,7 +83,7 @@ public enum BigBreathCalibration {
                    failure: failure, suggested: suggested)
         }
         guard let big, bigPeaks.count >= minBigBreaths else { return failed(.tooFewBigBreaths(found: bigPeaks.count)) }
-        let mid = (1 - bigWeight) * normal + bigWeight * big
+        let mid = min((1 - bigWeight) * normal + bigWeight * big, max(ceiling, minSeparation * normal))
         let threshold = min(max(mid, range.lowerBound), range.upperBound)
         let suggested = normal < threshold && threshold <= big ? threshold : nil
         guard big >= minSeparation * normal else {

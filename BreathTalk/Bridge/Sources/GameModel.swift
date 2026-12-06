@@ -58,7 +58,7 @@ final class GameModel {
         case manual(Double)
     }
     /// The Game tab's menu picks it and it's remembered; the engine is remade, the settled pipeline is kept. Defaults to
-    /// the calibration when one is saved, else 6σ.
+    /// the calibration when one is saved, else the default (5σ).
     var minPeakChoice = GameModel.savedChoice() {
         didSet {
             guard minPeakChoice != oldValue else { return }
@@ -235,8 +235,7 @@ final class GameModel {
         config.game.select = select
         config.game.inhaleExhale = inhaleExhale
         if select == .crossoff {
-            config.gameTiming.beatSeconds = CrossOffOptions.phoneBeatSeconds
-            config.perSecondHRGameTiming.beatSeconds = CrossOffOptions.phoneBeatSeconds
+            CrossOffOptions.applyPhoneBeats(to: &config)
             config.crossOffMinPeak = minPeak
         }
         let vocabulary: VocabularyStore = challenge ? InMemoryVocabularyStore(store.load()) : store
@@ -251,7 +250,7 @@ final class GameModel {
     }
 
     /// The remembered "Big breath at" choice; calibrated only while a calibration is saved. Without one: calibrated if
-    /// saved, else 6σ.
+    /// saved, else the default (5σ).
     private static func savedChoice() -> MinPeakChoice {
         let hasCalibration = PhoneCalibration.minPeak != nil
         switch PhoneCalibration.choice {
@@ -290,7 +289,7 @@ final class GameModel {
         restart(keepingBand: false)
     }
 
-    /// Deletes the saved calibration; a calibrated choice falls back to 6σ.
+    /// Deletes the saved calibration; a calibrated choice falls back to the default (5σ).
     func forgetCalibration() {
         PhoneCalibration.forget()
         calibratedMinPeak = nil
