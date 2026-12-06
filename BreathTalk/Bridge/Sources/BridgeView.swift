@@ -9,6 +9,10 @@ struct BridgeView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    StatusLine(StatusLine.band(connected: model.connected, streaming: model.streaming,
+                                               settling: model.game.settling, warning: nil, confidence: nil, worn: model.worn))
+                }
                 macSection
                 if !model.board.isEmpty {
                     TalkSection(screen: model.screen, onBoard: model.board.contains { $0.shortcut == model.screen?.phrase })
@@ -29,6 +33,7 @@ struct BridgeView: View {
             }
             .navigationTitle("BreathTalk Bridge")
         }
+        .tint(Theme.ink)
     }
 
     private var macSection: some View {
@@ -88,14 +93,14 @@ struct BridgeView: View {
                 Label("Paired \(device.name)", systemImage: "checkmark.circle")
                 Button("Done") { model.closePairing() }
             case .failed(let failure):
-                Label(Self.message(for: failure), systemImage: "exclamationmark.triangle")
+                WarningLabel(text: Self.message(for: failure))
                 Button("Retry") { model.startPairing() }
                 Button("Close") { model.closePairing() }
             case nil:
                 LabeledContent("Status", value: model.bandDescription)
                 if let name = model.deviceName { LabeledContent("Band", value: name) }
                 if let battery = model.battery { LabeledContent("Battery", value: "\(battery)%") }
-                if model.worn == false { Label("Not on the wrist", systemImage: "exclamationmark.triangle") }
+                if model.worn == false { WarningLabel(text: "Not on the wrist") }
                 Button(model.haveDevice ? "Pair a different band" : "Pair a band") { model.startPairing() }
                     .disabled(!model.signedIn)
             @unknown default:
@@ -117,9 +122,7 @@ struct BridgeView: View {
             }
             .disabled(model.streaming)
             if let when = model.backgroundedWhileStreaming {
-                Label("The app went to the background at \(when.formatted(date: .omitted, time: .standard)) while streaming, so the stream paused. Keep the app in front.",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+                WarningLabel(text: "The app went to the background at \(when.formatted(date: .omitted, time: .standard)) while streaming, so the stream paused. Keep the app in front.")
             }
             if model.streaming {
                 Button("Stop streaming", role: .destructive) { model.stopStreaming() }
@@ -127,15 +130,18 @@ struct BridgeView: View {
                 Button("Start streaming") { model.startStreaming() }
                     .disabled(!model.connected)
             }
-            LabeledContent("Beats", value: "\(model.stats.beats)")
-            if let interval = model.stats.lastInterval {
-                LabeledContent("Last beat", value: "\(interval) ms (\(60_000 / max(interval, 1)) bpm)")
+            // Raw readings for engineers, collapsed so they stay off demo screens.
+            DisclosureGroup("Diagnostics") {
+                LabeledContent("Beats", value: "\(model.stats.beats)")
+                if let interval = model.stats.lastInterval {
+                    LabeledContent("Last beat", value: "\(interval) ms (\(60_000 / max(interval, 1)) bpm)")
+                }
+                if let snr = model.stats.lastSNR {
+                    LabeledContent("Signal", value: String(format: "%.1f dB", snr))
+                }
+                LabeledContent("Heart rate", value: model.stats.lastHR.map { "\($0) bpm (\(model.stats.hrSamples))" } ?? "\(model.stats.hrSamples)")
+                LabeledContent("PPG samples", value: "\(model.stats.ppgSamples)")
             }
-            if let snr = model.stats.lastSNR {
-                LabeledContent("Signal", value: String(format: "%.1f dB", snr))
-            }
-            LabeledContent("Heart rate", value: model.stats.lastHR.map { "\($0) bpm (\(model.stats.hrSamples))" } ?? "\(model.stats.hrSamples)")
-            LabeledContent("PPG samples", value: "\(model.stats.ppgSamples)")
         } header: {
             Text("Stream")
         } footer: {
@@ -160,6 +166,19 @@ struct BridgeView: View {
         case .notConfirmed: "The band's button wasn't pressed in time."
         case .deviceUnavailable: "That band is gone. Retry to scan again."
         @unknown default: "Pairing failed (\(failure))."
+        }
+    }
+}
+
+/// A blocking band or stream problem: the warning color, always with the triangle glyph so it never relies on color.
+struct WarningLabel: View {
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
         }
     }
 }

@@ -18,12 +18,11 @@ struct TalkSection: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Label(screen.ready ? "Ready" : "Breathing in…", systemImage: screen.ready ? "checkmark.circle" : "wind")
-                        .foregroundStyle(screen.ready ? .green : .orange)
+                        .foregroundStyle(screen.ready ? Theme.ink : Theme.inkMuted)
                         .font(.callout)
                 }
                 if let signal = screen.signal {
-                    Label(signal, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                    WarningLabel(text: signal)
                 }
                 if !screen.said.isEmpty {
                     LabeledContent("Said", value: screen.said.joined(separator: " · "))
@@ -97,7 +96,7 @@ struct PhraseBoardSection: View {
                 CountdownRing(seconds: speaksIn, from: max(countdownFrom ?? speaksIn, speaksIn))
             }
         }
-        .listRowBackground(active ? Color.accentColor.opacity(0.15) : nil)
+        .listRowBackground(active ? Theme.fillReading : nil)
         .accessibilityElement(children: .combine)
     }
 
