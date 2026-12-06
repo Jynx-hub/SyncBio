@@ -5,7 +5,9 @@ import BreathCore
 /// one), a ball that rides your breathing toward the lines that still match, and a ring counting down to new words.
 struct GameView: View {
     @Bindable var game: GameModel
-    var bridge: BridgeModel
+    /// Same model as the Bridge tab. Must be `@Bindable` so a band connection (or stream) made on that tab
+    /// refreshes this one; a plain `var` kept showing "Pair and connect…" after the band was already connected.
+    @Bindable var bridge: BridgeModel
     /// Resets by itself when the system takes the touch away, unlike a flag set in `onChanged`.
     @GestureState private var pressing = false
     @State private var ballMotion = BallMotion()
@@ -231,6 +233,7 @@ struct GameView: View {
         }
     }
 
+
     /// Starts the game (or the reply round on screen) without a deep breath. The band keeps settling behind it.
     private var goButton: some View {
         Button { game.go() } label: {
@@ -286,8 +289,8 @@ struct GameView: View {
             } else {
                 Button("Start streaming the band") { bridge.startStreaming() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!bridge.connected)
-                if !bridge.connected {
+                    .disabled(!BandStreamStatus.canStart(connected: bridge.connected, streaming: bridge.streaming))
+                if BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming) {
                     Text("Pair and connect the band on the Bridge tab first.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
