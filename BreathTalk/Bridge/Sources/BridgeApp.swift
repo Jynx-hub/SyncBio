@@ -30,6 +30,11 @@ struct BridgeApp: App {
                     .tabItem { Label("Conversation", systemImage: "bubble.left.and.bubble.right") }
                     .tag("conversation")
             }
+                // Filled symbol + label for the active tab in the breath-dot purple, so the state never relies on
+                // color alone.
+                .tint(Theme.dot)
+                // Figma defines one light palette only.
+                .preferredColorScheme(.light)
                 // The calibration run takes the band's samples from the game, so it ends when its tab is left (finished
                 // or not): the game gets its band pipeline back and restarts, instead of staying parked behind a run
                 // nobody is looking at.

@@ -1,0 +1,292 @@
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/429ca06e-abc8-4010-bd4d-cc41ff1fba8f";
+const imgIconBattery = `${assetPathPrefix}/f4d4b.svg`;
+const imgIconWifi = `${assetPathPrefix}/65c3a.svg`;
+const imgIconCellular = `${assetPathPrefix}/f0f7f.svg`;
+const imgRingTimer = `${assetPathPrefix}/8fe92.svg`;
+const imgRingTimer1 = `${assetPathPrefix}/76396.svg`;
+const imgIconSparkle = `${assetPathPrefix}/78831.svg`;
+const imgIcon = `${assetPathPrefix}/2b2ae.svg`;
+const imgIcon1 = `${assetPathPrefix}/2182e.svg`;
+const imgIconLock = `${assetPathPrefix}/e588f.svg`;
+const imgIconTalk = `${assetPathPrefix}/a1dbd.svg`;
+const imgIconBoard = `${assetPathPrefix}/feda8.svg`;
+const imgIconWaves = `${assetPathPrefix}/157a1.svg`;
+const imgIconReply = `${assetPathPrefix}/f31b1.svg`;
+const imgIconMe = `${assetPathPrefix}/45685.svg`;
+
+function HomeIndicator({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex flex-col h-[34px] items-center justify-end pb-[8px] relative w-[393px]"} data-node-id="3:116" data-name="Home Indicator">
+      <div className="bg-[var(--text\/primary,#24344a)] h-[5px] relative rounded-[3px] shrink-0 w-[139px]" data-node-id="3:117" data-name="Bar" />
+    </div>
+  );
+}
+
+function IconBattery({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[13px] relative w-[27px]"} data-node-id="3:99" data-name="Icon/Battery">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBattery} />
+    </div>
+  );
+}
+
+function IconWifi({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[16px]"} data-node-id="3:94" data-name="Icon/Wifi">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconWifi} />
+    </div>
+  );
+}
+
+function IconCellular({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[18px]"} data-node-id="3:89" data-name="Icon/Cellular">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconCellular} />
+    </div>
+  );
+}
+
+function StatusBar({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex h-[54px] items-center justify-between pl-[44px] pr-[34px] pt-[6px] relative w-[393px]"} data-node-id="3:100" data-name="Status Bar">
+      <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="3:101">
+        9:41
+      </p>
+      <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="3:102" data-name="Glyphs">
+        <IconCellular className="h-[12px] relative shrink-0 w-[18px]" />
+        <IconWifi className="h-[12px] relative shrink-0 w-[16px]" />
+        <IconBattery className="h-[13px] relative shrink-0 w-[27px]" />
+      </div>
+    </div>
+  );
+}
+
+type MorseSymbolProps = {
+  className?: string;
+  kind?: "Dot";
+  size?: "M";
+};
+
+function MorseSymbol({ className, kind = "Dot", size = "M" }: MorseSymbolProps) {
+  return <div className={className || "bg-[var(--breath\\/dot,#864c86)] relative rounded-[6px] size-[12px]"} data-node-id="3:119" />;
+}
+
+type ReplyCardProps = {
+  className?: string;
+  cost?: string;
+  reply?: string;
+};
+
+function ReplyCard({ className, cost = "1 breath", reply = "Water" }: ReplyCardProps) {
+  return (
+    <div className={className || "bg-[var(--surface\\/card,white)] border border-[var(--stroke\\/subtle,#dce7f3)] border-solid content-stretch flex gap-[14px] h-[60px] items-center p-[16px] relative rounded-[18px] w-[353px]"} data-node-id="4:35" data-name="Reply Card">
+      <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0 w-[66px]" data-node-id="10:465" data-name="Code">
+        <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="10:466" data-name="Slot 1">
+          <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[6px] shrink-0 size-[12px]" />
+        </div>
+      </div>
+      <p className="[word-break:break-word] flex-[1_0_0] font-['Inter:Semi_Bold'] font-semibold leading-[22px] min-w-px not-italic relative text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="11:532">
+        {reply}
+      </p>
+      <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="4:40">
+        {cost}
+      </p>
+    </div>
+  );
+}
+
+type ChatBubbleProps = {
+  className?: string;
+  message?: string;
+  meta?: string;
+  who?: "Partner" | "Me";
+};
+
+function ChatBubble({ className, message = "Good morning! How did you sleep?", meta = "Dana · heard on this phone", who = "Partner" }: ChatBubbleProps) {
+  const isMe = who === "Me";
+  return (
+    <div className={className || `content-stretch flex flex-col gap-[4px] px-[14px] py-[10px] relative rounded-tl-[20px] rounded-tr-[20px] ${isMe ? String.raw`bg-[var(--breath\/dot-soft,#ece4f8)] items-end rounded-bl-[20px] rounded-br-[6px]` : String.raw`bg-[var(--surface\/card,white)] items-start rounded-bl-[6px] rounded-br-[20px]`}`} id={isMe ? "node-4_44" : "node-4_41"}>
+      <p className="font-['Inter:Regular'] font-normal leading-[22px] relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="4:42">
+        {message}
+      </p>
+      {who === "Partner" && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)]" data-node-id="4:43">
+          {meta}
+        </p>
+      )}
+      {isMe && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--breath\/dot,#864c86)]" data-node-id="4:46">
+          {meta}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function Component07Reply() {
+  return (
+    <div className="bg-[var(--bg\/base,#f8fbff)] border border-[var(--stroke\/strong,#b5c9df)] border-solid overflow-clip relative rounded-[44px] size-full" data-node-id="11:538" data-name="07 Reply">
+      <div className="absolute content-stretch flex flex-col gap-[12px] items-start left-[-1px] overflow-clip pt-[8px] px-[20px] top-[53px] w-[393px]" data-node-id="11:539" data-name="Content">
+        <div className="[word-break:break-word] content-stretch flex flex-col gap-[2px] items-start overflow-clip relative shrink-0 w-full whitespace-nowrap" data-node-id="11:540" data-name="Header">
+          <p className="font-['Manrope:Bold'] font-bold leading-[40px] relative shrink-0 text-[34px] text-[color:var(--text\/primary,#24344a)] tracking-[-1.02px]" data-node-id="11:541">
+            Reply
+          </p>
+          <p className="font-['Inter:Regular'] font-normal leading-[18px] not-italic relative shrink-0 text-[13px] text-[color:var(--text\/secondary,#465970)]" data-node-id="11:542">
+            With Dana · today
+          </p>
+        </div>
+        <div className="content-stretch flex flex-col gap-[8px] items-start overflow-clip relative shrink-0 w-full" data-node-id="11:543" data-name="Conversation">
+          <div className="content-stretch flex items-center justify-end overflow-clip relative shrink-0 w-full" data-node-id="11:544" data-name="Row · you">
+            <ChatBubble className="[word-break:break-word] bg-[var(--breath\/dot-soft,#ece4f8)] content-stretch flex flex-col gap-[4px] items-end not-italic px-[14px] py-[10px] relative rounded-bl-[20px] rounded-br-[6px] rounded-tl-[20px] rounded-tr-[20px] shrink-0 whitespace-nowrap" message="Not well" meta="You · board · 9:03" who="Me" />
+          </div>
+          <div className="content-stretch flex items-center overflow-clip relative shrink-0 w-full" data-node-id="11:548" data-name="Row · partner">
+            <ChatBubble className="[word-break:break-word] bg-[var(--surface\/card,white)] content-stretch flex flex-col gap-[4px] items-start not-italic px-[14px] py-[10px] relative rounded-bl-[6px] rounded-br-[20px] rounded-tl-[20px] rounded-tr-[20px] shrink-0 whitespace-nowrap" message="Do you want water or juice?" meta="Dana · heard on this phone · 9:04" />
+          </div>
+        </div>
+        <div className="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="11:552" data-name="Reply header">
+          <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[14px] not-italic relative shrink-0 text-[11px] text-[color:var(--text\/secondary,#465970)] tracking-[0.66px] uppercase whitespace-nowrap" data-node-id="11:553">
+            Reply in 1–2 breaths
+          </p>
+          <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0" data-node-id="11:554" data-name="Window">
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="11:555">
+              window
+            </p>
+            <div className="content-stretch flex flex-col items-center justify-center relative shrink-0 size-[48px]" data-node-id="11:556" data-name="Ring Timer">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgRingTimer} />
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgRingTimer1} />
+              <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[20px] not-italic relative shrink-0 text-[15px] text-[color:var(--text\/primary,#24344a)] text-center tracking-[-0.03px] whitespace-nowrap" data-node-id="I11:556;3:138">
+                48
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="content-stretch flex flex-col gap-[8px] items-start overflow-clip relative shrink-0 w-full" data-node-id="11:561" data-name="Reply cards">
+          <ReplyCard className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[14px] h-[60px] items-center p-[16px] relative rounded-[18px] shrink-0 w-full" />
+          <div className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[14px] h-[60px] items-center p-[16px] relative rounded-[18px] shrink-0 w-full" data-node-id="11:572" data-name="Reply Card">
+            <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0 w-[66px]" data-node-id="I11:572;10:465" data-name="Code">
+              <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="I11:572;10:466" data-name="Slot 1">
+                <div className="bg-[var(--breath\/dash,#a44570)] h-[12px] relative rounded-[6px] shrink-0 w-[30px]" data-node-id="I11:572;10:468" data-name="Dash" />
+              </div>
+            </div>
+            <p className="[word-break:break-word] flex-[1_0_0] font-['Inter:Semi_Bold'] font-semibold leading-[22px] min-w-px not-italic relative text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="I11:572;11:532">
+              Juice
+            </p>
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="I11:572;4:40">
+              1 breath
+            </p>
+          </div>
+          <div className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[14px] h-[60px] items-center p-[16px] relative rounded-[18px] shrink-0 w-full" data-node-id="11:582" data-name="Reply Card">
+            <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0 w-[66px]" data-node-id="I11:582;10:465" data-name="Code">
+              <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="I11:582;10:466" data-name="Slot 1">
+                <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[6px] shrink-0 size-[12px]" />
+              </div>
+              <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="I11:582;10:469" data-name="Slot 2">
+                <div className="bg-[var(--breath\/dot,#864c86)] relative rounded-[6px] shrink-0 size-[12px]" data-node-id="I11:582;10:470" data-name="Dot" />
+              </div>
+            </div>
+            <p className="[word-break:break-word] flex-[1_0_0] font-['Inter:Semi_Bold'] font-semibold leading-[22px] min-w-px not-italic relative text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="I11:582;11:532">
+              Not right now
+            </p>
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="I11:582;4:40">
+              2 breaths
+            </p>
+          </div>
+          <div className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[14px] h-[60px] items-center p-[16px] relative rounded-[18px] shrink-0 w-full" data-node-id="11:592" data-name="Reply Card">
+            <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0 w-[66px]" data-node-id="I11:592;10:465" data-name="Code">
+              <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="I11:592;10:466" data-name="Slot 1">
+                <div className="bg-[var(--breath\/dash,#a44570)] h-[12px] relative rounded-[6px] shrink-0 w-[30px]" data-node-id="I11:592;10:468" data-name="Dash" />
+              </div>
+              <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="I11:592;10:469" data-name="Slot 2">
+                <div className="bg-[var(--breath\/dash,#a44570)] h-[12px] relative rounded-[6px] shrink-0 w-[30px]" data-node-id="I11:592;10:471" data-name="Dash" />
+              </div>
+            </div>
+            <p className="[word-break:break-word] flex-[1_0_0] font-['Inter:Semi_Bold'] font-semibold leading-[22px] min-w-px not-italic relative text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="I11:592;11:532">
+              Something else
+            </p>
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="I11:592;4:40">
+              2 breaths
+            </p>
+          </div>
+        </div>
+        <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0 w-full" data-node-id="11:602" data-name="Source">
+          <div className="relative shrink-0 size-[16px]" data-node-id="11:603" data-name="Icon/Sparkle">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconSparkle} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="11:606">
+            Instant from rules · tailored by AI when you allow it
+          </p>
+        </div>
+        <div className="content-stretch flex gap-[10px] items-center overflow-clip relative shrink-0 w-full" data-node-id="11:607" data-name="Actions">
+          <div className="bg-[var(--accent\/primary,#a6c9ef)] content-stretch flex flex-[1_0_0] gap-[8px] h-[56px] items-center justify-center min-w-px px-[24px] relative rounded-[28px]" data-node-id="11:608" data-name="Button">
+            <div className="relative shrink-0 size-[24px]" data-node-id="I11:608;3:142" data-name="Icon">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIcon} />
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/on-accent,#25304a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="I11:608;3:146">
+              Listen
+            </p>
+          </div>
+          <div className="bg-[var(--surface\/card-strong,#edf5ff)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[8px] h-[56px] items-center justify-center px-[24px] relative rounded-[28px] shrink-0" data-node-id="11:617" data-name="Button">
+            <div className="relative shrink-0 size-[24px]" data-node-id="I11:617;3:148" data-name="Icon">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIcon1} />
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="I11:617;3:152">
+              Suggest
+            </p>
+          </div>
+        </div>
+        <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0 w-full" data-node-id="11:625" data-name="Privacy">
+          <div className="relative shrink-0 size-[16px]" data-node-id="11:626" data-name="Icon/Lock">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconLock} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="11:629">
+            Audio stays on this phone. Only text is ever sent.
+          </p>
+        </div>
+      </div>
+      <StatusBar className="absolute content-stretch flex h-[54px] items-center justify-between left-[-1px] pl-[44px] pr-[34px] pt-[6px] top-[-1px] w-[393px]" />
+      <div className="absolute backdrop-blur-[12px] bg-[var(--surface\/glass,rgba(245,250,255,0.96))] border border-[var(--stroke\/strong,#b5c9df)] border-solid content-stretch drop-shadow-[0px_10px_15px_rgba(0,0,0,0.35)] flex gap-[2px] h-[64px] items-center left-[15px] p-[6px] rounded-[32px] top-[755px] w-[361px]" data-node-id="11:646" data-name="Tab Bar">
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I11:646;4:127" data-name="Tab Talk">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I11:646;4:128" data-name="Icon/Talk">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconTalk} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I11:646;4:130">
+            Talk
+          </p>
+        </div>
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I11:646;4:131" data-name="Tab Board">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I11:646;4:132" data-name="Icon/Board">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBoard} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I11:646;4:137">
+            Board
+          </p>
+        </div>
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I11:646;4:138" data-name="Tab Waves">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I11:646;4:139" data-name="Icon/Waves">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconWaves} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I11:646;4:141">
+            Waves
+          </p>
+        </div>
+        <div className="bg-[var(--overlay\/highlight,#f5dee9)] content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I11:646;4:142" data-name="Tab Reply">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I11:646;4:143" data-name="Icon/Reply">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconReply} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--breath\/dot,#864c86)] whitespace-nowrap" data-node-id="I11:646;4:146">
+            Reply
+          </p>
+        </div>
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I11:646;4:147" data-name="Tab Me">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I11:646;4:148" data-name="Icon/Me">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconMe} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I11:646;4:151">
+            Me
+          </p>
+        </div>
+      </div>
+      <HomeIndicator className="absolute content-stretch flex flex-col h-[34px] items-center justify-end left-[-1px] pb-[8px] top-[817px] w-[393px]" />
+    </div>
+  );
+}

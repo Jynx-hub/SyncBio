@@ -1,0 +1,167 @@
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/358a2545-0d68-4ff4-a520-55a9d90a3f26";
+const imgIconBattery = `${assetPathPrefix}/f4d4b.svg`;
+const imgIconWifi = `${assetPathPrefix}/65c3a.svg`;
+const imgIconCellular = `${assetPathPrefix}/f0f7f.svg`;
+const imgIconWaves = `${assetPathPrefix}/3667c.svg`;
+const imgIconBand = `${assetPathPrefix}/b45f8.svg`;
+const imgIconCheck = `${assetPathPrefix}/24049.svg`;
+const imgIconHand = `${assetPathPrefix}/c056c.svg`;
+
+function HomeIndicator({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex flex-col h-[34px] items-center justify-end pb-[8px] relative w-[393px]"} data-node-id="3:116" data-name="Home Indicator">
+      <div className="bg-[var(--text\/primary,#24344a)] h-[5px] relative rounded-[3px] shrink-0 w-[139px]" data-node-id="3:117" data-name="Bar" />
+    </div>
+  );
+}
+
+function IconBattery({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[13px] relative w-[27px]"} data-node-id="3:99" data-name="Icon/Battery">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBattery} />
+    </div>
+  );
+}
+
+function IconWifi({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[16px]"} data-node-id="3:94" data-name="Icon/Wifi">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconWifi} />
+    </div>
+  );
+}
+
+function IconCellular({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[18px]"} data-node-id="3:89" data-name="Icon/Cellular">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconCellular} />
+    </div>
+  );
+}
+
+function StatusBar({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex h-[54px] items-center justify-between pl-[44px] pr-[34px] pt-[6px] relative w-[393px]"} data-node-id="3:100" data-name="Status Bar">
+      <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="3:101">
+        9:41
+      </p>
+      <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="3:102" data-name="Glyphs">
+        <IconCellular className="h-[12px] relative shrink-0 w-[18px]" />
+        <IconWifi className="h-[12px] relative shrink-0 w-[16px]" />
+        <IconBattery className="h-[13px] relative shrink-0 w-[27px]" />
+      </div>
+    </div>
+  );
+}
+
+export default function Component01Connect() {
+  return (
+    <div className="bg-[var(--bg\/base,#f8fbff)] border border-[var(--stroke\/strong,#b5c9df)] border-solid overflow-clip relative rounded-[44px] size-full" data-node-id="6:74" data-name="01 Connect">
+      <div className="absolute content-stretch flex flex-col items-start left-[-1px] overflow-clip pt-[8px] px-[20px] top-[53px] w-[393px]" data-node-id="6:76" data-name="Content">
+        <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0" data-node-id="6:77" data-name="Brand">
+          <div className="relative shrink-0 size-[24px]" data-node-id="6:78" data-name="Icon/Waves">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconWaves} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--brand\/wordmark,#446b96)] tracking-[-0.068px] whitespace-nowrap" data-node-id="6:80">
+            BreathTalk
+          </p>
+        </div>
+        <div className="h-[28px] relative shrink-0 w-px" data-node-id="6:81" data-name="Spacer" />
+        <div className="[word-break:break-word] font-['Manrope:Bold'] font-bold leading-[0] min-w-full relative shrink-0 text-[34px] text-[color:var(--text\/primary,#24344a)] tracking-[-1.02px] w-[min-content]" data-node-id="6:82">
+          <p className="leading-[40px] mb-0">Speak with</p>
+          <p className="leading-[40px]">your breath.</p>
+        </div>
+        <div className="h-[12px] relative shrink-0 w-px" data-node-id="6:83" data-name="Spacer" />
+        <p className="[word-break:break-word] font-['Inter:Regular'] font-normal leading-[20px] min-w-full not-italic relative shrink-0 text-[15px] text-[color:var(--text\/secondary,#465970)] tracking-[-0.03px] w-[min-content]" data-node-id="6:84">
+          BreathTalk turns deliberate breaths, read from your Sensor Bio band, into words and says them out loud. No tube in your mouth, no camera.
+        </p>
+        <div className="h-[24px] relative shrink-0 w-px" data-node-id="6:85" data-name="Spacer" />
+        <div className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex flex-col gap-[14px] items-start overflow-clip p-[16px] relative rounded-[22px] shrink-0 w-full" data-node-id="6:86" data-name="Band card">
+          <div className="content-stretch flex gap-[12px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:87" data-name="Band">
+            <div className="bg-[var(--breath\/dot-soft,#ece4f8)] content-stretch flex items-center justify-center overflow-clip relative rounded-[24px] shrink-0 size-[48px]" data-node-id="6:88" data-name="Band icon">
+              <div className="relative shrink-0 size-[24px]" data-node-id="6:89" data-name="Icon/Band">
+                <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBand} />
+              </div>
+            </div>
+            <div className="[word-break:break-word] content-stretch flex flex-[1_0_0] flex-col gap-[2px] items-start min-w-px not-italic overflow-clip relative whitespace-nowrap" data-node-id="6:96" data-name="Name">
+              <p className="font-['Inter:Semi_Bold'] font-semibold leading-[22px] relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="6:97">
+                Sensor Bio band
+              </p>
+              <p className="font-['Inter:Regular'] font-normal leading-[18px] relative shrink-0 text-[13px] text-[color:var(--text\/secondary,#465970)]" data-node-id="6:98">
+                S030CG7 · paired
+              </p>
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[20px] not-italic relative shrink-0 text-[15px] text-[color:var(--status\/good,#286451)] tracking-[-0.03px] whitespace-nowrap" data-node-id="6:99">
+              82%
+            </p>
+          </div>
+          <div className="bg-[var(--stroke\/subtle,#dce7f3)] h-px relative shrink-0 w-full" data-node-id="6:100" data-name="Divider" />
+          <div className="content-stretch flex gap-[12px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:101" data-name="Band paired">
+            <div className="bg-[var(--status\/good-soft,#dceee7)] content-stretch flex items-center justify-center overflow-clip relative rounded-[12px] shrink-0 size-[24px]" data-node-id="6:102" data-name="Check">
+              <div className="relative shrink-0 size-[16px]" data-node-id="6:103" data-name="Icon/Check">
+                <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconCheck} />
+              </div>
+            </div>
+            <div className="[word-break:break-word] content-stretch flex flex-col items-start not-italic overflow-clip relative shrink-0 whitespace-nowrap" data-node-id="6:105" data-name="Text">
+              <p className="font-['Inter:Semi_Bold'] font-semibold leading-[20px] relative shrink-0 text-[15px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.03px]" data-node-id="6:106">
+                Band paired
+              </p>
+              <p className="font-['Inter:Regular'] font-normal leading-[18px] relative shrink-0 text-[13px] text-[color:var(--text\/tertiary,#546880)]" data-node-id="6:107">
+                Bluetooth, through this iPhone
+              </p>
+            </div>
+          </div>
+          <div className="content-stretch flex gap-[12px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:108" data-name="Snug on your wrist">
+            <div className="bg-[var(--status\/good-soft,#dceee7)] content-stretch flex items-center justify-center overflow-clip relative rounded-[12px] shrink-0 size-[24px]" data-node-id="6:109" data-name="Check">
+              <div className="relative shrink-0 size-[16px]" data-node-id="6:110" data-name="Icon/Check">
+                <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconCheck} />
+              </div>
+            </div>
+            <div className="[word-break:break-word] content-stretch flex flex-col items-start not-italic overflow-clip relative shrink-0 whitespace-nowrap" data-node-id="6:112" data-name="Text">
+              <p className="font-['Inter:Semi_Bold'] font-semibold leading-[20px] relative shrink-0 text-[15px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.03px]" data-node-id="6:113">
+                Snug on your wrist
+              </p>
+              <p className="font-['Inter:Regular'] font-normal leading-[18px] relative shrink-0 text-[13px] text-[color:var(--text\/tertiary,#546880)]" data-node-id="6:114">
+                Sensor flat against the skin
+              </p>
+            </div>
+          </div>
+          <div className="content-stretch flex gap-[12px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:115" data-name="Clean signal for 10 s">
+            <div className="bg-[var(--status\/good-soft,#dceee7)] content-stretch flex items-center justify-center overflow-clip relative rounded-[12px] shrink-0 size-[24px]" data-node-id="6:116" data-name="Check">
+              <div className="relative shrink-0 size-[16px]" data-node-id="6:117" data-name="Icon/Check">
+                <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconCheck} />
+              </div>
+            </div>
+            <div className="[word-break:break-word] content-stretch flex flex-col items-start not-italic overflow-clip relative shrink-0 whitespace-nowrap" data-node-id="6:119" data-name="Text">
+              <p className="font-['Inter:Semi_Bold'] font-semibold leading-[20px] relative shrink-0 text-[15px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.03px]" data-node-id="6:120">
+                Clean signal for 10 s
+              </p>
+              <p className="font-['Inter:Regular'] font-normal leading-[18px] relative shrink-0 text-[13px] text-[color:var(--text\/tertiary,#546880)]" data-node-id="6:121">
+                9.4 dB · fit check passed
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="h-[16px] relative shrink-0 w-px" data-node-id="6:122" data-name="Spacer" />
+        <div className="content-stretch flex gap-[10px] items-start overflow-clip relative shrink-0 w-full" data-node-id="6:123" data-name="Tip">
+          <div className="relative shrink-0 size-[20px]" data-node-id="6:124" data-name="Icon/Hand">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconHand} />
+          </div>
+          <p className="[word-break:break-word] flex-[1_0_0] font-['Inter:Regular'] font-normal leading-[18px] min-w-px not-italic relative text-[13px] text-[color:var(--text\/tertiary,#546880)]" data-node-id="6:128">
+            Rest your arm and stay still while you talk. Movement blurs the heartbeat signal.
+          </p>
+        </div>
+      </div>
+      <div className="absolute bg-[var(--accent\/primary,#a6c9ef)] content-stretch flex gap-[8px] h-[56px] items-center justify-center left-[19px] px-[24px] rounded-[28px] top-[639px] w-[353px]" data-node-id="6:129" data-name="Button">
+        <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/on-accent,#25304a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="I6:129;3:146">
+          Start calibration · 2 min
+        </p>
+      </div>
+      <p className="[word-break:break-word] absolute font-['Inter:Medium'] font-medium leading-[16px] left-[48.5px] not-italic text-[12px] text-[color:var(--text\/tertiary,#546880)] top-[707px] whitespace-nowrap" data-node-id="6:135">
+        Assistive communication aid. Not a medical device.
+      </p>
+      <StatusBar className="absolute content-stretch flex h-[54px] items-center justify-between left-[-1px] pl-[44px] pr-[34px] pt-[6px] top-[-1px] w-[393px]" />
+      <HomeIndicator className="absolute content-stretch flex flex-col h-[34px] items-center justify-end left-[-1px] pb-[8px] top-[817px] w-[393px]" />
+    </div>
+  );
+}
