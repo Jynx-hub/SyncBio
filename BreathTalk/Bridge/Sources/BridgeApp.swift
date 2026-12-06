@@ -30,6 +30,8 @@ struct BridgeApp: App {
                     .tabItem { Label("Conversation", systemImage: "bubble.left.and.bubble.right") }
                     .tag("conversation")
             }
+                // Ink-filled symbol + label for the active tab, so the state never relies on color alone.
+                .tint(Theme.ink)
                 // The SDK wants its session checked on launch and every return (7.0.0); the Mac logs every change.
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {
