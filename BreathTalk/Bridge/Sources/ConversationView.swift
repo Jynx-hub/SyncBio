@@ -1,7 +1,7 @@
 import SwiftUI
 import BreathCore
 
-/// The Conversation tab: tap Record while someone talks to the user, and the Mac suggests replies. Each card shows
+/// The Conversation tab (07 Reply): tap Listen while someone talks to the user, and the Mac suggests replies. Each card shows
 /// the breaths that pick it; the band does the rest. The phone says the picked reply.
 struct ConversationView: View {
     @Bindable var model: ConversationModel
@@ -13,103 +13,125 @@ struct ConversationView: View {
     @FocusState private var editingServer: Bool
 
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.Space.stack) {
-                        recordCard
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Space.stack) {
+                    header
 
-                        if let ex = model.exchange {
-                            exchange(ex)
-                        }
-
-                        VStack(spacing: 0) {
-                            Divider().overlay(Theme.hairline)
-                            typeGroup
-                                .padding(.vertical, 12)
-                            Divider().overlay(Theme.hairline)
-                            setupGroup
-                                .padding(.vertical, 12)
-                            Divider().overlay(Theme.hairline)
-                        }
+                    if let ex = model.exchange {
+                        exchange(ex)
+                    } else {
+                        emptyState
                     }
-                    .padding(.horizontal, Theme.Space.screenH)
-                    .padding(.bottom, 24)
+
+                    actions
+
+                    typeGroup
+                        .themeCard()
+                    setupGroup
+                        .themeCard()
                 }
-                .scrollDismissesKeyboard(.interactively)
-                // Keep the field being typed in above the keyboard, even near the bottom of the page.
-                .onChange(of: typing) { _, now in
-                    if now { withAnimation { proxy.scrollTo("typed", anchor: .center) } }
-                }
-                .onChange(of: editingServer) { _, now in
-                    if now { withAnimation { proxy.scrollTo("server", anchor: .center) } }
-                }
+                .padding(.horizontal, Theme.Space.screenH)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .navigationTitle("Conversation")
+            .scrollDismissesKeyboard(.interactively)
+            .themeScreen()
+            // Keep the field being typed in above the keyboard, even near the bottom of the page.
+            .onChange(of: typing) { _, now in
+                if now { withAnimation { proxy.scrollTo("typed", anchor: .center) } }
+            }
+            .onChange(of: editingServer) { _, now in
+                if now { withAnimation { proxy.scrollTo("server", anchor: .center) } }
+            }
+            // The Type pill opens the typing card; bring it into view.
+            .onChange(of: showTyping) { _, now in
+                if now { withAnimation { proxy.scrollTo("typed", anchor: .center) } }
+            }
         }
         .onDisappear { model.discardRecording() }
     }
 
-    // MARK: Record
+    // MARK: Header
 
-    private var recordCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            recordButton
-            if model.stage == .recording {
-                ProgressView(value: levelFraction).tint(Theme.ink)
-                    .accessibilityLabel("Sound level")
-            }
-            if let message = model.message {
-                Text(message).font(.callout).foregroundStyle(Theme.inkMuted)
-            }
-            // Always visible, never tucked into Setup.
-            Label("Audio is sent to OpenAI on the Mac for transcription.", systemImage: "lock")
-                .font(Theme.Font.caption)
-                .foregroundStyle(Theme.inkMuted)
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Reply")
+                .themeType(.displayLarge)
+                .foregroundStyle(Theme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(macLinkValue.prefix(1).uppercased() + macLinkValue.dropFirst())
+                .themeType(.footnote)
+                .foregroundStyle(Theme.textSecondary)
         }
+        .padding(.bottom, 4)
+    }
+
+    private var emptyState: some View {
+        Label {
+            Text("Tap Listen while they talk; replies show up here.")
+        } icon: {
+            Image(systemName: "bubble.left.and.bubble.right")
+        }
+        .themeType(.callout)
+        .foregroundStyle(Theme.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .themeCard()
     }
 
-    private var recordButton: some View {
+    // MARK: Listen, Type, privacy
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                listenButton
+                Button {
+                    withAnimation { showTyping.toggle() }
+                } label: {
+                    Label("Type", systemImage: "keyboard")
+                        .padding(.horizontal, 10)
+                }
+                .buttonStyle(OutlineButtonStyle(height: Theme.Size.pill))
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityValue(showTyping ? "Open" : "Closed")
+            }
+            if model.stage == .recording {
+                ProgressView(value: levelFraction).tint(Theme.accent)
+                    .accessibilityLabel("Sound level")
+            }
+            if let message = model.message {
+                Text(message).themeType(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+            // Always visible, never tucked into Setup.
+            Label("Audio is sent to OpenAI on the Mac for transcription.", systemImage: "lock")
+                .themeType(.caption)
+                .foregroundStyle(Theme.textTertiary)
+        }
+    }
+
+    private var listenButton: some View {
+        let recording = model.stage == .recording
         let sending = model.stage == .sending
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.primary, style: .continuous)
         return Button {
             model.toggleRecording()
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Group {
                     if sending {
                         ProgressView()
                     } else {
-                        Image(systemName: model.stage == .recording ? "stop.circle.fill" : "mic.circle")
-                            .font(.system(size: 30))
+                        Image(systemName: recording ? "stop.fill" : "mic")
                     }
                 }
-                .frame(width: 34, height: 34)
                 .accessibilityHidden(true)
-                Text(model.stage == .recording ? "Listening — tap to stop"
-                     : model.stage == .sending ? "Sending…" : "Tap to record them")
-                    .font(.system(size: 20, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 8)
-                if model.stage == .recording {
-                    Text(String(format: "%.1f s", model.seconds))
-                        .font(.system(size: 15, weight: .bold))
-                        .monospacedDigit()
-                }
+                Text(recording ? "Stop · \(String(format: "%.1f s", model.seconds))"
+                     : sending ? "Sending…" : "Listen")
+                    .monospacedDigit()
             }
-            .foregroundStyle(Theme.ink.opacity(sending ? 0.45 : 1))
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: Theme.Size.recordButton)
-            .overlay(shape.strokeBorder(sending ? Theme.disabled : Theme.ink,
-                                        style: StrokeStyle(lineWidth: 2, dash: sending ? [5, 4] : [])))
-            .contentShape(shape)
         }
-        .buttonStyle(PressFill(shape: shape))
-        .disabled(model.stage == .sending)
-        .accessibilityValue(model.stage == .recording ? "Recording" : model.stage == .sending ? "Sending" : "Ready")
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(sending)
+        .accessibilityValue(recording ? "Recording" : sending ? "Sending" : "Ready")
     }
 
     /// -60 dBFS (quiet) … 0 dBFS, for the bar.
@@ -122,20 +144,19 @@ struct ConversationView: View {
 
     @ViewBuilder
     private func exchange(_ ex: ConversationExchange) -> some View {
-        if let transcript = ex.transcript {
-            Text("“\(transcript)”")
-                .font(Theme.Font.transcript)
-                .foregroundStyle(Theme.ink)
-                .padding(.top, 4)
-        }
-
-        HStack(spacing: 8) {
-            SectionLabel("Replies")
-            if ex.aiPending == true {
-                Text("AI…").font(Theme.Font.sectionLabel).foregroundStyle(Theme.inkMuted)
-                ProgressView().controlSize(.mini)
+        if ex.transcript != nil || ex.picked != nil {
+            VStack(spacing: 8) {
+                if let transcript = ex.transcript {
+                    ChatBubble(text: transcript, meta: "Them · transcribed on the Mac", who: .partner)
+                }
+                if let picked = ex.picked {
+                    ChatBubble(text: saidText(ex, picked), meta: "You · \(picked.via)", who: .me,
+                               glyph: "speaker.wave.2.fill")
+                }
             }
         }
+
+        replyHeader(ex)
 
         VStack(spacing: Theme.Space.rowGap) {
             ForEach(ex.cards ?? []) { card in
@@ -146,27 +167,35 @@ struct ConversationView: View {
         if model.crossPickable { crossStrip }
 
         if model.stage == .cards, model.pickMode == .codes, !(model.pattern.isEmpty) {
-            LabeledContent("Breathed", value: ConversationExchange.codeGlyphs(model.pattern))
-                .font(.system(.body, design: .monospaced))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
-                    .strokeBorder(Theme.ink, lineWidth: Theme.Stroke.hairline))
+            HStack(spacing: 12) {
+                Text("Breathed").themeType(.subheadStrong).foregroundStyle(Theme.textPrimary)
+                Spacer(minLength: 8)
+                MorseCode(model.pattern, size: .m)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: Theme.Size.pillCompact)
+            .background(Theme.cardStrong, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Breathed")
+            .accessibilityValue(ConversationExchange.codeGlyphs(model.pattern))
         }
 
-        Text(model.crossPickable
-             ? "Take one big breath (or press Go) to start. Then, on each of the two beats, breathe (B) or hold (H): the card with that code is said. Sitting still picks the last code. Tapping a card also works."
-             : model.breathPickable
-             ? "Breathe the card's code (• short, — long), then one short breath to say it. A long breath goes back."
-             : "Tap a card to say it.")
-            .font(.system(size: 15))
-            .foregroundStyle(Theme.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Theme.Space.cardPad)
-            .background(Theme.fillJudged, in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+        Label {
+            Text(model.crossPickable
+                 ? "Take one big breath (or press Go) to start. Then, on each of the two beats, breathe (B) or hold (H): the card with that code is said. Sitting still picks the last code. Tapping a card also works."
+                 : model.breathPickable
+                 ? "Breathe the card's code (• short, — long), then one short breath to say it. A long breath goes back."
+                 : "Tap a card to say it.")
+        } icon: {
+            Image(systemName: "sparkles")
+        }
+        .themeType(.footnote)
+        .foregroundStyle(Theme.textTertiary)
+        .frame(maxWidth: .infinity, alignment: .leading)
 
         if model.crossPickable {
-            HStack(spacing: Theme.Space.rowGap) {
+            HStack(spacing: 10) {
                 Button { model.go() } label: { Label("Go", systemImage: "play.fill") }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.cross?.started == true)
@@ -177,23 +206,90 @@ struct ConversationView: View {
         }
 
         if model.stage == .picked || model.stage == .cards {
-            HStack(spacing: 12) {
-                if let picked = ex.picked {
-                    Label {
-                        Text("Said: “\(ex.cards?.first { $0.slot == picked.slot }?.text ?? picked.text)”")
-                            .font(.system(size: 17, weight: .bold))
-                    } icon: {
+            if let picked = ex.picked {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        SectionLabel("You said", color: Theme.textSecondary)
                         Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.dot)
+                            .accessibilityHidden(true)
                     }
-                    .foregroundStyle(Theme.ink)
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(saidText(ex, picked))
+                            .themeType(.displayComposer)
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityLabel("Said: \(saidText(ex, picked))")
+                        clearButton
+                    }
                 }
-                Spacer(minLength: 0)
-                Button("Clear", role: .destructive) { model.clear() }
-                    .buttonStyle(OutlineButtonStyle())
-                    .frame(width: 96)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .highlightCard()
+            } else {
+                HStack {
+                    Spacer(minLength: 0)
+                    clearButton
+                }
             }
         }
     }
+
+    private var clearButton: some View {
+        Button("Clear", role: .destructive) { model.clear() }
+            .buttonStyle(OutlineButtonStyle())
+            .frame(width: 96)
+    }
+
+    private func saidText(_ ex: ConversationExchange, _ picked: ConversationPick) -> String {
+        ex.cards?.first { $0.slot == picked.slot }?.text ?? picked.text
+    }
+
+    // MARK: Reply header
+
+    private func replyHeader(_ ex: ConversationExchange) -> some View {
+        HStack(spacing: 8) {
+            SectionLabel(replyHeading(ex.cards ?? []))
+            if ex.aiPending == true {
+                Text("AI…").themeType(.overline).foregroundStyle(Theme.textSecondary)
+                ProgressView().controlSize(.mini)
+            }
+            Spacer(minLength: 8)
+            if model.crossPickable, let state = model.cross {
+                Text("beat \(min((state.beat ?? 0) + 1, state.beatCount)) of \(state.beatCount)")
+                    .themeType(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+                RingTimer(value: model.crossRemaining.map { "\(Int($0.rounded(.up)))" } ?? "–",
+                          fraction: 1 - (state.beatFraction ?? 0),
+                          size: .s)
+            }
+        }
+        .frame(minHeight: 48)
+    }
+
+    /// Breaths a card takes to pick, when a code picks it: the dots and dashes, or the B/H beats.
+    private func breaths(_ card: ConversationCard) -> Int? {
+        switch model.pickMode {
+        case .codes:
+            let count = card.code.filter { $0 == "." || $0 == "-" }.count
+            return count > 0 ? count : nil
+        case .breathHold:
+            guard model.crossPickable, let label = model.crossLabel(card) else { return nil }
+            return label.split(separator: "·").count
+        }
+    }
+
+    /// "Reply in 1–2 breaths" from the cards on screen; "Tap a reply" when no code picks them.
+    private func replyHeading(_ cards: [ConversationCard]) -> String {
+        let counts = cards.compactMap(breaths)
+        guard let low = counts.min(), let high = counts.max() else { return "Tap a reply" }
+        if low == high { return "Reply in \(low) breath\(low == 1 ? "" : "s")" }
+        return "Reply in \(low)–\(high) breaths"
+    }
+
+    // MARK: Cards
 
     private func cardRow(_ card: ConversationCard, picked: ConversationPick?) -> some View {
         let isPicked = picked?.slot == card.slot
@@ -202,36 +298,47 @@ struct ConversationView: View {
         let forming = model.crossPickable && model.cross?.reading.contains(card.slot) == true
         // Once beats have been judged, a card whose code no longer matches is struck through.
         let crossedOff = model.crossPickable && model.cross.map { $0.started && !$0.inputs.isEmpty && !$0.live.contains(card.slot) } == true
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
-        let heavy = isPicked || isPreview || forming
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.replyCard, style: .continuous)
+        let count = breaths(card)
         return Button {
             model.tap(card)
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(card.text)
-                        .font(Theme.Font.replyText.weight(heavy ? .bold : .semibold))
-                        .strikethrough(crossedOff)
-                        .foregroundStyle(crossedOff ? Theme.textCrossed : Theme.ink)
-                        .multilineTextAlignment(.leading)
-                    if forming { Text("reading…").font(Theme.Font.cellSmall).foregroundStyle(Theme.inkMuted) }
-                    Spacer(minLength: 4)
-                    if card.source == "ai" { TextTag("AI") }
-                    codeArea(card, crossLabel: crossLabel, picked: picked, crossedOff: crossedOff)
-                    if isPicked { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.ink) }
+            ReplyCardLayout(look: isPicked ? .picked : isPreview || forming ? .reading : .normal) {
+                codeArea(card, crossLabel: crossLabel, picked: picked, crossedOff: crossedOff)
+            } content: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(card.text)
+                            .themeType(.headline)
+                            .strikethrough(crossedOff)
+                            .foregroundStyle(crossedOff ? Theme.textTertiary : Theme.textPrimary)
+                            .multilineTextAlignment(.leading)
+                        if forming {
+                            Text("reading…").themeType(.caption).foregroundStyle(Theme.textSecondary)
+                        }
+                    }
+                    if picked == nil {
+                        Text("Tap to pick (no band)")
+                            .themeType(.caption)
+                            .foregroundStyle(Theme.textTertiary)
+                    }
                 }
-                if picked == nil {
-                    Text("Tap to pick (no band)")
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(Theme.inkMuted)
+            } trailing: {
+                HStack(spacing: 8) {
+                    if card.source == "ai" { TextTag("AI") }
+                    if let count {
+                        Text("\(count) breath\(count == 1 ? "" : "s")")
+                            .themeType(.caption)
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    if isPicked {
+                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.dot)
+                    }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: Theme.Size.replyCard, alignment: .leading)
-            .background(crossedOff ? Theme.fillCrossed : isPreview || forming ? Theme.fillReading : .clear, in: shape)
-            .overlay(shape.strokeBorder(crossedOff ? Theme.borderCrossed : Theme.ink,
-                                        lineWidth: heavy ? Theme.Stroke.heavy : Theme.Stroke.hairline))
+            .opacity(crossedOff ? 0.5 : 1)
             .contentShape(shape)
         }
         .buttonStyle(PressFill(shape: shape))
@@ -249,11 +356,10 @@ struct ConversationView: View {
         if model.pickMode == .breathHold, picked == nil, model.crossPickable {
             codeChips(crossLabel)
         } else if model.pickMode == .breathHold, picked == nil {
-            Text("tap").font(Theme.Font.caption).foregroundStyle(Theme.inkMuted)
+            Text("tap").themeType(.caption).foregroundStyle(Theme.textTertiary)
         } else {
-            Text(ConversationExchange.codeGlyphs(card.code))
-                .font(.system(.title2, design: .monospaced).bold())
-                .foregroundStyle(crossedOff ? Theme.textCrossed : Theme.ink)
+            MorseCode(card.code, size: .m)
+                .opacity(crossedOff ? 0.3 : 1)
         }
     }
 
@@ -272,7 +378,7 @@ struct ConversationView: View {
                 }
             }
         } else {
-            Text("tap").font(Theme.Font.caption).foregroundStyle(Theme.inkMuted)
+            Text("tap").themeType(.caption).foregroundStyle(Theme.textTertiary)
         }
     }
 
@@ -296,7 +402,7 @@ struct ConversationView: View {
                         .accessibilityLabel(small.isEmpty ? "Beat \(k + 1)" : "Beat \(k + 1), \(small)")
                 }
             }
-            Text(crossStatus).font(Theme.Font.caption).foregroundStyle(Theme.inkMuted)
+            Text(crossStatus).themeType(.footnote).foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -333,8 +439,8 @@ struct ConversationView: View {
             .padding(.top, 10)
         } label: {
             Text("Or type what they said")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Theme.ink)
+                .themeType(.headline)
+                .foregroundStyle(Theme.textPrimary)
         }
     }
 
@@ -389,34 +495,34 @@ struct ConversationView: View {
                     .foregroundStyle(Theme.inkMuted)
             }
             .font(.system(size: 17))
-            .tint(Theme.ink)
+            .tint(Theme.dot)
             .padding(.top, 10)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text("Setup").font(.system(size: 17, weight: .semibold))
+                Text("Setup").themeType(.headline)
                 Text(" · \(macLinkValue) · \(bandValue)")
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.inkMuted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.textPrimary)
         }
     }
 
     private var fieldBorder: some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-            .strokeBorder(Theme.line, lineWidth: Theme.Stroke.hairline)
+        RoundedRectangle(cornerRadius: Theme.Radius.wordChip, style: .continuous)
+            .strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline)
     }
 }
 
-/// A plain button whose pressed state shades its outlined shape, for the record button and reply cards (they draw
-/// their own borders and disabled look).
+/// A plain button whose pressed state shades its outlined shape, for the reply cards (they draw their own borders and
+/// disabled look).
 private struct PressFill: ButtonStyle {
     let shape: RoundedRectangle
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? Theme.fillReading : .clear, in: shape)
+            .overlay(configuration.isPressed ? Theme.accent.opacity(0.18) : .clear, in: shape)
     }
 }

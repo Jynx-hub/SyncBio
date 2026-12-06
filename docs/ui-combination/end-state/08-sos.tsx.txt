@@ -1,0 +1,139 @@
+// ===== 08 SOS frame (11:677) — background only; content is the sibling group 59:724 laid over it =====
+export default function Component08Sos() {
+  return <div className="bg-[var(--emergency\/bg,#fbe2e8)] border border-[var(--stroke\/strong,#b5c9df)] border-solid overflow-clip relative rounded-[44px] size-full" data-node-id="11:677" data-name="08 SOS" />;
+}
+
+// ===== 08 SOS content group (59:724) =====
+// NOTE: the group renders with `contents`, so the absolute left/top values below come out as 0.
+// Real positions relative to the frame (from get_metadata): Content x0 y54; Button 11:715 x20 y654;
+// Button 11:724 x20 y720; Status Bar y0; Home Indicator y818.
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/e595ba05-1138-4d1e-8cae-a642955f957e";
+const imgIconBattery = `${assetPathPrefix}/f4d4b.svg`;
+const imgIconWifi = `${assetPathPrefix}/65c3a.svg`;
+const imgIconCellular = `${assetPathPrefix}/f0f7f.svg`;
+const imgEllipse = `${assetPathPrefix}/a906e.svg`;
+const imgPulse = `${assetPathPrefix}/5e729.svg`;
+const imgIconSpeaker = `${assetPathPrefix}/98a14.svg`;
+const imgIconSpeaker1 = `${assetPathPrefix}/28fd7.svg`;
+
+function HomeIndicator({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex flex-col h-[34px] items-center justify-end pb-[8px] relative w-[393px]"} data-node-id="3:116" data-name="Home Indicator">
+      <div className="bg-[var(--text\/primary,#24344a)] h-[5px] relative rounded-[3px] shrink-0 w-[139px]" data-node-id="3:117" data-name="Bar" />
+    </div>
+  );
+}
+
+function IconBattery({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[13px] relative w-[27px]"} data-node-id="3:99" data-name="Icon/Battery">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBattery} />
+    </div>
+  );
+}
+
+function IconWifi({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[16px]"} data-node-id="3:94" data-name="Icon/Wifi">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconWifi} />
+    </div>
+  );
+}
+
+function IconCellular({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[18px]"} data-node-id="3:89" data-name="Icon/Cellular">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconCellular} />
+    </div>
+  );
+}
+
+function StatusBar({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex h-[54px] items-center justify-between pl-[44px] pr-[34px] pt-[6px] relative w-[393px]"} data-node-id="3:100" data-name="Status Bar">
+      <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="3:101">
+        9:41
+      </p>
+      <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="3:102" data-name="Glyphs">
+        <IconCellular className="h-[12px] relative shrink-0 w-[18px]" />
+        <IconWifi className="h-[12px] relative shrink-0 w-[16px]" />
+        <IconBattery className="h-[13px] relative shrink-0 w-[27px]" />
+      </div>
+    </div>
+  );
+}
+
+export function Group1() {
+  return (
+    <div className="contents relative size-full" data-node-id="59:724">
+      <div className="absolute content-stretch flex flex-col items-center left-0 overflow-clip pt-[8px] px-[20px] top-0 w-[393px]" data-node-id="11:678" data-name="Content">
+        <div className="h-[22px] relative shrink-0 w-px" data-node-id="11:679" data-name="Spacer" />
+        <div className="content-stretch flex gap-[8px] items-center justify-center overflow-clip relative shrink-0" data-node-id="11:680" data-name="Label">
+          <div className="relative shrink-0 size-[8px]" data-node-id="11:681" data-name="Ellipse">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgEllipse} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[14px] not-italic relative shrink-0 text-[11px] text-[color:var(--status\/danger,#a12d4a)] tracking-[0.66px] uppercase whitespace-nowrap" data-node-id="11:682">
+            Emergency
+          </p>
+        </div>
+        <div className="h-[16px] relative shrink-0 w-px" data-node-id="11:683" data-name="Spacer" />
+        <div className="relative shrink-0 size-[280px]" data-node-id="11:684" data-name="Pulse">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgPulse} />
+        </div>
+        <div className="h-[16px] relative shrink-0 w-px" data-node-id="11:693" data-name="Spacer" />
+        <div className="[word-break:break-word] font-['Manrope:Bold'] font-bold leading-[0] relative shrink-0 text-[44px] text-[color:var(--text\/primary,#24344a)] text-center tracking-[-1.32px] whitespace-nowrap" data-node-id="11:694">
+          <p className="leading-[48px] mb-0">I need</p>
+          <p className="leading-[48px]">help now</p>
+        </div>
+        <div className="h-[10px] relative shrink-0 w-px" data-node-id="11:695" data-name="Spacer" />
+        <div className="content-stretch flex gap-[8px] items-center justify-center overflow-clip relative shrink-0" data-node-id="11:696" data-name="Said">
+          <div className="relative shrink-0 size-[18px]" data-node-id="11:697" data-name="Icon/Speaker">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconSpeaker} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Regular'] font-normal leading-[20px] not-italic relative shrink-0 text-[15px] text-[color:var(--text\/secondary,#465970)] tracking-[-0.03px] whitespace-nowrap" data-node-id="11:701">
+            Spoken aloud twice · band buzzing
+          </p>
+        </div>
+        <div className="h-[16px] relative shrink-0 w-px" data-node-id="11:702" data-name="Spacer" />
+        <div className="bg-[var(--status\/danger-soft,#fad1db)] content-stretch flex gap-[10px] items-center justify-center overflow-clip px-[14px] py-[10px] relative rounded-[100px] shrink-0" data-node-id="11:703" data-name="Detected">
+          <div className="content-stretch flex gap-[3px] items-center overflow-clip relative shrink-0" data-node-id="11:704" data-name="Morse ...---...">
+            <div className="bg-[var(--status\/danger,#a12d4a)] relative rounded-[4px] shrink-0 size-[8px]" data-node-id="11:705" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] relative rounded-[4px] shrink-0 size-[8px]" data-node-id="11:706" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] relative rounded-[4px] shrink-0 size-[8px]" data-node-id="11:707" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" data-node-id="11:708" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" data-node-id="11:709" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" data-node-id="11:710" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] relative rounded-[4px] shrink-0 size-[8px]" data-node-id="11:711" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] relative rounded-[4px] shrink-0 size-[8px]" data-node-id="11:712" data-name="Morse Symbol" />
+            <div className="bg-[var(--status\/danger,#a12d4a)] relative rounded-[4px] shrink-0 size-[8px]" data-node-id="11:713" data-name="Morse Symbol" />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="11:714">
+            9 breaths · 2:31 PM
+          </p>
+        </div>
+      </div>
+      <div className="absolute bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[8px] h-[56px] items-center justify-center left-0 px-[24px] rounded-[28px] top-0 w-[353px]" data-node-id="11:715" data-name="Button">
+        <div className="relative shrink-0 size-[24px]" data-node-id="I11:715;3:148" data-name="Icon/Speaker">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconSpeaker1} />
+        </div>
+        <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="I11:715;3:152">
+          Say it again
+        </p>
+      </div>
+      <div className="absolute bg-[var(--accent\/primary,#a6c9ef)] content-stretch flex gap-[8px] h-[56px] items-center justify-center left-0 px-[24px] rounded-[28px] top-0 w-[353px]" data-node-id="11:724" data-name="Button">
+        <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/on-accent,#25304a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="I11:724;3:152">
+          I’m okay — stop alert
+        </p>
+      </div>
+      <StatusBar className="absolute content-stretch flex h-[54px] items-center justify-between left-0 pl-[44px] pr-[34px] pt-[6px] top-0 w-[393px]" />
+      <HomeIndicator className="absolute content-stretch flex flex-col h-[34px] items-center justify-end left-0 pb-[8px] top-0 w-[393px]" />
+    </div>
+  );
+}
+
+// ===== Pulse SVG (11:684), downloaded asset, for reference =====
+// <circle "Ring 280" opacity=0.14 r=139 stroke-width=2 stroke=#A12D4A/>
+// <circle "Ring 216" opacity=0.28 r=107 stroke-width=2 stroke=#A12D4A/>
+// <circle "Ring 156" opacity=0.5  r=77  stroke-width=2 stroke=#A12D4A/>
+// <circle "Core" r=56 fill=#A12D4A, drop shadow: offset 0,0, blur stdDeviation 20 (Figma blur 40), color rgba(255,139,123,0.6) = #FF8B7B at 60%/>
+// Icon/Speaker 48×48 centred: stroke #FFFAFC, width 1.8, round caps/joins.

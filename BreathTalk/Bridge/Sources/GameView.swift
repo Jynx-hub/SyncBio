@@ -1,8 +1,9 @@
 import SwiftUI
 import BreathCore
 
-/// The Game tab: each word choice is a wave line on a dark card (a short breath is a narrow hill, a long breath a wide
-/// one), a ball that rides your breathing toward the lines that still match, and a ring counting down to new words.
+/// The Game tab (end-state board 05 Word Waves): each word choice is a wave line on a white panel (a short breath is a
+/// narrow hill, a long breath a wide one) ending at a chip with the word, a ball that rides your breathing toward the
+/// lines that still match, a ring counting down to new words, and a pink YOU SAID card.
 struct GameView: View {
     @Bindable var game: GameModel
     /// Same model as the Bridge tab. Must be `@Bindable` so a band connection (or stream) made on that tab
@@ -17,32 +18,22 @@ struct GameView: View {
     /// When the last word was said, for the speaker next to "Said"; cleared after 1.5 s.
     @State private var spokeAt: Date?
 
-    static let palette: [Color] = [
-        Color(red: 0.18, green: 0.83, blue: 0.75), Color(red: 0.98, green: 0.57, blue: 0.24),
-        Color(red: 0.65, green: 0.55, blue: 0.98), Color(red: 0.96, green: 0.45, blue: 0.71),
-        Color(red: 0.22, green: 0.74, blue: 0.97), Color(red: 0.64, green: 0.90, blue: 0.21),
-        Color(red: 0.98, green: 0.75, blue: 0.14), Color(red: 0.98, green: 0.44, blue: 0.52),
-    ]
-
     var body: some View {
-        VStack(spacing: Theme.Space.stack) {
+        VStack(spacing: 10) {
             header
             controls
-            if game.input == .band {
-                StatusLine(StatusLine.band(connected: bridge.connected, streaming: bridge.streaming, settling: game.settling,
-                                           warning: game.signalWarning, confidence: game.lastConfidence, worn: bridge.worn))
+            // The badge carries the short state; the full line only shows when something needs attention.
+            if game.input == .band, bandState.level != .good {
+                StatusLine(bandState)
             }
+            ringRow
             Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
-                .font(Theme.Font.status)
-                .foregroundStyle(Theme.ink)
+                .themeType(.callout)
+                .foregroundStyle(Theme.textSecondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if game.isReplyRound {
-                ReplyCapsule(game.replyTo.map { "Reply to “\($0)”" } ?? "Replies")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
             board
-                .frame(minHeight: 240, maxHeight: .infinity)
+                .frame(minHeight: 220, maxHeight: .infinity)
                 .overlay { if game.confirmScan { ConfirmScan(game: game) } }
                 // The start guide holds Go (and Calibrate) itself; it shows exactly while the game waits to start.
                 .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming, openCalibrate: openCalibrate) }
@@ -52,6 +43,7 @@ struct GameView: View {
         }
         .padding(.horizontal, Theme.Space.screenH)
         .padding(.vertical, Theme.Space.stack)
+        .themeScreen()
         .task { await game.run() }
         .onDisappear { game.cancelPress() }
     }
@@ -62,23 +54,92 @@ struct GameView: View {
         if game.isCrossOff { CrossOffView(game: game) } else { waves }
     }
 
-    /// The title and the ring counting down to the next words, the ball going back, or the end of the band's settling.
+    private var bandState: StatusLine.Band {
+        StatusLine.band(connected: bridge.connected, streaming: bridge.streaming, settling: game.settling,
+                        warning: game.signalWarning, confidence: game.lastConfidence, worn: bridge.worn)
+    }
+
+    /// The title, what the round follows on from, and a badge saying how the input is doing (text only).
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text(game.isCrossOff ? "Cross-off" : "Word Waves")
-                .font(Theme.Font.screenTitle)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            ThemeRing(countdown: game.countdown)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(game.isCrossOff ? "Cross-off" : "Word Waves")
+                    .themeType(.title)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                Text(subtitle)
+                    .themeType(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            if game.input == .band {
+                SignalBadge(text: bandState.badgeText, level: bandState.level)
+            } else {
+                SignalBadge(text: "Hold button", level: .good)
+            }
         }
     }
 
-    /// Wave mode's colors, on its dark card.
-    static let replyTint = Color(red: 0.36, green: 0.86, blue: 0.62)
-    static let litTint = Color(red: 1.0, green: 0.8, blue: 0.25)
+    private var subtitle: String {
+        if game.isReplyRound { return game.replyTo.map { "Reply to “\($0)”" } ?? "Replies" }
+        if let last = game.said.last { return "after “\(last)”" }
+        return "New round"
+    }
+
+    /// The ring counting down to the next words, the ball going back, or the end of the band's settling; in cross-off,
+    /// the beats judged so far underneath.
+    private var ringRow: some View {
+        VStack(spacing: 8) {
+            ThemeRing(countdown: game.countdown, size: game.choices.count > 4 ? .s : .m)
+                .frame(maxWidth: .infinity)
+            if game.isCrossOff { beatLine }
+        }
+    }
+
+    /// `Beat 1 ● breath ✓ · now beat 2`, or `Beat 1 of 2` before any beat is judged.
+    @ViewBuilder
+    private var beatLine: some View {
+        if game.beatInputs.isEmpty {
+            Text("Beat 1 of \(max(1, game.beatCount))")
+                .themeType(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+        } else {
+            let judged = Array(game.beatInputs.enumerated())
+            // Every judged beat when it fits; otherwise just the latest.
+            ViewThatFits(in: .horizontal) {
+                beatLine(judged)
+                beatLine(Array(judged.suffix(1)))
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func beatLine(_ judged: [(offset: Int, element: BeatSymbol)]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(judged, id: \.offset) { k, symbol in
+                Text("Beat \(k + 1)")
+                    .themeType(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                if let kind = symbol.kind {
+                    MorseGlyph(kind: kind == .dot ? .dot : .dash, size: .m)
+                }
+                Text("\(GameModel.beatName(symbol)) ✓")
+                    .themeType(.subheadStrong)
+                    .foregroundStyle(symbol.kind == .dash ? Theme.dash : Theme.dot)
+            }
+            if let beat = game.beat, beat < game.beatCount {
+                Text("· now beat \(beat + 1)")
+                    .themeType(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
 
     /// Redrawn 30 times a second, so the ball glides toward where the game puts it and ruled-out lines fade; not every
     /// ProMotion frame, since the tab stays open with the screen awake for long sessions.
@@ -88,43 +149,40 @@ struct GameView: View {
                 let choices = game.choices
                 guard !choices.isEmpty else { return }
                 let layout = WaveLayout(size: size, breaths: choices[0].pattern.count, lanes: choices.count)
-                let labelSize: CGFloat = choices.count > 4 ? 12 : 16
-                // Scan mode: the lit word's lane glows, with its dwell filling underneath; brighter on the word a
+                let compact = choices.count > 4
+                // Scan mode: the lit word's lane glows pink, with its dwell filling underneath; stronger on the word a
                 // breath is being read for (the one it will pick).
                 if let lit = game.reading ?? game.lit, !game.confirmScan, choices.indices.contains(lit) {
                     let y = layout.laneY(lit)
                     let band = CGRect(x: 6, y: y - 30, width: size.width - 12, height: 44)
                     context.fill(Path(roundedRect: band, cornerRadius: 12),
-                                 with: .color(Self.litTint.opacity(game.reading == nil ? 0.16 : 0.34)))
+                                 with: .color(Theme.highlight.opacity(game.reading == nil ? 0.6 : 1)))
                     let fill = CGRect(x: band.minX, y: band.maxY - 4, width: band.width * (game.litFraction ?? 0), height: 4)
-                    context.fill(Path(roundedRect: fill, cornerRadius: 2), with: .color(Self.litTint.opacity(0.8)))
+                    context.fill(Path(roundedRect: fill, cornerRadius: 2), with: .color(Theme.dot))
                 }
+                var fades: [Double] = []
                 for (i, choice) in choices.enumerated() {
                     // 0 while the line is live, rising to 1 over 0.4 s once a breath rules it out.
                     let out = game.remaining.contains(i) ? 0
                         : game.eliminatedAt[i].map { min(1, max(0, timeline.date.timeIntervalSince($0) / 0.4)) } ?? 1
-                    let color = Self.palette[i % Self.palette.count]
+                    fades.append(out)
+                    let color = Theme.wave[i % Theme.wave.count]
                     let path = layout.path(for: choice.pattern, lane: i)
                     // The reply the ball reached glows until a short breath says it or a long one cancels it.
-                    let isPreview = i == game.previewed
-                    if isPreview {
-                        context.stroke(path, with: .color(color.opacity(0.45)),
+                    if i == game.previewed {
+                        context.stroke(path, with: .color(color.opacity(0.3)),
                                        style: StrokeStyle(lineWidth: 18, lineCap: .round, lineJoin: .round))
                     }
                     if out < 1 {
-                        context.stroke(path, with: .color(color.opacity(0.22 * (1 - out))),
+                        context.stroke(path, with: .color(color.opacity(0.14 * (1 - out))),
                                        style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
                     }
-                    context.stroke(path, with: .color(color.opacity(1 - 0.86 * out)),
+                    context.stroke(path, with: .color(color.opacity(1 - 0.8 * out)),
                                    style: StrokeStyle(lineWidth: 3.5 - 1.5 * out, lineCap: .round, lineJoin: .round))
-                    let isTarget = i == game.target
-                    let isLit = i == game.lit && !game.confirmScan
-                    let isReading = i == game.reading
-                    let label = Text((isLit ? "▶ " : isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text
-                                     + (isReading ? " · reading…" : ""))
-                        .font(.system(size: labelSize, weight: isTarget || isPreview || isLit || isReading ? .heavy : .semibold))
-                        .foregroundStyle(color.opacity(1 - 0.7 * out))
-                    context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
+                }
+                // Labels on top of every line, each on a chip at the end of its lane.
+                for (i, choice) in choices.enumerated() {
+                    drawChip(choice, lane: i, out: fades[i], compact: compact, layout: layout, size: size, in: &context)
                 }
                 let target = layout.ball(game.ball, choices: choices, remaining: game.remaining)
                 let (point, swell) = ballMotion.position(toward: target, swell: max(0, game.ball.height),
@@ -132,61 +190,123 @@ struct GameView: View {
                 // The halo breathes with the trace (and swells while the button is held).
                 let halo = CGFloat(17 + 7 * swell)
                 context.fill(Path(ellipseIn: CGRect(x: point.x - halo, y: point.y - halo, width: 2 * halo, height: 2 * halo)),
-                             with: .color(.white.opacity(0.16)))
-                context.fill(Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18)), with: .color(.white))
+                             with: .color(Theme.dot.opacity(0.18)))
+                let ball = Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18))
+                context.fill(ball, with: .color(Theme.ballFill))
+                context.stroke(ball, with: .color(Theme.dot), lineWidth: Theme.Stroke.heavy)
                 // The band just settled: "Go" and a green frame fade out over 3 s, while the band lights green and pulses.
                 // While the start guide covers the card, it says what to do instead, so only the frame shows.
                 if let cued = game.cuedAt {
                     let fade = 1 - min(1, max(0, timeline.date.timeIntervalSince(cued) / 3))
                     if fade > 0 {
                         let frame = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
-                        context.stroke(Path(roundedRect: frame, cornerRadius: 20), with: .color(.green.opacity(fade)), lineWidth: 4)
-                        if !game.waitingForStart { context.draw(Text("Go").font(.system(size: 56, weight: .heavy)).foregroundStyle(.green.opacity(fade)),
-                                     at: CGPoint(x: size.width / 2, y: size.height / 2)) }
+                        context.stroke(Path(roundedRect: frame, cornerRadius: Theme.Radius.panel - 2),
+                                       with: .color(Theme.good.opacity(fade)), lineWidth: 4)
+                        if !game.waitingForStart {
+                            context.draw(Text("Go").font(.system(size: 56, weight: .heavy, design: .rounded))
+                                            .foregroundStyle(Theme.good.opacity(fade)),
+                                         at: CGPoint(x: size.width / 2, y: size.height / 2))
+                        }
                     }
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 22)
-                .fill(LinearGradient(colors: [Color(red: 0.17, green: 0.21, blue: 0.34), Color(red: 0.09, green: 0.11, blue: 0.20)],
-                                     startPoint: .top, endPoint: .bottom))
-        )
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+            ZStack {
+                shape.fill(Theme.card)
+                // The design's soft ambient light behind the lines.
+                shape.fill(RadialGradient(colors: [Theme.dotSoft.opacity(0.75), Theme.accentSoft.opacity(0.35), Theme.card.opacity(0)],
+                                          center: UnitPoint(x: 0.58, y: 0.55), startRadius: 0, endRadius: 190))
+            }
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(Self.replyTint.opacity(game.isReplyRound ? 0.7 : 0), lineWidth: 2)
+            RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+                .strokeBorder(game.isReplyRound ? Theme.accent : Theme.strokeSubtle,
+                              lineWidth: game.isReplyRound ? Theme.Stroke.selected : Theme.Stroke.hairline)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        // No frame for waves: it stays a dark island, so the white ball and the palette lines read on the light screen.
-        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+    }
+
+    /// One word's label on a chip under the end of its lane: a lane-coloured dot, the word (with its ▶ ◎ ▸ prefix and
+    /// "· reading…"), and, with room, its breaths as glyphs. Live words sit on soft blue; ruled-out ones go white and grey.
+    private func drawChip(_ choice: WaveChoice, lane i: Int, out: Double, compact: Bool, layout: WaveLayout,
+                          size: CGSize, in context: inout GraphicsContext) {
+        let isTarget = i == game.target
+        let isPreview = i == game.previewed
+        let isLit = i == game.lit && !game.confirmScan
+        let isReading = i == game.reading
+        let strong = isTarget || isPreview || isLit || isReading
+        let ruledOut = out >= 0.5
+        let label = Text((isLit ? "▶ " : isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text
+                         + (isReading ? " · reading…" : ""))
+            .font(.system(size: compact ? 13 : 17, weight: strong ? .heavy : .semibold))
+            .foregroundStyle(ruledOut ? Theme.textTertiary : Theme.textPrimary)
+        let resolved = context.resolve(label)
+        let textSize = resolved.measure(in: CGSize(width: size.width * 0.7, height: 40))
+        let glyphH: CGFloat = 8, glyphGap: CGFloat = 4, dashW: CGFloat = 20
+        // Glyphs only when the lanes leave room for a two-line chip.
+        let laneGap = layout.lanes > 1 ? layout.laneY(1) - layout.laneY(0) : size.height
+        let showGlyphs = !compact && laneGap >= textSize.height + glyphGap + glyphH + 18
+        let glyphsW = choice.pattern.reduce(CGFloat(0)) { $0 + ($1 == .dot ? glyphH : dashW) }
+            + glyphGap * CGFloat(max(0, choice.pattern.count - 1))
+        let dot: CGFloat = compact ? 6 : 8
+        let padV: CGFloat = compact ? 3 : 7
+        let contentW = max(textSize.width, showGlyphs ? glyphsW : 0)
+        let contentH = textSize.height + (showGlyphs ? glyphGap + glyphH : 0)
+        let chipW = 9 + dot + 7 + contentW + 11
+        let chipH = contentH + 2 * padV
+        // Centred on the end of its lane, like the design, kept inside the card.
+        let chipY = min(size.height - chipH - 4, max(4, layout.laneY(i) - chipH / 2))
+        let chip = CGRect(x: size.width - 6 - chipW, y: chipY, width: chipW, height: chipH)
+        let shape = Path(roundedRect: chip, cornerRadius: compact ? 10 : Theme.Radius.wordChip, style: .continuous)
+        context.fill(shape, with: .color(Theme.card))
+        context.fill(shape, with: .color(Theme.accentSoft.opacity(1 - out)))
+        context.stroke(shape, with: .color(ruledOut ? Theme.strokeSubtle : Theme.strokeStrong), lineWidth: Theme.Stroke.hairline)
+        let dotColor = Theme.wave[i % Theme.wave.count].opacity(1 - 0.5 * out)
+        context.fill(Path(ellipseIn: CGRect(x: chip.minX + 9, y: chip.midY - dot / 2, width: dot, height: dot)),
+                     with: .color(dotColor))
+        let textX = chip.minX + 9 + dot + 7
+        context.draw(resolved, at: CGPoint(x: textX, y: chip.minY + padV), anchor: .topLeading)
+        guard showGlyphs else { return }
+        var x = textX
+        let y = chip.minY + padV + textSize.height + glyphGap
+        for kind in choice.pattern {
+            let w = kind == .dot ? glyphH : dashW
+            context.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: glyphH), cornerRadius: glyphH / 2),
+                         with: .color((kind == .dot ? Theme.dot : Theme.dash).opacity(1 - 0.6 * out)))
+            x += w + glyphGap
+        }
     }
 
     private var said: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Rectangle().fill(Theme.hairline).frame(height: 1)
-                .padding(.bottom, 4)
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                SectionLabel("Said")
+                SectionLabel("You said")
                 if spokeAt != nil {
                     Image(systemName: "speaker.wave.2.fill")
-                        .font(Theme.Font.sectionLabel)
-                        .foregroundStyle(Theme.ink)
+                        .font(Theme.Font.overline)
+                        .foregroundStyle(Theme.dot)
                         .accessibilityLabel("Spoken")
                 }
             }
             if game.said.isEmpty {
                 Text("Your words show up here")
-                    .font(Theme.Font.transcript.italic())
-                    .foregroundStyle(Theme.inkMuted)
+                    .font(Theme.Font.displayComposer.italic())
+                    .tracking(Theme.TextStyle.displayComposer.tracking)
+                    .foregroundStyle(Theme.textTertiary)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.6)
             } else {
                 Text(game.said.joined(separator: " · "))
-                    .font(Theme.Font.transcript)
-                    .foregroundStyle(Theme.ink)
+                    .themeType(.displayComposer)
+                    .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .highlightCard()
         // A speaker shows next to the label for a moment after each new word is said.
         .onChange(of: game.said.count) { old, new in
             if new > old { spokeAt = .now }
@@ -202,10 +322,22 @@ struct GameView: View {
         let score = game.score
         var text = "Hit \(score.hits) of \(score.hits + score.misses) · streak \(score.streak) · best \(score.bestStreak)"
         if let seconds = score.secondsPerWord { text += " · \(Int(seconds.rounded())) s a word" }
-        return Text(text)
-            .font(Theme.Font.caption.monospacedDigit())
-            .foregroundStyle(Theme.inkMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return HStack(spacing: 6) {
+            Image(systemName: "target")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.dot)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(Theme.Font.caption.monospacedDigit())
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.cardStrong, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var controls: some View {
@@ -247,9 +379,10 @@ struct GameView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.ink)
+                    .foregroundStyle(Theme.textPrimary)
                     .frame(width: Theme.Size.menuButton, height: Theme.Size.menuButton)
-                    .overlay(Circle().strokeBorder(Theme.ink, lineWidth: Theme.Stroke.hairline))
+                    .background(Theme.card, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
                     .contentShape(Circle())
                     .accessibilityLabel("Settings")
             }
@@ -267,13 +400,21 @@ struct GameView: View {
                     : scan || crossOff ? String(format: "Breathing in %.1f s", held)
                     : String(format: "Breathing in %.1f s → %@", held, held < game.longFrom ? "short" : "long")
             } ?? (scan ? "Press while your word is lit" : crossOff ? "Press to breathe on this beat" : "Hold while you breathe in")
-            RoundedRectangle(cornerRadius: 18)
-                .fill(pressing ? Theme.ink : Theme.fillReading)
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.ink, lineWidth: Theme.Stroke.hairline))
+            Capsule()
+                .fill(pressing ? Theme.dot : Theme.accent)
                 .overlay(
-                    Text(text)
-                        .font(.system(size: 17, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(pressing ? AnyShapeStyle(Theme.paper) : AnyShapeStyle(Theme.ink))
+                    HStack(spacing: 8) {
+                        Image(systemName: "hand.raised")
+                            .font(.system(size: 20, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text(text)
+                            .font(Theme.Font.headline.monospacedDigit())
+                            .tracking(Theme.TextStyle.headline.tracking)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .padding(.horizontal, 20)
+                    .foregroundStyle(pressing ? Theme.card : Theme.onAccent)
                 )
                 .frame(height: 76)
                 .gesture(
@@ -291,8 +432,9 @@ struct GameView: View {
                              : "A press in a beat is a breath (B); no press is a hold (H). 9 s or more takes back a beat.")
                  : scan ? "Any length picks: the word lit when you pressed."
                  : String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
-                .font(Theme.Font.caption)
-                .foregroundStyle(Theme.inkMuted)
+                .themeType(.footnote)
+                .foregroundStyle(Theme.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         case .band:
             // Streaming: the status line under the controls says how the band is doing.
             if !bridge.streaming {
@@ -301,8 +443,8 @@ struct GameView: View {
                     .disabled(!BandStreamStatus.canStart(connected: bridge.connected, streaming: bridge.streaming))
                 if BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming) {
                     Text("Pair and connect the band on the Bridge tab first.")
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(Theme.inkMuted)
+                        .themeType(.footnote)
+                        .foregroundStyle(Theme.textTertiary)
                 }
             }
         }
@@ -340,9 +482,10 @@ private struct StartGuide: View {
     }
 
     private var panel: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.overlay, style: .continuous)
-        return shape.fill(Theme.paper.opacity(0.88))
-            .overlay(shape.strokeBorder(Theme.ink, lineWidth: Theme.Stroke.overlayBorder))
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+        return shape.fill(Theme.card.opacity(0.96))
+            .overlay(shape.strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
+            .overlayShadow()
     }
 
     // MARK: Waiting
@@ -357,10 +500,10 @@ private struct StartGuide: View {
         let missed = game.missedStartAt.map { date.timeIntervalSince($0) < 3 } == true
         let headline = headline(depth: depth, forming: forming, missed: missed, paced: paced)
         return VStack(spacing: 10) {
-            SectionLabel(game.isReplyRound ? "Replies are ready" : "Get ready to start")
+            SectionLabel(game.isReplyRound ? "Replies are ready" : "Get ready to start", color: Theme.dot)
             Text(headline)
-                .font(Theme.Font.headline)
-                .foregroundStyle(Theme.ink)
+                .themeType(.title)
+                .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
                 .lineLimit(game.signalWarning != nil ? 3 : 2)
                 .minimumScaleFactor(0.8)
@@ -369,8 +512,8 @@ private struct StartGuide: View {
                         arc: depth, heavy: forming)
                 .layoutPriority(-1)
             Text(hint)
-                .font(Theme.Font.status)
-                .foregroundStyle(Theme.ink)
+                .themeType(.callout)
+                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.85)
@@ -443,7 +586,7 @@ private struct StartGuide: View {
     }
 
     private var arrow: some View {
-        Text("→").font(Theme.Font.caption).foregroundStyle(Theme.inkMuted).accessibilityHidden(true)
+        Text("→").font(Theme.Font.caption).foregroundStyle(Theme.textTertiary).accessibilityHidden(true)
     }
 
     private func stepTick(_ text: String, step: Step, current: Step) -> some View {
@@ -472,17 +615,17 @@ private struct StartGuide: View {
         VStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 72))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.good)
                 .accessibilityHidden(true)
             Text(game.startedByBreath ? "You did it!" : "Started")
-                .font(Theme.Font.screenTitle)
-                .foregroundStyle(Theme.ink)
+                .themeType(.title)
+                .foregroundStyle(Theme.textPrimary)
             Text(game.settling ? "Breaths count once the band settles"
                  : game.isCrossOff ? "Now breathe or hold on each beat"
                  : game.select == .scan ? "Now breathe once when your \(game.isReplyRound ? "reply" : "word") lights up"
                  : game.isReplyRound ? "Now breathe the line of your reply" : "Now breathe the line of the word you want")
-                .font(Theme.Font.status)
-                .foregroundStyle(Theme.inkMuted)
+                .themeType(.callout)
+                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
             steps(current: .started)
                 .opacity(game.startedByBreath ? 1 : 0)
@@ -501,35 +644,40 @@ private struct ConfirmScan: View {
     var body: some View {
         VStack(spacing: 14) {
             Text(game.previewed.flatMap { game.choices.indices.contains($0) ? "“\(game.choices[$0].text)”" : nil } ?? "")
-                .font(Theme.Font.headline)
-                .foregroundStyle(Theme.ink)
+                .themeType(.title)
+                .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
             ForEach(Array(ScanCursor.confirmLabels.enumerated()), id: \.offset) { i, label in
                 let lit = i == game.lit
-                let shape = RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+                let shape = RoundedRectangle(cornerRadius: Theme.Radius.replyCard, style: .continuous)
                 Text((lit ? "▶ " : "") + label)
-                    .font(.system(size: 22, weight: lit ? .heavy : .semibold))
-                    .foregroundStyle(lit ? Theme.ink : Theme.inkMuted)
+                    .font(.system(size: 22, weight: lit ? .heavy : .semibold, design: .rounded))
+                    .foregroundStyle(lit ? Theme.textPrimary : Theme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(lit ? Theme.fillReading : .clear, in: shape)
+                    .background(lit ? Theme.accentSoft : Theme.card, in: shape)
                     .overlay(alignment: .bottomLeading) {
                         GeometryReader { geo in
-                            Rectangle().fill(Theme.ink)
+                            Rectangle().fill(Theme.accent)
                                 .frame(width: geo.size.width * (lit ? game.litFraction ?? 0 : 0), height: Theme.Size.progressBar)
                                 .frame(maxHeight: .infinity, alignment: .bottom)
                         }
                     }
                     .clipShape(shape)
-                    .overlay(shape.strokeBorder(lit ? Theme.ink : Theme.line,
+                    .overlay(shape.strokeBorder(lit ? Theme.accent : Theme.strokeSubtle,
                                                 lineWidth: lit ? Theme.Stroke.heavy : Theme.Stroke.hairline))
             }
             Text("Breathe once while the one you want is lit")
-                .font(Theme.Font.caption)
-                .foregroundStyle(Theme.inkMuted)
+                .themeType(.footnote)
+                .foregroundStyle(Theme.textTertiary)
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.paper.opacity(0.95), in: RoundedRectangle(cornerRadius: Theme.Radius.overlay, style: .continuous))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+            shape.fill(Theme.card.opacity(0.97))
+                .overlay(shape.strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
+                .overlayShadow()
+        }
         .allowsHitTesting(false)
     }
 }

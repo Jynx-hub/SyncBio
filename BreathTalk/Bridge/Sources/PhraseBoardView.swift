@@ -4,22 +4,27 @@ import BreathLink
 /// What the Mac is spelling: the word, the dots and dashes of the letter being breathed, and what's been said.
 struct TalkSection: View {
     let screen: ScreenState?
-    /// The phrase about to be said has a board row, which shows its countdown; otherwise (a learned phrase) this does.
+    /// The phrase about to be said has a board card, and the board shows its banner; otherwise (a learned phrase) this
+    /// does.
     let onBoard: Bool
 
     var body: some View {
         Section("Talk") {
             if let screen {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: 12) {
                     Text(screen.word.isEmpty ? "–" : screen.word)
-                        .font(.system(.largeTitle, design: .monospaced).bold())
-                    Text(Morse.glyphs(screen.symbols))
-                        .font(.system(.title2, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .themeType(.title)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    MorseCode(screen.symbols, size: .m)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Morse.glyphs(screen.symbols))
+                        .accessibilityHidden(screen.symbols.isEmpty)
                     Spacer()
                     Label(screen.ready ? "Ready" : "Breathing in…", systemImage: screen.ready ? "checkmark.circle" : "wind")
-                        .foregroundStyle(screen.ready ? Theme.ink : Theme.inkMuted)
-                        .font(.callout)
+                        .foregroundStyle(screen.ready ? Theme.textPrimary : Theme.textSecondary)
+                        .themeType(.callout)
                 }
                 if let signal = screen.signal {
                     WarningLabel(text: signal)
@@ -28,24 +33,26 @@ struct TalkSection: View {
                     LabeledContent("Said", value: screen.said.joined(separator: " · "))
                 }
                 if !onBoard, let shortcut = screen.phrase, let speaksIn = screen.speaksIn {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(shortcut) → “\(screen.phraseText ?? shortcut)” in \(speaksIn) s").fontWeight(.semibold)
-                        Text(PhraseBoardSection.caption(screen)).font(.caption)
-                    }
-                    .foregroundStyle(.tint)
+                    SpeakingSoonBanner(title: screen.phraseText ?? shortcut,
+                                       line: "\(shortcut) → “\(screen.phraseText ?? shortcut)” in \(speaksIn) s",
+                                       caption: PhraseBoardSection.caption(screen),
+                                       seconds: speaksIn, from: speaksIn)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                 }
                 if let spoken = screen.spoken {
                     LabeledContent("Spoke", value: "“\(spoken)”")
                 }
             } else {
-                Text("Waiting for the Mac…").foregroundStyle(.secondary)
+                Text("Waiting for the Mac…").foregroundStyle(Theme.textSecondary)
             }
         }
+        .listRowBackground(Theme.card)
     }
 }
 
-/// Every phrase shortcut: breathe it, stay still, and the Mac says the phrase. The one about to be said is highlighted
-/// with the Mac's countdown.
+/// Every phrase shortcut: breathe it, stay still, and the Mac says the phrase. The one about to be said is highlighted,
+/// with the Mac's countdown in a "speaking soon" banner above the grid.
 struct PhraseBoardSection: View {
     let board: [BoardPhrase]
     let emergency: String
@@ -54,20 +61,25 @@ struct PhraseBoardSection: View {
 
     var body: some View {
         Section {
-            ForEach(board, id: \.shortcut) { phrase in
-                row(phrase, active: screen?.phrase == phrase.shortcut)
-            }
-            if !emergency.isEmpty {
-                HStack(spacing: 12) {
-                    Text("SOS").font(.system(.headline, design: .monospaced)).frame(width: 44, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("“\(emergency)”, twice")
-                        Text("\(Morse.glyphs("...---...")) · 9 breaths in one run")
-                            .font(.caption.monospaced()).foregroundStyle(.secondary)
+            VStack(spacing: 10) {
+                if let screen, let active = board.first(where: { $0.shortcut == screen.phrase }),
+                   let speaksIn = screen.speaksIn {
+                    SpeakingSoonBanner(title: active.text, line: nil, caption: Self.caption(screen),
+                                       seconds: speaksIn, from: max(countdownFrom ?? speaksIn, speaksIn))
+                }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 8) {
+                    ForEach(board, id: \.shortcut) { phrase in
+                        card(phrase, active: screen?.phrase == phrase.shortcut)
                     }
                 }
-                .foregroundStyle(.red)
+                if !emergency.isEmpty {
+                    sosRow
+                }
             }
+            .padding(.vertical, 4)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
         } header: {
             Text("Phrase board")
         } footer: {
@@ -75,29 +87,37 @@ struct PhraseBoardSection: View {
         }
     }
 
-    private func row(_ phrase: BoardPhrase, active: Bool) -> some View {
-        HStack(spacing: 12) {
-            Text(phrase.shortcut)
-                .font(.system(.headline, design: .monospaced))
-                .frame(width: 44, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(phrase.text).fontWeight(active ? .semibold : .regular)
-                Text("\(Morse.glyphs(phrase.code)) · \(phrase.breaths) breath\(phrase.breaths == 1 ? "" : "s")")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                if active, let screen {
-                    Text(Self.caption(screen))
-                        .font(.caption)
-                        .foregroundStyle(.tint)
+    private func card(_ phrase: BoardPhrase, active: Bool) -> some View {
+        PhraseCard(text: phrase.text, code: phrase.code, letter: phrase.shortcut, selected: active)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(phrase.shortcut), \(phrase.text)")
+            .accessibilityValue("\(Morse.glyphs(phrase.code)) · \(phrase.breaths) breath\(phrase.breaths == 1 ? "" : "s")"
+                                + (active ? ", about to be said" : ""))
+    }
+
+    private var sosRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("SOS").themeType(.subheadStrong)
+                HStack(spacing: 3) {
+                    ForEach(Array("...---...".enumerated()), id: \.offset) { _, symbol in
+                        Capsule().frame(width: symbol == "." ? 8 : 20, height: 8)
+                    }
                 }
             }
-            Spacer()
-            if active, let speaksIn = screen?.speaksIn {
-                CountdownRing(seconds: speaksIn, from: max(countdownFrom ?? speaksIn, speaksIn))
-            }
+            .padding(.leading, 12)
+            .padding(.trailing, 14)
+            .padding(.vertical, 8)
+            .background(Theme.dangerSoft, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.danger, lineWidth: Theme.Stroke.hairline))
+            Text("“\(emergency)”, twice · 9 breaths in one run")
+                .themeType(.footnote)
         }
-        .listRowBackground(active ? Theme.fillReading : nil)
-        .accessibilityElement(children: .combine)
+        .foregroundStyle(Theme.danger)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("SOS")
+        .accessibilityValue("“\(emergency)”, twice. \(Morse.glyphs("...---...")) · 9 breaths in one run")
     }
 
     static func caption(_ screen: ScreenState) -> String {
@@ -106,23 +126,40 @@ struct PhraseBoardSection: View {
     }
 }
 
-/// The seconds left, in a ring that empties as the phrase gets closer.
-private struct CountdownRing: View {
+/// The phrase about to be said: a soft blue banner with the Mac's countdown in a small ring.
+private struct SpeakingSoonBanner: View {
+    let title: String
+    /// The shortcut line for a phrase that isn't on the board.
+    let line: String?
+    let caption: String
     let seconds: Int
     let from: Int
 
     var body: some View {
-        ZStack {
-            Circle().stroke(.quaternary, lineWidth: 4)
-            Circle()
-                .trim(from: 0, to: from > 0 ? CGFloat(seconds) / CGFloat(from) : 0)
-                .stroke(.tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.highlightCard, style: .continuous)
+        HStack(spacing: 14) {
+            RingTimer(value: "\(seconds)", fraction: from > 0 ? Double(seconds) / Double(from) : 0, size: .s)
                 .animation(.linear(duration: 1), value: seconds)
-            Text("\(seconds)").font(.callout.monospacedDigit().bold())
+                .accessibilityLabel("\(seconds) seconds")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .themeType(.headline)
+                    .foregroundStyle(Theme.textPrimary)
+                if let line {
+                    Text(line)
+                        .themeType(.subheadStrong)
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                Text(caption)
+                    .themeType(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(width: 40, height: 40)
-        .accessibilityLabel("\(seconds) seconds")
+        .padding(14)
+        .background(Theme.accentSoft, in: shape)
+        .overlay(shape.strokeBorder(Theme.accent, lineWidth: Theme.Stroke.hairline))
+        .accessibilityElement(children: .combine)
     }
 }
 

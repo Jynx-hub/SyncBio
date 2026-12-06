@@ -13,10 +13,13 @@ struct CrossOffView: View {
             if game.inhaleExhale {
                 Label("EXPERIMENTAL: inhale / exhale is guessed from heart rate", systemImage: "flask")
                     .font(Theme.Font.caption.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(Theme.dash)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Theme.fillReading, in: RoundedRectangle(cornerRadius: Theme.Radius.tag, style: .continuous))
+                    .frame(maxWidth: .infinity)
+                    .background(Theme.dashSoft, in: Capsule())
             }
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                 VStack(spacing: Theme.Space.stack) {
@@ -26,7 +29,7 @@ struct CrossOffView: View {
             }
             buttons
         }
-        .themeCard(heavy: game.isReplyRound)
+        .themePanel(heavy: game.isReplyRound)
     }
 
     // MARK: Options
@@ -48,17 +51,19 @@ struct CrossOffView: View {
         let isPreview = i == game.previewed
         let isTarget = i == game.target
         let heavy = reading || isPreview
-        let shape = RoundedRectangle(cornerRadius: compact ? Theme.Radius.rowCompact : Theme.Radius.row, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: compact ? Theme.Radius.rowCompact : Theme.Radius.wordChip, style: .continuous)
         let symbols = choice.pattern.map { BeatSymbol.symbol(for: $0, inhaleExhale: game.inhaleExhale) }
+        let crossed = out >= 0.5
         return HStack(spacing: 10) {
             Text((isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text)
                 .font((compact ? Theme.Font.optionWordCompact : Theme.Font.optionWord)
                     .weight(heavy || isTarget ? .heavy : .semibold))
+                .tracking(compact ? Theme.TextStyle.subheadStrong.tracking : Theme.TextStyle.headline.tracking)
                 .strikethrough(out > 0)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             if reading {
-                Text("reading…").font(Theme.Font.cellSmall).foregroundStyle(Theme.inkMuted)
+                Text("reading…").font(Theme.Font.cellSmall).foregroundStyle(Theme.dot)
             }
             Spacer(minLength: 4)
             HStack(spacing: 4) {
@@ -74,10 +79,17 @@ struct CrossOffView: View {
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: compact ? Theme.Size.rowHeightCompact : Theme.Size.rowHeight)
-        .foregroundStyle(Theme.ink.opacity(1 - 0.62 * out))
-        .background(reading ? Theme.fillReading : Theme.fillCrossed.opacity(out), in: shape)
-        .overlay(shape.strokeBorder(Theme.ink.opacity(1 - 0.65 * out),
-                                    lineWidth: heavy ? Theme.Stroke.heavy : Theme.Stroke.hairline))
+        .foregroundStyle(crossed ? Theme.textTertiary : Theme.textPrimary)
+        // Live rows are soft blue; a crossed-off row turns white as it fades.
+        .background {
+            ZStack {
+                shape.fill(Theme.card)
+                shape.fill(Theme.accentSoft.opacity(1 - out))
+            }
+        }
+        .overlay(shape.strokeBorder(heavy ? Theme.accent : crossed ? Theme.strokeSubtle : Theme.strokeStrong,
+                                    lineWidth: heavy ? Theme.Stroke.selected : Theme.Stroke.hairline))
+        .opacity(1 - 0.55 * out)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(out > 0 ? "\(choice.text), crossed off"
             : "\(choice.text), code \(symbols.map(GameModel.beatName).joined(separator: " ")), still possible")
