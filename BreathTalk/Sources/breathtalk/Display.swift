@@ -13,6 +13,11 @@ protocol Display: AnyObject {
 }
 
 enum Describe {
+    /// What to do once the band settles: the wave game waits for one deep breath, Morse starts on the next breath.
+    static func startHint(_ engine: BreathTalkEngine) -> String {
+        engine.config.mode == .game && !engine.game.started ? "one deep breath starts the game" : "start breathing"
+    }
+
     static func time(_ t: Double) -> String { String(format: "[%6.1fs]", t) }
 
     static func symbol(_ symbol: Symbol, _ breath: BreathEvent, game: Bool = false) -> String {
@@ -60,6 +65,10 @@ enum Describe {
             return "reply \"\(choice.text)\": short breath says it, long breath cancels"
         case .replyBreath(let symbol):
             return "\(symbol.kind == .dot ? "short" : "long") breath → reply server"
+        case .started:
+            return "started: breathe the line you want"
+        case .notStarted:
+            return "not started: one deep breath starts"
         }
     }
 
@@ -98,7 +107,7 @@ final class PlainDisplay: Display {
         case .effect(.buzz):
             break
         case .effect(.cueStart):
-            print("\(t) settled, start breathing")
+            print("\(t) settled, \(Describe.startHint(engine))")
         case .signalChanged(let signal):
             print("\(t) source → \(signal.rawValue)")
         }
@@ -150,7 +159,7 @@ final class PanelDisplay: Display {
         case .game(let event): if let text = Describe.game(event) { log.append(text) }
         case .effect(.speak(let text)): log.append("SPEAK \"\(text)\"")
         case .effect(.buzz): break
-        case .effect(.cueStart): log.append("\(green)settled\(reset), start breathing")
+        case .effect(.cueStart): log.append("\(green)settled\(reset), \(Describe.startHint(engine))")
         case .signalChanged(let signal): log.append("source → \(signal.rawValue)")
         }
         if log.count > 6 { log.removeFirst(log.count - 6) }

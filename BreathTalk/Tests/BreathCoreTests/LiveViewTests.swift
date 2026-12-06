@@ -16,6 +16,9 @@ import BreathLink
         let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
         let model = LiveViewModel(label: "sim", source: .sim)
         var messages: [LiveViewMessage] = []
+        // A game waits for a start: press Go before the breaths.
+        _ = engine.handle(.tick(0))
+        _ = engine.start()
         for event in try ScriptedSource(script: script, physiology: .init(), seed: 1).allEvents() {
             for output in engine.handle(event) {
                 if let message = model.message(for: output, engine: engine, text: "line") { messages.append(message) }

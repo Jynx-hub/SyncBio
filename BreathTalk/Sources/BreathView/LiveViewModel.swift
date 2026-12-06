@@ -68,6 +68,8 @@ public final class LiveViewModel {
             case .idle: ("idle", nil)
             case .preview(let choice): ("preview", choice.text)
             case .replyBreath: ("replyBreath", nil)
+            case .started: ("started", nil)
+            case .notStarted: ("notStarted", nil)
             }
             record(t, "game", text)
             return LiveViewMessage("game", ViewGameEvent(t: t, kind: kind, word: word, text: text))

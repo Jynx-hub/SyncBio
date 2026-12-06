@@ -26,9 +26,41 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(choices.map(\.code) == ["..", ".-", "-.", "--"])
     }
 
+    @Test func nothingCountsUntilADeepBreathOrGo() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        #expect(!game.started)
+        #expect(game.receive(short, at: 3) == [.notStarted(short)], "ordinary breathing picks nothing")
+        #expect(game.tick(now: 60, pending: false).isEmpty, "no paging while it waits")
+        #expect(game.refreshRemaining(now: 60) == nil && game.page == 0)
+        #expect(game.receive(long, at: 62, deep: true) == [.started], "the deep breath starts it and picks nothing")
+        #expect(game.breaths.isEmpty)
+        #expect(game.refreshRemaining(now: 62) == game.timing.refreshAfter, "the page timer counts from the start")
+        #expect(game.receive(short, at: 66) == [.step(short, remaining: [0, 1])])
+        var go = WaveGame()
+        _ = go.deal(six, now: 0)
+        #expect(go.start(now: 5) == [.started])
+        #expect(go.start(now: 6).isEmpty, "already started")
+        #expect(go.receive(short, at: 8) == [.step(short, remaining: [0, 1])])
+    }
+
+    @Test func anIdleSpellWaitsForTheNextStart() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
+        _ = game.receive(short, at: 5)
+        _ = game.receive(short, at: 10)
+        _ = game.deal(six, now: 10)
+        #expect(game.tick(now: 55, pending: false) == [.idle])
+        #expect(!game.started)
+        _ = game.deal(six, now: 55)
+        #expect(game.receive(short, at: 60) == [.notStarted(short)])
+    }
+
     @Test func twoBreathsPickAWord() {
         var game = WaveGame()
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         #expect(game.receive(long, at: 5) == [.step(long, remaining: [2, 3])])
         let out = game.receive(short, at: 12)
         #expect(out == [.step(short, remaining: [2]), .picked(WaveChoice(text: "water", isPhrase: false, pattern: [.dash, .dot]), hit: nil)])
@@ -39,6 +71,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func anUnsureBreathCountsAsItsLikelierReading() {
         var game = WaveGame()
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         let unsure = Symbol(kind: .dot, uncertain: true, measure: 2.3)
         #expect(game.receive(unsure, at: 5) == [.step(unsure, remaining: [0, 1])])
         #expect(game.breaths == [.dot])
@@ -47,6 +80,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func halfAWordThenNothingSendsTheBallBack() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         _ = game.receive(short, at: 10)
         #expect(game.tick(now: 25.9, pending: false).isEmpty)
         #expect(game.tick(now: 30, pending: true).isEmpty, "a breath may be forming")
@@ -58,6 +92,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func aQuietRoundShowsTheNextPageAndWrapsAround() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         #expect(game.tick(now: 14.9, pending: false).isEmpty)
         guard case .round(let next, 1, _) = game.tick(now: 15, pending: false).first else { Issue.record("no page 2"); return }
         #expect(next.map(\.text) == ["help", "nurse"])
@@ -68,6 +103,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func settlingHoldsTheTimers() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         game.hold(now: 30)
         #expect(game.tick(now: 44, pending: false).isEmpty)
         #expect(game.refreshRemaining(now: 44) == 1)
@@ -76,6 +112,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func aLongQuietAfterAWordEndsTheSentence() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         _ = game.receive(short, at: 5)
         _ = game.receive(short, at: 10)
         _ = game.deal(six, now: 10)
@@ -87,6 +124,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func theSentenceEndsInsteadOfFlashingAPageDueAtTheSameMoment() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         _ = game.receive(short, at: 5)
         _ = game.receive(short, at: 10)
         _ = game.deal(six, now: 10)
@@ -98,6 +136,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func relaxingAfterABreathHoldsTheStepAndPageTimers() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         _ = game.receive(short, at: 10)
         game.relax(now: 13)
         #expect(game.stepRemaining(now: 13) == 16, "counts from ready, not from the peak")
@@ -111,6 +150,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func aLineWithNoWordStartsTheWordAgain() {
         var game = WaveGame()
         _ = game.deal(entries(["yes", "no", "water"]), now: 0)
+        _ = game.start(now: 0)
         #expect(game.receive(long, at: 5) == [.step(long, remaining: [2])])
         #expect(game.receive(long, at: 12) == [.step(long, remaining: []), .reset])
         #expect(game.choices.count == 3)
@@ -119,6 +159,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func eightChoicesTakeThreeBreaths() {
         var game = WaveGame(config: WaveGame.Config(breathsPerWord: 3))
         _ = game.deal(entries((1...10).map { "w\($0)" }), now: 0)
+        _ = game.start(now: 0)
         #expect(game.choices.count == 8)
         _ = game.receive(long, at: 5)
         _ = game.receive(short, at: 12)
@@ -129,6 +170,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func wordTimesIncludeEarlierPages() {
         var game = WaveGame(timing: .heartRate)
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         _ = game.tick(now: 15, pending: false)
         #expect(game.page == 1)
         _ = game.receive(short, at: 20)
@@ -139,6 +181,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func challengeScoresHitsAndMisses() {
         var game = WaveGame(config: WaveGame.Config(challenge: true, seed: 7))
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         let target = try! #require(game.target)
         for kind in game.choices[target].pattern { _ = game.receive(Symbol(kind: kind), at: 10) }
         #expect(game.score.hits == 1)
@@ -203,6 +246,8 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
 
     private func spoken(_ events: [SourceEvent], config: BreathTalkEngine.Config) -> [String] {
         let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        _ = engine.start()
         return events.flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
     }
 
@@ -219,6 +264,8 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
 
     @Test func aPickBuzzesTheBand() {
         let engine = BreathTalkEngine(config: gameConfig(.directInput), composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        _ = engine.start()
         var out: [EngineOutput] = []
         for (start, held) in [(0.0, 1.5), (4.0, 1.5)] {
             out += engine.handle(.activity(true, at: start))
@@ -288,6 +335,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func theLinesAreTheServersCodes() {
         var game = WaveGame()
         _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
         let round = game.dealReplies(menuID: "m1", cards: cards.reversed(), transcript: "Water or juice?", now: 1)
         guard case .round(let choices, 0, nil) = round else { Issue.record("no round"); return }
         #expect(choices.map(\.text) == ["Later.", "Neither.", "Juice, please.", "Water, please."])
@@ -309,6 +357,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func twoBreathsPreviewAndOnlyTheServerConfirms() {
         var game = WaveGame()
         _ = game.dealReplies(menuID: "m1", cards: cards, transcript: nil, now: 0)
+        #expect(game.receive(long, at: 2, deep: true) == [.started])
         #expect(game.receive(short, at: 5) == [.step(short, remaining: [0, 1])])
         let juice = WaveChoice(text: "Juice, please.", isPhrase: true, pattern: [.dot, .dash])
         #expect(game.receive(long, at: 12) == [.step(long, remaining: [1]), .preview(juice)])
@@ -324,12 +373,14 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
     @Test func aRestartGoesBackToTheSameReplies() {
         var game = WaveGame()
         _ = game.dealReplies(menuID: "m1", cards: cards, transcript: nil, now: 0)
+        _ = game.receive(long, at: 2, deep: true)
         _ = game.receive(short, at: 5)
         _ = game.receive(short, at: 10)
         #expect(game.resolveReply(.restart, now: 15) == [.reset])
         #expect(game.breaths.isEmpty)
         #expect(game.previewed == nil)
         #expect(game.choices.map(\.text) == cards.map(\.text))
+        #expect(game.started, "a restart doesn't need another deep breath")
         #expect(game.resolveReply(.restart, now: 16).isEmpty, "nothing to restart")
     }
 
@@ -337,6 +388,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         var game = WaveGame(timing: .direct)
         _ = game.dealReplies(menuID: "m1", cards: cards, transcript: nil, now: 0)
         #expect(game.tick(now: 100, pending: false).isEmpty, "no paging")
+        _ = game.receive(long, at: 100.5, deep: true)
         _ = game.receive(short, at: 101)
         #expect(game.tick(now: 200, pending: false).isEmpty, "no step timeout: the server's selection timeout resets")
         #expect(game.refreshRemaining(now: 200) == nil)
@@ -365,7 +417,7 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         _ = engine.handle(.tick(0))
         _ = engine.dealReplies(ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1", responses: cards))
         var out: [EngineOutput] = []
-        for (start, held) in [(1.0, 1.5), (5.0, 1.5)] {
+        for (start, held) in [(1.0, 4.5), (7.0, 1.5), (11.0, 1.5)] {
             out += engine.handle(.activity(true, at: start))
             out += engine.handle(.breath(.direct(start: start, end: start + held)))
         }
@@ -377,12 +429,45 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(engine.game.replyMenu == nil && engine.game.choices.count == 4, "the next round is vocabulary words")
     }
 
+    @Test func breathsBeforeTheDeepOneDontCount() {
+        var game = WaveGame()
+        _ = game.dealReplies(menuID: "m1", cards: cards, transcript: nil, now: 0)
+        #expect(game.receive(short, at: 2) == [.notStarted(short)], "a breath already on its way picks nothing")
+        #expect(game.receive(long, at: 6) == [.notStarted(long)], "a long breath isn't a deep one")
+        #expect(game.breaths.isEmpty && !game.started)
+        #expect(game.receive(short, at: 10, deep: true) == [.started], "the deep breath itself isn't a reply breath")
+        #expect(game.breaths.isEmpty)
+        #expect(game.receive(short, at: 14) == [.step(short, remaining: [0, 1])])
+        _ = game.resolveReply(.ended, now: 15)
+        _ = game.dealReplies(menuID: "m2", cards: cards, transcript: nil, now: 16)
+        #expect(!game.started, "every new menu waits for its own deep breath")
+    }
+
+    @Test func aLongHoldStartsTheRepliesAndBuzzes() {
+        let engine = BreathTalkEngine(config: { var c = BreathTalkEngine.Config.directInput; c.mode = .game; return c }(),
+                                      composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        _ = engine.dealReplies(ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1", responses: cards))
+        _ = engine.handle(.activity(true, at: 1))
+        let held = engine.handle(.breath(.direct(start: 1, end: 3.5)))
+        #expect(held.contains { if case .game(.notStarted) = $0 { true } else { false } }, "2.5 s is long, not deep")
+        #expect(!engine.game.started)
+        _ = engine.handle(.activity(true, at: 5))
+        let deep = engine.handle(.breath(.direct(start: 5, end: 9.5)))
+        #expect(deep.contains(.game(.started)))
+        #expect(deep.contains(.effect(.buzz)), "the band buzzes so the start is felt")
+        #expect(engine.game.started && engine.game.breaths.isEmpty)
+    }
+
     @Test func aWordPartWayKeepsItsRound() {
         let engine = BreathTalkEngine(config: { var c = BreathTalkEngine.Config.directInput; c.mode = .game; return c }(),
                                       composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        _ = engine.start()
         _ = engine.handle(.activity(true, at: 0))
         _ = engine.handle(.breath(.direct(start: 0, end: 1.5)))
         #expect(engine.dealReplies(ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1", responses: cards)).isEmpty)
         #expect(engine.game.replyMenu == nil)
     }
 }
+

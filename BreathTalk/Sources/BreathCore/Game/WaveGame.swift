@@ -36,6 +36,10 @@ public enum GameEvent: Sendable, Equatable {
     case preview(WaveChoice)
     /// Reply round: a breath after the preview, the confirm or cancel. The reply server decides which.
     case replyBreath(Symbol)
+    /// The game (or a reply round) started: a deep breath, or the Go button. The deep breath itself picks nothing.
+    case started
+    /// A breath before the start. Nothing counts until a deep breath or Go.
+    case notStarted(Symbol)
 }
 
 /// How the reply server settled a reply round (`WaveGame.resolveReply`).
@@ -150,6 +154,10 @@ public struct WaveGame: Sendable {
     public private(set) var replyTranscript: String?
     /// The reply the ball reached, waiting for the server to confirm it.
     public private(set) var previewed: Int?
+    /// Whether the game has started: a deep breath or Go (`start`). Breaths before it don't count, so ordinary
+    /// breathing while the game waits can't pick a word. Every reply menu, and a new sentence after an idle spell,
+    /// waits for its own start, so a breath already on its way when they appear can't pick one either.
+    public private(set) var started = false
     /// Every word option for the current context, best first; pages are slices of it.
     private var options: [VocabEntry] = []
     /// When this page appeared, or the ball last went back; the page timer counts from here.
@@ -183,7 +191,7 @@ public struct WaveGame: Sendable {
 
     /// Seconds until the next page of words appears, or nil while a word is part-way.
     public func refreshRemaining(now: Double) -> Double? {
-        guard replyMenu == nil, breaths.isEmpty, !choices.isEmpty else { return nil }
+        guard started, replyMenu == nil, breaths.isEmpty, !choices.isEmpty else { return nil }
         return max(0, timing.refreshAfter - (now - max(dealtAt, lastBreath ?? -.infinity)))
     }
 
@@ -207,9 +215,14 @@ public struct WaveGame: Sendable {
         return show(page: 0, now: now)
     }
 
-    public mutating func receive(_ symbol: Symbol, at time: Double) -> [GameEvent] {
+    /// Counts a breath. `deep` says it was clearly bigger than a normal breath: before the start, the start.
+    public mutating func receive(_ symbol: Symbol, at time: Double, deep: Bool = false) -> [GameEvent] {
         lastActivity = max(lastActivity, time)
         guard !choices.isEmpty else { return [] }
+        if !started {
+            guard deep else { return [.notStarted(symbol)] }
+            return start(now: time)
+        }
         if replyMenu != nil, previewed != nil { return [.replyBreath(symbol)] }
         lastBreath = time
         breaths.append(symbol.kind)
@@ -237,8 +250,23 @@ public struct WaveGame: Sendable {
         return out
     }
 
-    /// Advances the timers. While a breath may be forming (`pending`), nothing fires.
+    /// Starts the game or reply round on screen (the Go button; a deep breath does the same). Empty if already started.
+    public mutating func start(now: Double) -> [GameEvent] {
+        guard !started else { return [] }
+        started = true
+        lastActivity = max(lastActivity, now)
+        dealtAt = now
+        roundStartedAt = now
+        return [.started]
+    }
+
+    /// Advances the timers. While a breath may be forming (`pending`), nothing fires. Before the start nothing runs:
+    /// no paging, no idle.
     public mutating func tick(now: Double, pending: Bool) -> [GameEvent] {
+        guard started else {
+            hold(now: now)
+            return []
+        }
         // A reply round waits on the reply server: it has its own timeouts, and resets through `syncReply`.
         guard !pending, replyMenu == nil else { return [] }
         if let left = stepRemaining(now: now), left <= 0 {
@@ -248,6 +276,8 @@ public struct WaveGame: Sendable {
         // Idle before paging: a page due at the same moment would show for a single frame before the new sentence.
         if pickedSinceIdle, now - lastActivity >= timing.idleAfter {
             pickedSinceIdle = false
+            // The sentence is over and nobody is breathing words: the next one waits for a start.
+            started = false
             return [.idle]
         }
         if let left = refreshRemaining(now: now), left <= 0 {
@@ -270,6 +300,7 @@ public struct WaveGame: Sendable {
         replyMenu = menuID
         replyTranscript = transcript
         previewed = nil
+        started = false
         target = nil
         breaths = []
         lastBreath = nil

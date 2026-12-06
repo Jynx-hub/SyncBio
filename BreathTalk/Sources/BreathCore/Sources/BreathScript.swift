@@ -154,6 +154,8 @@ public final class BreathSimulation {
     private func perform(_ tokens: [BreathScript.Token]) {
         breatheNormally(for: timing.leadIn)
         breatheNormally(until: { self.engine.pipeline.detector.sigma != nil }, timeout: 30)
+        // The wave game waits for a start: the simulated user presses Go once the band is ready.
+        _ = engine.start()
         for token in tokens {
             switch token {
             case .code(let code, _):

@@ -25,6 +25,7 @@ struct GameView: View {
             said
             if game.challenge { scoreRow }
             controls
+            if game.waitingForStart { goButton }
             inputArea
         }
         .padding()
@@ -181,6 +182,15 @@ struct GameView: View {
                 Image(systemName: "slider.horizontal.3").font(.title3)
             }
         }
+    }
+
+    /// Starts the game (or the reply round on screen) without a deep breath. The band keeps settling behind it.
+    private var goButton: some View {
+        Button { game.go() } label: {
+            Text("Go").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 52)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.green)
     }
 
     @ViewBuilder

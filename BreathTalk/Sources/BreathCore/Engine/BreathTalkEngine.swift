@@ -45,6 +45,11 @@ public final class BreathTalkEngine {
         public var perSecondHRClassifier = SymbolClassifier.perSecondHeartRate
         /// For breaths timed directly (spacebar).
         public var timedClassifier = SymbolClassifier.timedInhale
+        /// The game, and each reply round, starts with a deep breath (or Go): one whose heart-rate rise reaches this
+        /// many times the detection threshold, about twice what a counted breath needs.
+        public var deepBreathFactor = 2.0
+        /// The same for a timed breath (hold button, spacebar): held at least this long, in seconds.
+        public var deepBreathHold = 4.0
 
         public init() {}
 
@@ -211,8 +216,15 @@ public final class BreathTalkEngine {
             }
             return [.symbol(symbol, breath)]
         case .game:
-            return [.symbol(symbol, breath)] + play(game.receive(symbol, at: breath.end))
+            return [.symbol(symbol, breath)] + play(game.receive(symbol, at: breath.end, deep: isDeep(breath)))
         }
+    }
+
+    /// Clearly bigger than a breath that just counts: the start of the game or a reply round.
+    private func isDeep(_ breath: BreathEvent) -> Bool {
+        if breath.origin == .direct { return breath.end - breath.start >= config.deepBreathHold }
+        guard let sigma = pipeline.detector.sigma, let threshold = pipeline.detector.thresholdHigh else { return false }
+        return breath.peak * sigma >= config.deepBreathFactor * threshold
     }
 
     private func advance() -> [EngineOutput] {
@@ -258,11 +270,20 @@ public final class BreathTalkEngine {
             case .idle:
                 composer.endSentence()
                 out += deal()
+            case .started:
+                out.append(.effect(.buzz))
             default:
                 break
             }
         }
         return out
+    }
+
+    /// The Go button: starts the game, or the reply round on screen, without a deep breath. Settling still has to end
+    /// before breaths count; it carries on in the background either way.
+    public func start() -> [EngineOutput] {
+        guard config.mode == .game, game.isDealt else { return [] }
+        return play(game.start(now: now))
     }
 
     private func deal() -> [EngineOutput] {

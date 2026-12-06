@@ -67,6 +67,8 @@ final class GameModel {
     private(set) var replyTo: String?
     /// The reply the ball reached, waiting for a short breath to say it or a long one to cancel.
     private(set) var previewed: Int?
+    /// No breath counts until one deep breath or Go: the game, each reply menu, and a sentence after an idle spell.
+    private(set) var waitingForStart = true
 
     @ObservationIgnored private var engine: BreathTalkEngine
     /// The input the engine was made for.
@@ -134,9 +136,9 @@ final class GameModel {
         engineInput = input
         heldSince = nil
         cuedAt = nil
-        message = input == .hold ? "Hold for each breath: short, or long"
-            : engine.pipeline.detector.sigma == nil ? "Breathe normally while the band settles"
-            : "Breathe the line of the word you want"
+        message = input == .hold ? "Press Go, or hold one long breath (4 s), to start"
+            : engine.pipeline.detector.sigma == nil ? "Band settling in the background: press Go, or one deep breath once it's done"
+            : "Press Go, or take one deep breath, to start"
         handle(.tick(now))
     }
 
@@ -160,6 +162,12 @@ final class GameModel {
                 _ = bandPipeline.ingest(sample)
             }
         }
+    }
+
+    /// The Go button: starts the game, or the reply round on screen, without a deep breath.
+    func go() {
+        apply(engine.start())
+        dealWaitingReply()
     }
 
     func pressBegan() {
@@ -288,7 +296,8 @@ final class GameModel {
             case .effect(.cueStart):
                 cueBandStart()
                 cuedAt = Date()
-                message = "Go: breathe the line of the word you want"
+                message = engine.game.started ? "Go: breathe the line of the word you want"
+                    : "Band ready: press Go, or take one deep breath, to start"
             case .game(let event):
                 switch event {
                 case .round:
@@ -302,7 +311,8 @@ final class GameModel {
                 default:
                     break
                 }
-                if let text = Self.describe(event, replyRound: engine.game.replyMenu != nil) { message = text }
+                if let text = Self.describe(event, replyRound: engine.game.replyMenu != nil, started: engine.game.started,
+                                            settling: engine.isSettling) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
             case .symbol, .decoded: break
             }
@@ -325,6 +335,7 @@ final class GameModel {
         isReplyRound = game.replyMenu != nil
         replyTo = game.replyTranscript
         previewed = game.previewed
+        waitingForStart = !game.started
         ball = engine.ball
         said = engine.composer.sentence
         score = game.score
@@ -344,10 +355,11 @@ final class GameModel {
         }
     }
 
-    private static func describe(_ event: GameEvent, replyRound: Bool) -> String? {
+    private static func describe(_ event: GameEvent, replyRound: Bool, started: Bool, settling: Bool) -> String? {
         switch event {
         case .round(_, let page, _):
-            if replyRound { return "Replies: breathe the line of yours" }
+            if replyRound { return "Replies: press Go, or one deep breath, to start" }
+            if !started { return settling ? nil : "Press Go, or take one deep breath, to start" }
             return page > 0 ? "New words" : nil
         case .step(let symbol, let remaining):
             let kind = symbol.kind == .dot ? "Short breath" : "Long breath"
@@ -357,11 +369,16 @@ final class GameModel {
         case .reset:
             return "No next breath: back to the start"
         case .idle:
-            return "Sentence over"
+            return "Sentence over: press Go, or one deep breath, for the next"
         case .preview(let choice):
             return "“\(choice.text)”: short breath says it, long breath cancels"
         case .replyBreath:
             return "Checking with the Mac…"
+        case .started:
+            if settling { return "Started: breaths count once the band settles" }
+            return replyRound ? "Started: breathe the line of your reply" : "Started: breathe the line of the word you want"
+        case .notStarted:
+            return "Not started: press Go, or take one deep breath"
         }
     }
 
