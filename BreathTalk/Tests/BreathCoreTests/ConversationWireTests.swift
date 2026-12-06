@@ -59,6 +59,23 @@ final class ConversationWireTests: XCTestCase {
         XCTAssertNil(try decode(#"{"exchange_id":null}"#).exchangeID)
     }
 
+    /// The phone's own rule cards when the Mac can't be reached: same answers as breathcode/offline_replies.py.
+    func testOfflineCardsMatchTheServerRules() {
+        let water = ConversationExchange.offline(question: "Do you want water or juice?", error: "unreachable")
+        XCTAssertEqual(water.cards?.map(\.text), ["Water, please.", "Juice, please.", "Neither, thank you.", "Something else."])
+        XCTAssertEqual(water.cards?.map(\.code), ["..", ".-", "-.", "--"])
+        XCTAssertNil(water.menuState, "no server menu: tap only")
+        XCTAssertEqual(water.breathPick, false)
+        let pain = ConversationExchange.offline(question: "Are you in pain?", error: "unreachable")
+        XCTAssertEqual(pain.cards?.prefix(2).map(\.text), ["Yes.", "No."])
+        let unheard = ConversationExchange.offline(question: nil, error: "unreachable")
+        XCTAssertEqual(unheard.cards?.first?.text, "Please repeat.")
+        XCTAssertEqual(unheard.heard, false)
+        let many = ConversationExchange.offline(question: "Tea, coffee, milk or juice?", error: "x")
+        XCTAssertEqual(many.cards?.count, 4)
+        XCTAssertEqual(many.cards?.first?.text, "Tea, please.")
+    }
+
     func testCodeGlyphs() {
         XCTAssertEqual(ConversationExchange.codeGlyphs(".."), "• •")
         XCTAssertEqual(ConversationExchange.codeGlyphs(".-"), "• —")
