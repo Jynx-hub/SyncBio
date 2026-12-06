@@ -22,6 +22,7 @@ USAGE
   breathtalk pace             Breathe to cues on the live band for ~4 min, then score which band signal follows
                               the breath (live's link options; --speak says the cues)
   breathtalk pace-report <file>  Score a recorded pace run again (--csv FILE writes every signal, for plotting)
+  breathtalk profile [list|show N|reset N|learn N <file>]  Saved per-person profiles (see PROFILES)
   breathtalk word-cost         Breaths and picks per word on sample sentences, ranking before vs after context
                               (--passes N, default 2; local only)
 
@@ -55,6 +56,17 @@ LIVE SCREEN (--web with sim, keys, replay, live, demo)
   --web-port N     Its port (default 7470; if that's taken, any free port, and the URL is printed)
   --no-wait        sim, keys, replay: start right away instead of waiting for the page to open, and quit when the
                    run ends instead of keeping the final screen up until q
+
+PROFILES (--profile with live, sim, replay, demo, accuracy; --game too)
+  A profile keeps a person's resting noise level, breath size and dot/dash timing from an earlier clean warm-up, so
+  breaths count after 10 s instead of 30, and a fidget in the warm-up can't push the threshold above their breaths
+  (σ at most 3 bpm and within 0.5–1.5× the saved one; threshold at most 8 bpm). Saved only after a clean warm-up
+  (σ ≤ 3 bpm, ≥ 50% of samples), blended half and half with what was saved.
+  --profile NAME       Start from NAME's profile (a-z, 0-9, _ and -; a new name starts as usual and is created)
+  --save-profile       sim, replay, demo, accuracy sim: update the profile too (live and accuracy live do by default)
+  --no-save-profile    live, accuracy live: read the profile but don't update it
+  --profile-dir DIR    Where profiles live (default ~/Library/Application Support/BreathTalk/profiles)
+  profile learn N FILE Build or update N from a recording's warm-up (replayed silently, no prior)
 
 SCRIPTS (sim, sweep)
   Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {SOS} send those codes,
@@ -256,6 +268,8 @@ struct BreathTalkCLI {
             try await AccuracyCommand.run(&options)
         case "pace":
             try await PaceCommand.live(&options)
+        case "profile":
+            try await ProfileCommand.run(&options)
         case "pace-report":
             guard let path = options.positional.first else { throw CLIError("pace-report needs a recorded pace run (.ndjson)") }
             let csv = options.string("csv")
@@ -274,6 +288,9 @@ struct BreathTalkCLI {
                      publish: ((BreathTalkEngine, String?) -> Void)? = nil,
                      tag: String? = nil, speakByDefault: Bool = false,
                      hybrid: HybridController? = nil) async throws -> BreathTalkEngine {
+        var config = config
+        let profile = try ProfileRun(&options, saveByDefault: saveByDefault, timed: source is KeyboardSource)
+        let profileLine = profile?.apply(to: &config, keepCutoff: options.string("cutoff") != nil)
         if hybrid != nil && config.mode != .morse {
             throw CLIError("--hybrid and --game are separate modes; run either one")
         }
@@ -321,11 +338,13 @@ struct BreathTalkCLI {
             display = TeeDisplay(display, page, engine: engine, startNotes: ["live screen: \(url)"])
             server = started
         }
+        if let profile, let profileLine { display = ProfileTap(display, run: profile, engine: engine, startLine: profileLine) }
         _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, cueStart: cueStart,
                          publish: publish, hybrid: hybrid).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
+        if let profile { print(profile.finish(engine.pipeline)) }
         if let server, let web {
             if web.holdAfter {
                 print("the live screen stays up with the final state; press q or Ctrl-C to quit")
