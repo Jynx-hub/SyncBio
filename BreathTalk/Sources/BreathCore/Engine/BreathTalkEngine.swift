@@ -351,12 +351,18 @@ public final class BreathTalkEngine {
             return out
         case .game:
             // The new words shouldn't page past while the detector can't find breaths yet, or the signal is too weak.
-            // Cross-off, once started (Go or a breath): the beat still runs, so the 7 s timer isn't reset every tick
-            // while the band settles in the background (`GameModel` shows the game's timers after Go).
+            // Cross-off after Go, while still settling: don't score beats (those would all be holds, and no breath
+            // can count without a baseline) and don't call `hold` (that used to freeze the 7 s ring). Beats start
+            // when settle ends. Once settled, a started cross-off keeps ticking even if the signal is briefly weak.
+            if isSettling, isCrossOff, game.started {
+                game.deferCrossOffBeats()
+                return []
+            }
             if isSettling || isHolding, !(isCrossOff && game.started) {
                 game.hold(now: now)
                 return []
             }
+            if isCrossOff { game.startDeferredCrossOffBeats(now: now) }
             // A breath counted at its peak: the step and page timers start once heart rate is back down ("ready"),
             // as they did when breaths counted there.
             if isRelaxing { game.relax(now: now) }

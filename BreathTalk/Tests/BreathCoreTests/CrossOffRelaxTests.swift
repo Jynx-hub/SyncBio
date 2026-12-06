@@ -54,8 +54,9 @@ import Testing
     }
 
     /// After Go, `advance` used to call `hold`, which restarted the beat at every tick while the band was still
-    /// settling, so the ring sat at a full 7 s beat and never counted down.
-    @Test func goStartsTheBeatClockEvenWhileTheBandIsSettling() throws {
+    /// settling, so the ring sat at a full 7 s beat and never counted down. Running the beat anyway scored every
+    /// window as a hold (no baseline, so no breath can count). Beats now stay parked until settle ends.
+    @Test func goDoesNotScoreBeatsWhileTheBandIsSettling() throws {
         var config = BreathTalkEngine.Config()
         config.mode = .game
         config.game.select = .crossoff
@@ -70,8 +71,10 @@ import Testing
             _ = engine.handle(.tick(t))
         }
         #expect(engine.isSettling && engine.game.started)
-        let remaining = engine.game.beatRemaining(now: engine.now)
-        #expect(try #require(remaining) < 6, "the 7 s beat ran instead of sitting at 7")
+        #expect(engine.game.crossOffBeatsDeferred)
+        #expect(engine.game.beats == nil, "the beat clock stays parked so holds aren't scored before a baseline")
+        #expect(engine.game.verdicts.isEmpty)
+        #expect(engine.game.beatRemaining(now: engine.now) == nil)
     }
 
     @Test func goStartsTheBeatClockWithNoBandSamples() throws {
@@ -89,7 +92,7 @@ import Testing
         #expect(try #require(engine.game.beatRemaining(now: engine.now)) < 5)
     }
 
-    @Test func goStartsTheBeatClockWhenSamplesThenStop() throws {
+    @Test func goKeepsBeatsParkedWhenSamplesThenStopDuringSettle() throws {
         var config = BreathTalkEngine.Config()
         config.mode = .game
         config.game.select = .crossoff
@@ -99,10 +102,31 @@ import Testing
         let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
         _ = engine.handle(.sample(.ppg(time: 1, value: 0)))
         #expect(GoKey.press(engine).started)
-        // No further samples: a stalled band. Wall-clock ticks must still move the beat.
+        // No further samples: still settling, so beats stay parked instead of scoring holds.
         for t in stride(from: 1.1, through: 5.0, by: 0.1) {
             _ = engine.handle(.tick(t))
         }
-        #expect(try #require(engine.game.beatRemaining(now: engine.now)) < 4)
+        #expect(engine.isSettling && engine.game.started && engine.game.crossOffBeatsDeferred)
+        #expect(engine.game.beats == nil)
+        #expect(engine.game.verdicts.isEmpty)
+    }
+
+    /// Once settle is done, a deferred Go opens beat 0 from that moment (a full beat), and a breath can count.
+    @Test func deferredBeatsOpenFreshWhenSettleWouldEnd() throws {
+        var config = WaveGame.Config(breathsPerWord: 2)
+        config.select = .crossoff
+        var game = WaveGame(config: config, timing: WaveGame.Timing.heartRate.beat(seconds: 5, grace: 3, lookback: 1.5))
+        _ = game.deal(CrossOffOptions.make(suggested: []), now: 0)
+        _ = game.start(now: 1)
+        game.deferCrossOffBeats()
+        #expect(game.started && game.crossOffBeatsDeferred && game.beats == nil)
+        // Time passes during settle: the parked clock must not already be spent when it opens.
+        game.startDeferredCrossOffBeats(now: 12)
+        #expect(!game.crossOffBeatsDeferred)
+        #expect(try #require(game.beatRemaining(now: 12)) > 4, "beat 0 opens fresh, not already spent")
+        _ = game.tick(now: 14, pending: false, formingSince: nil, level: nil)
+        // startedAt is mapped back by beatLookback (1.5 s), so it still lands in the beat that opened at 12.
+        _ = game.receive(Symbol(kind: .dot), at: 14.2, startedAt: 13.8)
+        #expect((game.crossOff?.breaths.values.reduce(0, +) ?? 0) == 1)
     }
 }
