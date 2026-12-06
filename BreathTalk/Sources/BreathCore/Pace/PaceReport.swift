@@ -40,7 +40,7 @@ public struct PaceReport: Sendable {
 
     public var timeline: PaceTimeline
     /// One row per signal in `BreathSignals.Kind` order, then the best averaged pair if any pair was worth trying,
-    /// then the fused signal.
+    /// then the fused signal (every channel on: it is there to measure them).
     public var rows: [Row]
     /// How the fused row was made: each channel's share.
     public var fusion: RespiratoryFusion.Summary?
@@ -53,7 +53,7 @@ public struct PaceReport: Sendable {
                 coverage: series.coverage(from: paced, to: end))
         }
         if let pair = bestPair(rows, timeline: timeline, maxLag: maxLag) { rows.append(pair) }
-        let fused = BreathSignals.fused(samples, from: start, to: end + maxLag)
+        let fused = BreathSignals.fused(samples, from: start, to: end + maxLag, config: .allChannels)
         rows.append(Row(name: "fused", series: fused.series, fit: PaceFit.fit(fused.series, timeline: timeline, maxLag: maxLag),
                         coverage: fused.series.coverage(from: paced, to: end)))
         return PaceReport(timeline: timeline, rows: rows, fusion: fused.summary)

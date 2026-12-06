@@ -74,9 +74,11 @@ struct RespiratoryChannel: Sendable {
         switch fill {
         case .exact:
             let index = Int((time * rate).rounded())
+            // A point behind what already went out is lost, but it still marks the channel as live, so the output
+            // waits for it from now on instead of running ahead of it for good.
+            watermark = max(watermark ?? index, index)
             if let next, index < next { return }
             exact[index] = value
-            watermark = max(watermark ?? index, index)
         case .held:
             let index = Int((time * rate - 1e-9).rounded(.up))
             if let last = held.last, index <= last.index {

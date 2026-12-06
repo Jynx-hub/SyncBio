@@ -59,10 +59,27 @@ public struct RespiratoryFusion: Sendable {
         /// After a gap longer than this a channel ramps back in over the same time, its running median started over.
         public var rampSeconds = 2.0
         public var pulseHoldSeconds = 3.0
+        /// Starting weights, before coverage and quality. The PPG ones are guesses: on the band no PPG channel followed
+        /// the breath well enough to set them (see `channels`).
         public var priors: [Channel: Double] = [.hr: 1, .ppgRate: 0.5, .pulse: 0.5, .baseline: 0.25]
-        public var channels = Set(Channel.allCases)
+        /// Heart rate alone by default, with PPG beats keeping the quality gate fresh through `bbi` gaps
+        /// (`BreathPipeline`). Measured on the 2026-12-05 recordings, the PPG channels didn't earn their place:
+        /// - pace runs 213302 and 214858: no PPG channel followed the breath (correlation with the cued lung volume
+        ///   ppg beats +0.30/+0.23, pulse size −0.20/−0.25, baseline +0.01/−0.13; heart rate −0.08/+0.31), so they
+        ///   earned about 2% of the fused signal there;
+        /// - the accuracy recording (20 prompted trials): heart rate alone read 3 correct, adding any PPG channel 0–1,
+        ///   and every PPG channel added false breaths across the day's sessions (204–312 breaths against 124).
+        /// `BREATHTALK_FUSION_CHANNELS` turns them on to measure again on a better-fitting band.
+        public var channels: Set<Channel> = [.hr]
 
         public init() {}
+
+        /// Every channel on, for measuring (`pace-report`, `BREATHTALK_FUSION_CHANNELS=all`).
+        public static var allChannels: Config {
+            var config = Config()
+            config.channels = Set(Channel.allCases)
+            return config
+        }
     }
 
     public struct ParseError: Error, CustomStringConvertible, Equatable {
@@ -127,7 +144,8 @@ public struct RespiratoryFusion: Sendable {
     }
 
     private mutating func release() {
-        guard var i = next else { return }
+        // Nothing can go out before heart rate's level is known, and going early would leave it behind.
+        guard var i = next, channels[.hr]?.watermark != nil else { return }
         let marks = channels.values.compactMap(\.watermark)
         guard let newest = marks.max() else { return }
         let stale = Int(config.staleSeconds * config.rate)
@@ -211,7 +229,8 @@ extension RespiratoryFusion.Config {
     /// Stands in for `--signal` when the flag isn't given, so a script that can't pass flags can still try the fused
     /// signal: `BREATHTALK_SIGNAL=fused python3 .bt-replay-metric.py …`.
     public static let signalVariable = "BREATHTALK_SIGNAL"
-    /// For ablations, which PPG channels join heart rate: a list of ppgrate, pulse, baseline (hr is always in).
+    /// Which PPG channels join heart rate: a list of ppgrate, pulse, baseline, or all (hr is always in). Off by default;
+    /// for measuring.
     public static let channelsVariable = "BREATHTALK_FUSION_CHANNELS"
 
     /// The detector's source and fusion from `--signal` (or `BREATHTALK_SIGNAL`): auto, bbi, hr, ppg, or fused, which
@@ -226,10 +245,11 @@ extension RespiratoryFusion.Config {
         }
         var config = Self()
         if let list = environment[channelsVariable], !list.isEmpty {
-            let names = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            var names = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            if names == ["all"] { names = RespiratoryFusion.Channel.allCases.map(\.key) }
             let chosen = names.map { name in RespiratoryFusion.Channel.allCases.first { $0.key == name } }
             guard !chosen.isEmpty, chosen.allSatisfy({ $0 != nil }) else {
-                throw RespiratoryFusion.ParseError(description: "\(channelsVariable) is a list of hr, ppgrate, pulse, baseline")
+                throw RespiratoryFusion.ParseError(description: "\(channelsVariable) is all, or a list of hr, ppgrate, pulse, baseline")
             }
             config.channels = Set(chosen.compactMap { $0 }).union([.hr])
         }

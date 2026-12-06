@@ -29,6 +29,9 @@ import Testing
         #expect(zip(live, offline).allSatisfy { $0.time == $1.time && $0.value == $1.value })
     }
 
+    /// Every channel on (the default is heart rate alone).
+    private var all: RespiratoryFusion.Config { .allChannels }
+
     /// A 10 Hz grid from `from` to `to` (seconds).
     private func grid(_ from: Double, _ to: Double) -> [Double] {
         Array(Int(from * 10)..<Int(to * 10)).map { Double($0) / 10 }
@@ -40,7 +43,7 @@ import Testing
     }
 
     @Test func fusionWithOnlyHeartRatePassesItThroughExactly() {
-        var fusion = RespiratoryFusion()
+        var fusion = RespiratoryFusion(config: all)
         var rng = SeededRandom(seed: 3)
         var pushed: [(Double, Double)] = []
         var out: [(time: Double, bpm: Double)] = []
@@ -56,7 +59,7 @@ import Testing
 
     /// Heart rate and a pulse channel that follows the breath inverted, run for `seconds`; the fusion afterwards.
     private func correlatedRun(seconds: Double = 120, seed: UInt64 = 5, pulse: (Double, inout SeededRandom) -> Double) -> RespiratoryFusion {
-        var fusion = RespiratoryFusion()
+        var fusion = RespiratoryFusion(config: all)
         var rng = SeededRandom(seed: seed)
         for t in grid(0, seconds) {
             fusion.push(.hr, time: t, value: heartRate(t, &rng))
@@ -88,7 +91,7 @@ import Testing
     }
 
     @Test func aStalledChannelDoesntStallTheOutput() {
-        var fusion = RespiratoryFusion()
+        var fusion = RespiratoryFusion(config: all)
         var rng = SeededRandom(seed: 7)
         var maxLag = 0.0
         var lastOut = 0.0
@@ -106,7 +109,7 @@ import Testing
     @Test func aReturningChannelRampsIn() {
         // The pulse channel has earned its weight, drops for 8 s, then comes back with a large offset: the ramp and
         // the running median keep the output from stepping.
-        var fusion = RespiratoryFusion()
+        var fusion = RespiratoryFusion(config: all)
         var rng = SeededRandom(seed: 9)
         var out: [(time: Double, bpm: Double)] = []
         for t in grid(0, 150) {
@@ -151,7 +154,7 @@ import Testing
             return 2 * sin(2 * .pi * t / 4) + deliberate
         }
         func run(fused: Bool) -> (events: [BreathEvent], gapPoints: Int) {
-            var fusion = RespiratoryFusion()
+            var fusion = RespiratoryFusion(config: all)
             var detector = BreathEventDetector()
             var rng = SeededRandom(seed: 11)
             var events: [BreathEvent] = []
@@ -211,21 +214,21 @@ import Testing
         #expect(ratio > 0.7)
     }
 
-    private func fusedSim(_ script: String, seed: UInt64, missed: Double = 0, fused: Bool) throws -> [String] {
+    private func fusedSim(_ script: String, seed: UInt64, missed: Double = 0, fused: Bool, every: Bool = false) throws -> [String] {
         var physiology = SyntheticPhysiology.Config()
         physiology.missedBeatRate = missed
         physiology.addBreathingPPG()
         var config = BreathTalkEngine.Config()
-        if fused { config.fusion = RespiratoryFusion.Config() }
+        if fused { config.fusion = every ? all : RespiratoryFusion.Config() }
         let events = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config).allEvents()
         let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
         return events.flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
     }
 
-    @Test(arguments: 1...3)
-    func fusedSimDecodesHIAndYES(seed: UInt64) throws {
-        #expect(try fusedSim("HI", seed: UInt64(seed), fused: true) == ["hi"])
-        #expect(try fusedSim("YES", seed: UInt64(seed), fused: true) == ["yes"])
+    @Test(arguments: [1, 2, 3] as [UInt64], [false, true])
+    func fusedSimDecodesHIAndYES(seed: UInt64, every: Bool) throws {
+        #expect(try fusedSim("HI", seed: seed, fused: true, every: every) == ["hi"])
+        #expect(try fusedSim("YES", seed: seed, fused: true, every: every) == ["yes"])
     }
 
     @Test func fusedSimSurvivesDroppedBeats() throws {
@@ -245,6 +248,9 @@ import Testing
         #expect(try C.parse(signal: nil, environment: [:]) == (.auto, nil))
         #expect(try C.parse(signal: "hr", environment: [:]) == (.fixed(.hr), nil))
         #expect(try C.parse(signal: "fused", environment: [:]) == (.auto, C()))
+        #expect(try C.parse(signal: "fused", environment: [:]).fusion?.channels == [.hr])
+        let every = try C.parse(signal: "fused", environment: ["BREATHTALK_FUSION_CHANNELS": "all"]).fusion
+        #expect(every?.channels == Set(RespiratoryFusion.Channel.allCases))
         #expect(try C.parse(signal: nil, environment: ["BREATHTALK_SIGNAL": "fused"]) == (.auto, C()))
         #expect(try C.parse(signal: nil, environment: ["BREATHTALK_SIGNAL": "ppg"]) == (.fixed(.ppg), nil))
         // The flag wins over the environment.
@@ -256,6 +262,20 @@ import Testing
         #expect(throws: RespiratoryFusion.ParseError.self) {
             try C.parse(signal: "fused", environment: ["BREATHTALK_FUSION_CHANNELS": "pulse,nope"])
         }
+    }
+
+    @Test func aChannelThatStartsFirstDoesntLeaveHeartRateBehind() {
+        // The PPG baseline runs a second ahead of heart rate from the start: the output waits for heart rate.
+        var fusion = RespiratoryFusion(config: all)
+        var rng = SeededRandom(seed: 13)
+        var out: [(time: Double, bpm: Double)] = []
+        for t in grid(0, 60) {
+            fusion.push(.baseline, time: t, value: 100 + sin(2 * .pi * t / 6))
+            if t >= 1 { fusion.push(.hr, time: t - 1, value: heartRate(t - 1, &rng)) }
+            out += fusion.drain()
+        }
+        #expect(out.count > 550)
+        #expect(fusion.summary.withoutHR == 0)
     }
 }
 
