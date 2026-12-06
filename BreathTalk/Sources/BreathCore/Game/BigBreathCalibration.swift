@@ -126,11 +126,9 @@ public struct BigBreathCalibrationSession: Sendable {
     /// Seconds on the session clock since settling began (0 until the first `update`). Counts up; settle has no fixed length.
     public private(set) var settleElapsed: Double = 0
 
-    /// Planned length of the scripted steps after settle (normal + big windows + the rests between them).
+    /// Planned length of the scripted steps after settle (normal + big windows + the rest after each).
     public var measuringDuration: Double {
-        timing.normalSeconds
-            + Double(timing.bigCount) * timing.bigWindowSeconds
-            + Double(max(0, timing.bigCount - 1)) * timing.restSeconds
+        timing.normalSeconds + Double(timing.bigCount) * (timing.bigWindowSeconds + timing.restSeconds)
     }
 
     /// How far the scripted steps have run, 0…1, from the session clock (`phase` remaining). 0 while settling, 1 when done.
@@ -216,16 +214,20 @@ public struct BigBreathCalibrationSession: Sendable {
             }
             bigPeaksSoFar.append(windowPeak)
             windowPeak = nil
-            if index + 1 < timing.bigCount {
-                phaseEnd = now + timing.restSeconds
-                phase = .rest(next: index + 1, remaining: timing.restSeconds)
-            } else {
+            // A rest follows every big breath, the last one too: it is where a late peak still counts.
+            phaseEnd = now + timing.restSeconds
+            phase = .rest(next: index + 1, remaining: timing.restSeconds)
+        case .rest(let next, _):
+            // A big breath's peak can report after its window closed (the heart responds seconds after the breath, and
+            // the band adds its own delay): one reported in the rest belongs to the breath just taken.
+            if let top = peaks.max(), bigPeaksSoFar.indices.contains(next - 1) {
+                bigPeaksSoFar[next - 1] = max(bigPeaksSoFar[next - 1] ?? top, top)
+            }
+            if now >= phaseEnd, next < timing.bigCount {
+                startBig(next, now: now)
+            } else if now >= phaseEnd {
                 phase = .done(BigBreathCalibration.compute(normalPeaks: normalPeaks, normalRises: normalRises,
                                                            bigPeaks: bigPeaksSoFar.compactMap { $0 }))
-            }
-        case .rest(let next, _):
-            if now >= phaseEnd {
-                startBig(next, now: now)
             } else {
                 phase = .rest(next: next, remaining: phaseEnd - now)
             }

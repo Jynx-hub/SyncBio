@@ -79,7 +79,8 @@ final class CalibrationModel {
         case .settling: "Measuring starts once the band has settled."
         case .normal: "Breathe as you usually do, nice and relaxed."
         case .big: "Then breathe all the way out."
-        case .rest(let next, _): "Big breath \(next + 1) of \(timing.bigCount) is next."
+        case .rest(let next, _) where next < timing.bigCount: "Big breath \(next + 1) of \(timing.bigCount) is next."
+        case .rest: "Almost done: the last big breath is still being measured."
         case .done(let result):
             if result.calibrated || acceptedSuggestion != nil {
                 "Breaths this big or bigger count as B."

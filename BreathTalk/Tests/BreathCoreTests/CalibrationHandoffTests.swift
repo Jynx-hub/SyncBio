@@ -109,11 +109,11 @@ import Testing
         }
         let measuring = engine { band(&$0); CrossOffOptions.applyCalibration(to: &$0) }
 
-        // Settle until 20 s (under the 30 s cap), normal for 20 s, then three 12 s big windows with 20 s rests.
+        // Settle until 20 s (under the 30 s cap), normal for 20 s, then three 12 s big windows, each with a 20 s rest.
         var session = BigBreathCalibrationSession(timing: .init(bigWindowSeconds: 12, restSeconds: 20))
         let bigs = [41.0, 73, 105].map { Bump(riseAt: $0, height: 15, exhale: 20) }
         var beat = 0.5
-        feed(measuring, from: 0, to: 130, beat: &beat, bigs) { t, out in
+        feed(measuring, from: 0, to: 140, beat: &beat, bigs) { t, out in
             session.update(now: t, settling: t < 20, outputs: out, formingPeak: measuring.crossOffFormingPeak)
         }
         #expect(!measuring.game.started)
@@ -129,10 +129,10 @@ import Testing
         let playing = engine({ crossOff(minPeak: nil)(&$0); CrossOffOptions.applyPhoneCrossOff(to: &$0, minPeak: result.minPeak); band(&$0) },
                              pipeline: measuring.pipeline)
         #expect(playing.config.crossOffMinPeak == result.minPeak)
-        let breaths = [Bump(riseAt: 133, height: 15, exhale: 6), Bump(riseAt: 146, height: 15, exhale: 6)]
+        let breaths = [Bump(riseAt: 143, height: 15, exhale: 6), Bump(riseAt: 156, height: 15, exhale: 6)]
         var started = false, anySmall = false
         var firstRound: [CrossOffVerdict]?
-        feed(playing, from: 130, to: 170, beat: &beat, breaths) { _, out in
+        feed(playing, from: 140, to: 180, beat: &beat, breaths) { _, out in
             if out.contains(where: { if case .game(.started) = $0 { true } else { false } }) { started = true }
             if small(out) { anySmall = true }
             if firstRound == nil, playing.game.verdicts.contains(where: { $0.beat == 1 }) { firstRound = playing.game.verdicts }

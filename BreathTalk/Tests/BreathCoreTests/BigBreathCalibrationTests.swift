@@ -185,9 +185,10 @@ import Testing
         #expect(session.phase == .rest(next: 1, remaining: 4))
         #expect(session.bigPeaksSoFar == [11])
 
-        // Rest: a breath here doesn't count.
-        session.update(now: 31, settling: false, outputs: small(20), formingPeak: nil)
+        // Rest: the heart answers a big breath seconds late, so a peak reported here is the breath just taken.
+        session.update(now: 31, settling: false, outputs: small(12), formingPeak: nil)
         #expect(session.phase == .rest(next: 1, remaining: 2))
+        #expect(session.bigPeaksSoFar == [12])
         session.update(now: 33, settling: false, outputs: [], formingPeak: nil)
         #expect(session.phase == .big(index: 1, remaining: 8))
 
@@ -197,20 +198,26 @@ import Testing
         #expect(session.phase == .big(index: 1, remaining: 0), "kept open for the forming breath")
         session.update(now: 43, settling: false, outputs: small(10), formingPeak: nil)
         #expect(session.phase == .rest(next: 2, remaining: 4))
-        #expect(session.bigPeaksSoFar == [11, 10])
+        #expect(session.bigPeaksSoFar == [12, 10])
 
-        // Big 2 (47–55): nothing detected, and a breath still forming past the grace is cut off.
+        // Big 2 (47–55): nothing detected in the window, and a breath still forming past the grace closes it.
         session.update(now: 47, settling: false, outputs: [], formingPeak: nil)
         #expect(session.phase == .big(index: 2, remaining: 8))
         session.update(now: 56, settling: false, outputs: [], formingPeak: 4)
         session.update(now: 59, settling: false, outputs: [], formingPeak: 4)
-        #expect(session.bigPeaksSoFar == [11, 10, nil])
+        #expect(session.bigPeaksSoFar == [12, 10, nil])
+        // The last big breath gets a rest too, where its late peak still counts.
+        #expect(session.phase == .rest(next: 3, remaining: 4))
+        session.update(now: 61, settling: false, outputs: small(9), formingPeak: nil)
+        #expect(session.bigPeaksSoFar == [12, 10, 9])
+        session.update(now: 63, settling: false, outputs: [], formingPeak: nil)
 
-        // normal = median(3.0, 2.4, 2.6) = 2.6, big = median(11, 10) = 10.5.
-        let expected = BigBreathCalibration.compute(normalPeaks: [3.0], normalRises: [2.4, 2.6], bigPeaks: [11, 10])
+        // normal = median(3.0, 2.4, 2.6) = 2.6, big = median(12, 10, 9) = 10.
+        let expected = BigBreathCalibration.compute(normalPeaks: [3.0], normalRises: [2.4, 2.6], bigPeaks: [12, 10, 9])
         #expect(session.phase == .done(expected))
         #expect(expected.calibrated)
-        #expect(expected.normalLevel == 2.6 && expected.bigLevel == 10.5)
+        #expect(expected.normalLevel == 2.6 && expected.bigLevel == 10)
+        #expect(session.progress == 1)
 
         // Done stays done.
         session.update(now: 70, settling: false, outputs: small(50), formingPeak: nil)
