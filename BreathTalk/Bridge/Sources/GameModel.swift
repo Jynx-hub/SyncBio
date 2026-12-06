@@ -75,6 +75,16 @@ final class GameModel {
     /// Cross-off on the band: only a breath whose peak reaches this many σ counts (as B, or as the start). The
     /// Conversation tab reads it too, so both use the same value.
     var minPeak: Double { Self.effectiveMinPeak(minPeakChoice, calibrated: calibratedMinPeak) }
+    /// The σ the calibration was measured at, nil when unknown.
+    private(set) var calibratedSigma = PhoneCalibration.sigma
+
+    /// `minPeak` for a pipeline whose σ is `sigma`. A calibrated level is in the calibration pipeline's σ; another
+    /// pipeline settles its own σ, and the same breath measures fewer σ where σ came out higher. Scaled, a big breath
+    /// is the same size on every tab. A manual level, or an unknown σ, is used as it is.
+    func minPeak(forSigma sigma: Double?) -> Double {
+        guard minPeakChoice == .calibrated, let calibratedSigma, let sigma, sigma > 0 else { return minPeak }
+        return minPeak * calibratedSigma / sigma
+    }
     /// The big-breath calibration on screen (its sheet), nil otherwise. While it runs, band samples go to it, not the game.
     private(set) var calibration: CalibrationModel?
     /// The Conversation tab's reply cards, offered first in cross-off rounds (set by the Bridge; read only).
@@ -259,8 +269,10 @@ final class GameModel {
         let model = CalibrationModel(config: Self.config(input: .band), pipeline: bandPipeline) { [weak self] in self?.now ?? 0 }
         model.onResult = { [weak self] result in
             guard let self, result.calibrated else { return }
-            PhoneCalibration.save(result.minPeak)
+            let sigma = calibration?.pipeline.detector.sigma
+            PhoneCalibration.save(result.minPeak, sigma: sigma)
             calibratedMinPeak = result.minPeak
+            calibratedSigma = sigma
             minPeakChoice = .calibrated
         }
         calibration = model

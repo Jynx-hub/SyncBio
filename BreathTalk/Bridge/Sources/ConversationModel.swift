@@ -77,8 +77,9 @@ final class ConversationModel {
     @ObservationIgnored var sendToMac: (BridgeMessage) -> Void = { _ in }
     /// Whether `breathtalk live` is linked, so breaths can reach the server (set by the Bridge).
     @ObservationIgnored var isLinked: () -> Bool = { false }
-    /// The big-breath filter (σ) for breath / hold picking: the Game tab's setting (set by the Bridge).
-    @ObservationIgnored var minPeak: () -> Double = { CrossOffOptions.defaultMinPeak }
+    /// The big-breath filter (σ) for breath / hold picking, for a pipeline with the given σ: the Game tab's setting
+    /// (set by the Bridge).
+    @ObservationIgnored var minPeak: (Double?) -> Double = { _ in CrossOffOptions.defaultMinPeak }
 
     @ObservationIgnored private let recorder = ConversationRecorder()
     @ObservationIgnored private let voice = ConversationVoice()
@@ -342,7 +343,7 @@ final class ConversationModel {
         if let round, round.sameCards(as: cards) { return false }
         let replaced = round != nil
         disarmCross()
-        guard let new = CardCrossOff(cards: cards, minPeak: minPeak(), pipeline: bandPipeline) else { return false }
+        guard let new = CardCrossOff(cards: cards, minPeak: minPeak(bandPipeline.detector.sigma), pipeline: bandPipeline) else { return false }
         round = new
         crossCodes = new.assignments
         new.handle(.tick(now))
