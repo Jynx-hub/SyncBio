@@ -123,5 +123,64 @@ import Testing
         #expect(steps.max()! < 2.5)
         #expect(out.filter { $0.time >= 85 }.allSatisfy { abs($0.bpm - 66) < 8 })
     }
+
+    /// Symbols and decoded letters an engine with `config` gives for `events`.
+    private func outputs(_ events: [SourceEvent], config: BreathTalkEngine.Config) -> [EngineOutput] {
+        let engine = BreathTalkEngine(config: config)
+        return events.flatMap { engine.handle($0) }.filter {
+            switch $0 {
+            case .symbol, .decoded: true
+            default: false
+            }
+        }
+    }
+
+    @Test func fusedPipelineOnBeatsOnlyFindsTheSameBreaths() throws {
+        let simulation = try BreathSimulation.run(script: "HI", seed: 1)
+        var fused = BreathTalkEngine.Config()
+        fused.fusion = RespiratoryFusion.Config()
+        let plain = outputs(simulation.events, config: BreathTalkEngine.Config())
+        #expect(plain.count > 5)
+        #expect(outputs(simulation.events, config: fused) == plain)
+    }
+
+    @Test func aBeatGapIsCarriedByThePPGChannels() {
+        // Breathing in bpm: normal 4 s breaths, and one deliberate breath at 100 s while heart rate is missing.
+        func breath(_ t: Double) -> Double {
+            let deliberate = (98..<106).contains(t) ? 14 * sin(.pi * (t - 98) / 8) : 0
+            return 2 * sin(2 * .pi * t / 4) + deliberate
+        }
+        func run(fused: Bool) -> (events: [BreathEvent], gapPoints: Int) {
+            var fusion = RespiratoryFusion()
+            var detector = BreathEventDetector()
+            var rng = SeededRandom(seed: 11)
+            var events: [BreathEvent] = []
+            var gapPoints = 0
+            for t in grid(0, 140) {
+                let gap = (94..<110).contains(t)
+                let hr = 66 + breath(t) + 0.3 * rng.gaussian()
+                let pulse = 1000 - 20 * breath(t) + 5 * rng.gaussian()
+                var points: [(time: Double, bpm: Double)] = []
+                if fused {
+                    if !gap { fusion.push(.hr, time: t, value: hr) }
+                    if Int(t * 10) % 10 == 0 { fusion.push(.pulse, time: t, value: pulse) }
+                    points = fusion.drain()
+                } else if !gap {
+                    points = [(t, hr)]
+                }
+                for point in points {
+                    if (94..<110).contains(point.time) { gapPoints += 1 }
+                    events += detector.push(time: point.time, bpm: point.bpm)
+                }
+            }
+            return (events, gapPoints)
+        }
+        let plain = run(fused: false)
+        let fused = run(fused: true)
+        #expect(plain.gapPoints == 0)
+        #expect(fused.gapPoints > 140)
+        #expect(!plain.events.contains { (95...112).contains($0.start) })
+        #expect(fused.events.contains { (95...112).contains($0.start) })
+    }
 }
 

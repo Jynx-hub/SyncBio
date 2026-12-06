@@ -54,6 +54,9 @@ public final class BreathTalkEngine {
         /// The game's ball runs this many seconds ahead of the shown trace while heart rate climbs (its rise rate
         /// times this), so it lifts as a breath starts instead of once the rise gets high. 0 draws the level alone.
         public var ballLeadSeconds = BreathTalkEngine.ballLead
+        /// The fused breath signal (`--signal fused`, `RespiratoryFusion`): heart rate plus PPG pulse size, baseline and
+        /// beat rate, weighted by how well each is tracking. Nil (the default) feeds the detector heart rate alone.
+        public var fusion: RespiratoryFusion.Config?
 
         public init() {}
 
@@ -96,7 +99,7 @@ public final class BreathTalkEngine {
         var detector = config.detector
         let usesWidth = config.heartRateClassifier.feature == .width || config.perSecondHRClassifier.feature == .width
         if config.mode == .game, !usesWidth { detector.reportAtPeak = true }
-        return BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal)
+        return BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal, fusion: config.fusion)
     }
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
