@@ -115,9 +115,17 @@ which uses `min(bigPeaks)` in place of the median in `BigBreathCalibration.compu
 failing seeds with rule cards, and 3/5 now pass (29, 45, 33). Seed 25 still read H·B as H·H. Seed 42 still never
 started: calibration saved **10.0σ** (the top of `BigBreathCalibration.range`), and in-use start breaths peaked at
 **5.6–9.5σ**. Even the smallest calibration breath was far above every in-use breath. The gap is bigger than "rested vs
-raised heart rate". The likely cause: the threshold is stored in σ units, and σ (the detector's noise estimate) is low
-right after settling but grows once deliberate breathing starts, so the same breath measures fewer σ later. That is a
-detection-design change (a threshold that follows σ, or a recalibration at the start gate), so it is left to Steven.
+raised heart rate".
+
+**Deeper cause (checked offline).** Inside one pipeline, σ (the detector's noise estimate, the unit every threshold is
+in) is fixed once it settles and doesn't drift. For seed 29, σ=0.97 and the same 3.2 L breaths peak at 10–15σ. But
+the app runs **separate pipelines**: Calibrate has its own engine, and the Conversation round has its own
+`bandPipeline`. Each settles its σ at a different moment, and the calibrated minimum is shared between them **in σ
+units**. When the Conversation pipeline's σ comes out higher, the same breaths measure 5.5–8σ there, under a 9.1σ
+minimum saved from a lower-σ pipeline. Repeated breaths 9 s apart also fade 20–30% (heart rate stays raised).
+**Suggested fix (Steven's call):** save calibration's σ with the level, and in each round convert the threshold
+to that round's σ (minPeak × σ_cal / σ_round), or have rounds adopt calibration's σ. Then one person's big breath is
+the same size on every tab.
 
 **Offline check** (`SimulatedWearerCrossOffTests`' wearer, 600 trials each at noise 1.0, fixed thresholds, no
 calibration):
