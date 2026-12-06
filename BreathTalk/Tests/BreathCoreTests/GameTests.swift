@@ -57,6 +57,18 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(game.receive(short, at: 60) == [.notStarted(short)])
     }
 
+    @Test func aStartWithNoBreathsStopsInsteadOfPaging() {
+        var game = WaveGame(timing: .heartRate)
+        _ = game.deal(six, now: 0)
+        _ = game.start(now: 0)
+        _ = game.tick(now: 15, pending: false)
+        #expect(game.page == 1)
+        #expect(game.tick(now: 45, pending: false) == [.stopped], "no word and no breath: back to waiting")
+        #expect(!game.started && game.page == 1, "the words on screen stay")
+        #expect(game.tick(now: 200, pending: false).isEmpty && game.page == 1, "no more paging while it waits")
+        #expect(game.receive(short, at: 201) == [.notStarted(short)])
+    }
+
     @Test func twoBreathsPickAWord() {
         var game = WaveGame()
         _ = game.deal(six, now: 0)
@@ -306,12 +318,66 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(held > heights.last! && engine.ball.height == held, "with no new beat it stops at the newest point instead of guessing past it")
     }
 
+    @Test func theBallGoesUpOnTheInhaleAndDownOnTheExhale() {
+        var config = gameConfig()
+        config.detector.fixedSigma = 1
+        config.signal = .fixed(.hr)
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        _ = engine.start()
+        // Resting, then slow breathing: heart rate swings 3 bpm over and under rest, 5 s in and 5 s out.
+        let bpm: (Double) -> Double = { $0 <= 40 ? 70 : 70 + 3 * sin(2 * .pi * ($0 - 40) / 10) }
+        var heights: [Double] = []
+        for tick in stride(from: 0.0, through: 70, by: 0.05) {
+            let second = tick.rounded()
+            if abs(tick - second) < 1e-9 { _ = engine.handle(.sample(.hr(time: second, bpm: bpm(second)))) }
+            _ = engine.handle(.tick(tick))
+            if tick >= 45 { heights.append(engine.ball.height) }
+        }
+        #expect(heights.max()! > 0.3, "it rises over the lane on the inhale: max \(heights.max()!)")
+        #expect(heights.min()! < -0.3, "it sinks under the lane on the exhale instead of parking on it: min \(heights.min()!)")
+        #expect(heights.allSatisfy { BreathTalkEngine.ballRange.contains($0) })
+        let step = zip(heights, heights.dropFirst()).map { abs($1 - $0) }.max()!
+        #expect(step < 0.05, "it glides between ticks: largest step \(step)")
+    }
+
+    @Test func theBallSlidesAlongTheHillOnlyOnceItVisiblyRises() throws {
+        var config = gameConfig()
+        config.detector.fixedSigma = 1
+        config.signal = .fixed(.hr)
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        let bpm: (Int) -> Double = { $0 <= 40 ? 70 : 70 + 1.5 * Double($0 - 40) }
+        var second = 0
+        while engine.pipeline.detector.pendingSince == nil {
+            _ = engine.handle(.sample(.hr(time: Double(second), bpm: bpm(second))))
+            second += 1
+        }
+        let since = try #require(engine.pipeline.detector.pendingSince)
+        #expect(engine.ball.forming == nil, "the shown trace hasn't reached the rise yet")
+        _ = engine.handle(.tick(since + 2))
+        #expect(abs(try #require(engine.ball.forming) - 0.25) < 1e-9, "it counts from where the shown trace is")
+    }
+
     @Test func onlyTheGameCountsBreathsAtTheirPeak() {
         #expect(BreathTalkEngine(config: gameConfig()).pipeline.detector.config.reportAtPeak)
         #expect(!BreathTalkEngine().pipeline.detector.config.reportAtPeak, "Morse's letter gap counts from the breath's end")
         var width = gameConfig()
         width.heartRateClassifier = SymbolClassifier(feature: .width, cutoff: 4.5)
         #expect(!BreathTalkEngine(config: width).pipeline.detector.config.reportAtPeak, "width needs the whole breath")
+    }
+
+    @Test func aShortBreathNeverStartsTheGame() throws {
+        // Even with the bar at the detection threshold itself, short breaths from the band only say "not started".
+        var config = gameConfig()
+        config.deepBreathFactor = 1
+        let source = try ScriptedSource(script: "[....] [....]", engine: gameConfig())
+        let engine = BreathTalkEngine(config: config)
+        var notStarted = 0
+        for event in source.allEvents() {
+            for output in engine.handle(event) { if case .game(.notStarted) = output { notStarted += 1 } }
+        }
+        #expect(notStarted >= 8)
+        #expect(!engine.game.started)
     }
 
     @Test(arguments: 1...3)

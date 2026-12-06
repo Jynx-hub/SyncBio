@@ -40,6 +40,9 @@ public enum GameEvent: Sendable, Equatable {
     case started
     /// A breath before the start. Nothing counts until a deep breath or Go.
     case notStarted(Symbol)
+    /// Started, then no breath for a long while and no word picked (a start by mistake, or nobody breathing words):
+    /// the same words wait for the next start instead of paging on.
+    case stopped
 }
 
 /// How the reply server settled a reply round (`WaveGame.resolveReply`).
@@ -81,7 +84,7 @@ public struct WaveGame: Sendable {
         public var stepTimeout: Double
         /// A round with no breath for this long shows the next page of words.
         public var refreshAfter: Double
-        /// No word for this long ends the sentence.
+        /// No breath for this long ends the sentence, or stops a game with no word yet.
         public var idleAfter = 45.0
 
         public init(stepTimeout: Double, refreshAfter: Double) {
@@ -122,7 +125,8 @@ public struct WaveGame: Sendable {
         public var segment: Int
         /// Seconds into the breath forming now (key held, or the detector watching a rise), if one is.
         public var forming: Double?
-        /// The live breathing trace over the breath threshold (0 at rest, 1 at the threshold), or 1 while a key is held.
+        /// The live breathing trace over the breath threshold (0 at baseline, 1 at the threshold, below 0 as heart rate
+        /// falls on the exhale, from -0.8 to 1.2), or 1 while a key is held.
         /// It shows the trace from a little under 2 s ago, interpolated, so it moves smoothly instead of once a beat.
         public var height: Double
         /// Short or long, if the forming breath were to end now (timed breaths only).
@@ -155,7 +159,7 @@ public struct WaveGame: Sendable {
     /// The reply the ball reached, waiting for the server to confirm it.
     public private(set) var previewed: Int?
     /// Whether the game has started: a deep breath or Go (`start`). Breaths before it don't count, so ordinary
-    /// breathing while the game waits can't pick a word. Every reply menu, and a new sentence after an idle spell,
+    /// breathing while the game waits can't pick a word. Every reply menu, and the game after any 45 s quiet spell,
     /// waits for its own start, so a breath already on its way when they appear can't pick one either.
     public private(set) var started = false
     /// Every word option for the current context, best first; pages are slices of it.
@@ -274,10 +278,12 @@ public struct WaveGame: Sendable {
             return [.reset]
         }
         // Idle before paging: a page due at the same moment would show for a single frame before the new sentence.
-        if pickedSinceIdle, now - lastActivity >= timing.idleAfter {
-            pickedSinceIdle = false
-            // The sentence is over and nobody is breathing words: the next one waits for a start.
+        if now - lastActivity >= timing.idleAfter {
+            // Nobody is breathing words: the next one waits for a start.
             started = false
+            guard pickedSinceIdle else { return [.stopped] }
+            // The sentence is over.
+            pickedSinceIdle = false
             return [.idle]
         }
         if let left = refreshRemaining(now: now), left <= 0 {

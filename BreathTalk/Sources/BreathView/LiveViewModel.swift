@@ -70,6 +70,7 @@ public final class LiveViewModel {
             case .replyBreath: ("replyBreath", nil)
             case .started: ("started", nil)
             case .notStarted: ("notStarted", nil)
+            case .stopped: ("stopped", nil)
             }
             record(t, "game", text)
             return LiveViewMessage("game", ViewGameEvent(t: t, kind: kind, word: word, text: text))

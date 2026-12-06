@@ -67,7 +67,7 @@ final class GameModel {
     private(set) var replyTo: String?
     /// The reply the ball reached, waiting for a short breath to say it or a long one to cancel.
     private(set) var previewed: Int?
-    /// No breath counts until one deep breath or Go: the game, each reply menu, and a sentence after an idle spell.
+    /// No breath counts until one deep breath or Go: the game, each reply menu, and after any quiet spell.
     private(set) var waitingForStart = true
 
     @ObservationIgnored private var engine: BreathTalkEngine
@@ -137,8 +137,8 @@ final class GameModel {
         heldSince = nil
         cuedAt = nil
         message = input == .hold ? "Press Go, or hold one long breath (4 s), to start"
-            : engine.pipeline.detector.sigma == nil ? "Band settling in the background: press Go, or one deep breath once it's done"
-            : "Press Go, or take one deep breath, to start"
+            : engine.pipeline.detector.sigma == nil ? "Band settling in the background: press Go, or one long deep breath once it's done"
+            : "Press Go, or take one long deep breath, to start"
         handle(.tick(now))
     }
 
@@ -297,7 +297,7 @@ final class GameModel {
                 cueBandStart()
                 cuedAt = Date()
                 message = engine.game.started ? "Go: breathe the line of the word you want"
-                    : "Band ready: press Go, or take one deep breath, to start"
+                    : "Band ready: press Go, or take one long deep breath, to start"
             case .game(let event):
                 switch event {
                 case .round:
@@ -343,7 +343,8 @@ final class GameModel {
         held = heldSince.map { now - $0 }
         relaxing = engine.isRelaxing
         let detector = engine.pipeline.detector
-        if engine.isSettling {
+        // Once Go starts the game, the band keeps settling in the background: the ring shows the game's own timers.
+        if engine.isSettling && !game.started {
             let total = detector.config.settleSeconds
             countdown = Countdown(label: "settling", seconds: total * (1 - detector.settleProgress), total: total)
         } else if let left = game.stepRemaining(now: engine.now) {
@@ -358,8 +359,8 @@ final class GameModel {
     private static func describe(_ event: GameEvent, replyRound: Bool, started: Bool, settling: Bool) -> String? {
         switch event {
         case .round(_, let page, _):
-            if replyRound { return "Replies: press Go, or one deep breath, to start" }
-            if !started { return settling ? nil : "Press Go, or take one deep breath, to start" }
+            if replyRound { return "Replies: press Go, or one long deep breath, to start" }
+            if !started { return settling ? nil : "Press Go, or take one long deep breath, to start" }
             return page > 0 ? "New words" : nil
         case .step(let symbol, let remaining):
             let kind = symbol.kind == .dot ? "Short breath" : "Long breath"
@@ -369,7 +370,7 @@ final class GameModel {
         case .reset:
             return "No next breath: back to the start"
         case .idle:
-            return "Sentence over: press Go, or one deep breath, for the next"
+            return "Sentence over: press Go, or one long deep breath, for the next"
         case .preview(let choice):
             return "“\(choice.text)”: short breath says it, long breath cancels"
         case .replyBreath:
@@ -378,7 +379,9 @@ final class GameModel {
             if settling { return "Started: breaths count once the band settles" }
             return replyRound ? "Started: breathe the line of your reply" : "Started: breathe the line of the word you want"
         case .notStarted:
-            return "Not started: press Go, or take one deep breath"
+            return "Not started: press Go, or take one long deep breath"
+        case .stopped:
+            return "No breaths for a while: press Go, or one long deep breath, to start"
         }
     }
 

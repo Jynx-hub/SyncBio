@@ -69,6 +69,8 @@ enum Describe {
             return "started: breathe the line you want"
         case .notStarted:
             return "not started: one deep breath starts"
+        case .stopped:
+            return "no breaths for a while: one deep breath starts again"
         }
     }
 

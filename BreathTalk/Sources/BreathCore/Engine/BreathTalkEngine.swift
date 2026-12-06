@@ -45,9 +45,10 @@ public final class BreathTalkEngine {
         public var perSecondHRClassifier = SymbolClassifier.perSecondHeartRate
         /// For breaths timed directly (spacebar).
         public var timedClassifier = SymbolClassifier.timedInhale
-        /// The game, and each reply round, starts with a deep breath (or Go): one whose heart-rate rise reaches this
-        /// many times the detection threshold, about twice what a counted breath needs.
-        public var deepBreathFactor = 2.0
+        /// The game, and each reply round, starts with a deep breath (or Go): a long one whose heart-rate rise reaches
+        /// this many times the detection threshold. On the band recording of 2026-12-05 ordinary breaths reached 2.9×
+        /// (short) and 2.8× (long), so at 2× they kept starting the game by themselves.
+        public var deepBreathFactor = 3.0
         /// The same for a timed breath (hold button, spacebar): held at least this long, in seconds.
         public var deepBreathHold = 4.0
 
@@ -146,12 +147,29 @@ public final class BreathTalkEngine {
     /// Where the wave game's ball is: the breaths counted in this word, and the breath forming now.
     public var ball: WaveGame.Ball {
         let detector = pipeline.detector
-        let traceHeight = max(0, (traceShown ?? 0) / (detector.thresholdHigh ?? detector.config.minThresholdBpm))
         if let held = inhaleStartedAt {
             let leaning = config.timedClassifier.classify(.direct(start: held, end: now)).kind
             return WaveGame.Ball(segment: game.breaths.count, forming: now - held, height: 1, leaning: leaning)
         }
-        return WaveGame.Ball(segment: game.breaths.count, forming: detector.pendingSince.map { now - $0 }, height: traceHeight)
+        // Signed, so the ball sinks under the lane as heart rate falls on the exhale instead of parking on it.
+        let threshold = detector.thresholdHigh ?? detector.config.minThresholdBpm
+        let height = Self.ballHeight((traceShown ?? 0) / threshold)
+        // The breath forming runs on the shown trace's clock too, so the ball slides along the hill as it starts to rise,
+        // not `traceDelay` before.
+        let shownNow = now - Self.traceDelay
+        let forming = detector.pendingSince.flatMap { shownNow >= $0 ? shownNow - $0 : nil }
+        return WaveGame.Ball(segment: game.breaths.count, forming: forming, height: height)
+    }
+
+    /// How far the ball's height reaches, in breath thresholds: up past one for a deep breath, down for the exhale.
+    static let ballRange = -0.8...1.2
+
+    /// The trace in thresholds, eased into `ballRange`: one for one near rest, flattening toward the ends. On the band
+    /// of 2026-12-05 the trace swung ±6–10 bpm against a 4 bpm threshold, and a hard clamp held the ball stuck at
+    /// the top or bottom over half the time. Eased, it still moves as the breath turns.
+    static func ballHeight(_ level: Double) -> Double {
+        let end = level >= 0 ? ballRange.upperBound : -ballRange.lowerBound
+        return end * tanh(level / end)
     }
 
     /// The trace as it was `traceDelay` seconds ago, interpolated between its points, or its newest point if that's older.
@@ -216,14 +234,15 @@ public final class BreathTalkEngine {
             }
             return [.symbol(symbol, breath)]
         case .game:
-            return [.symbol(symbol, breath)] + play(game.receive(symbol, at: breath.end, deep: isDeep(breath)))
+            return [.symbol(symbol, breath)] + play(game.receive(symbol, at: breath.end, deep: isDeep(breath, symbol)))
         }
     }
 
-    /// Clearly bigger than a breath that just counts: the start of the game or a reply round.
-    private func isDeep(_ breath: BreathEvent) -> Bool {
+    /// Long, and clearly bigger than a breath that just counts: the start of the game or a reply round. A short breath
+    /// never is, however high its rise: short ones reached 3.9× on the band.
+    private func isDeep(_ breath: BreathEvent, _ symbol: Symbol) -> Bool {
         if breath.origin == .direct { return breath.end - breath.start >= config.deepBreathHold }
-        guard let sigma = pipeline.detector.sigma, let threshold = pipeline.detector.thresholdHigh else { return false }
+        guard symbol.kind == .dash, let sigma = pipeline.detector.sigma, let threshold = pipeline.detector.thresholdHigh else { return false }
         return breath.peak * sigma >= config.deepBreathFactor * threshold
     }
 

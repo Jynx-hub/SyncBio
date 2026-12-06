@@ -116,7 +116,7 @@ struct GameView: View {
                     context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
                 }
                 let target = layout.ball(game.ball, choices: choices, remaining: game.remaining)
-                let (point, swell) = ballMotion.position(toward: target, swell: min(1.2, game.ball.height),
+                let (point, swell) = ballMotion.position(toward: target, swell: max(0, game.ball.height),
                                                           at: timeline.date, round: game.roundSerial)
                 // The halo breathes with the trace (and swells while the button is held).
                 let halo = CGFloat(17 + 7 * swell)
@@ -327,8 +327,14 @@ struct WaveLayout {
     }
 
     /// The ball sits between the lines it could still reach (narrowed by which way a held breath leans), so it drifts
-    /// toward the word as breaths rule lines out, and sits right on the line once one is left.
+    /// toward the word as breaths rule lines out, and sits right on the line once one is left. On the band it rises over
+    /// the line as you breathe in and sinks under it as you breathe out, kept on the card.
     func ball(_ ball: WaveGame.Ball, choices: [WaveChoice], remaining: Set<Int>) -> CGPoint {
+        let point = unclampedBall(ball, choices: choices, remaining: remaining)
+        return CGPoint(x: point.x, y: min(size.height - 10, max(10, point.y)))
+    }
+
+    private func unclampedBall(_ ball: WaveGame.Ball, choices: [WaveChoice], remaining: Set<Int>) -> CGPoint {
         let live = remaining.sorted()
         var heading = live
         if let leaning = ball.leaning {
@@ -342,7 +348,7 @@ struct WaveLayout {
         guard let forming = ball.forming else {
             // Resting: rise and fall with the breathing trace, on the same scale as a breath forming below, so normal
             // breaths show and the ball doesn't jump when a deliberate one starts.
-            return CGPoint(x: restX, y: laneTarget - hillHeight * min(1.2, ball.height))
+            return CGPoint(x: restX, y: laneTarget - hillHeight * ball.height)
         }
         let progress = CGFloat(min(1, forming / longSeconds))
         let x = hillStart(segment) + progress * hillWidth(.dash)
@@ -351,8 +357,8 @@ struct WaveLayout {
             // A held breath rides the hill of the lines it leans toward.
             rise = lift((x - hillStart(segment)) / hillWidth(leaning))
         } else {
-            // From the band: how far the breathing trace has climbed toward the breath threshold.
-            rise = hillHeight * min(1.2, ball.height)
+            // From the band: how far the breathing trace has climbed toward the breath threshold (or fallen under it).
+            rise = hillHeight * ball.height
         }
         return CGPoint(x: x, y: laneTarget - rise)
     }
