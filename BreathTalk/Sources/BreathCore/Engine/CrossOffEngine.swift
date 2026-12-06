@@ -17,8 +17,13 @@ extension BreathTalkEngine {
     /// The minimum peak in bpm while the cross-off beat runs: a peak this high still unconfirmed after
     /// `peakConfirmSeconds` is confirmed then instead of going late (`BreathEventDetector.confirmLateAbove`). It held the
     /// beat, and on the band a big breath's heart rate can fall back slowly; going late let the beat run on and read H.
+    /// While calibrating (`CrossOffOptions.applyCalibration`) the game never starts, so the level is
+    /// `BigBreathCalibration.normalFloor` instead: a big breath is confirmed at the peak wait as in the game, not gone
+    /// late with a smaller, later peak, so the measured σ means the same thing in the game.
     var crossOffLateConfirmBpm: Double? {
-        guard isCrossOff, game.crossOff != nil, let min = config.crossOffMinPeak, let sigma = pipeline.detector.sigma else { return nil }
+        guard isCrossOff, let min = config.crossOffMinPeak, let sigma = pipeline.detector.sigma else { return nil }
+        if min >= BigBreathCalibration.measuringMinPeak { return BigBreathCalibration.normalFloor * sigma / crossOffPeakScale }
+        guard game.crossOff != nil else { return nil }
         return min * sigma / crossOffPeakScale
     }
 

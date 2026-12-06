@@ -8,6 +8,9 @@ struct GameView: View {
     /// Same model as the Bridge tab. Must be `@Bindable` so a band connection (or stream) made on that tab
     /// refreshes this one; a plain `var` kept showing "Pair and connect…" after the band was already connected.
     @Bindable var bridge: BridgeModel
+    /// Opens the Calibrate tab, which owns the big-breath calibration run (one screen only, so two views never
+    /// tick one run and a finished run can't be left holding the band's samples).
+    var openCalibrate: () -> Void = {}
     /// Resets by itself when the system takes the touch away, unlike a flag set in `onChanged`.
     @GestureState private var pressing = false
     @State private var ballMotion = BallMotion()
@@ -38,12 +41,6 @@ struct GameView: View {
         .environment(\.colorScheme, .dark)
         .task { await game.run() }
         .onDisappear { game.cancelPress() }
-        .sheet(isPresented: Binding(get: { game.calibration != nil }, set: { if !$0 { game.endCalibration() } })) {
-            if let calibration = game.calibration {
-                CalibrationView(model: calibration, streaming: bridge.streaming) { game.endCalibration() }
-                    .interactiveDismissDisabled()
-            }
-        }
     }
 
     /// Cross-off's options and beats, or the wave lines.
@@ -230,7 +227,7 @@ struct GameView: View {
                             Text("6σ (default)").tag(GameModel.MinPeakChoice.manual(6))
                             Text("7σ (stricter)").tag(GameModel.MinPeakChoice.manual(7))
                         }
-                        Button("Calibrate big breath…") { game.beginCalibration() }
+                        Button("Calibrate big breath…") { game.beginCalibration(); openCalibrate() }
                         if game.calibratedMinPeak != nil {
                             Button("Forget calibration", role: .destructive) { game.forgetCalibration() }
                         }
@@ -248,9 +245,9 @@ struct GameView: View {
     }
 
 
-    /// Opens the big-breath calibration sheet (cross-off on the band, before the start).
+    /// Opens the Calibrate tab and starts the big-breath calibration (cross-off on the band, before the start).
     private var calibrateButton: some View {
-        Button { game.beginCalibration() } label: {
+        Button { game.beginCalibration(); openCalibrate() } label: {
             Text(game.calibratedMinPeak.map { String(format: "Recalibrate (%.1fσ)", $0) } ?? "Calibrate big breath")
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 52)
