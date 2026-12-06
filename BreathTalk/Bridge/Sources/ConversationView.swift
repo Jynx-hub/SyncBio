@@ -100,7 +100,7 @@ struct ConversationView: View {
                     .accessibilityLabel("Sound level")
             }
             if let message = model.message {
-                Text(message).themeType(.footnote).foregroundStyle(Theme.textSecondary)
+                Text(ConversationCrossOffView.startWording(message)).themeType(.footnote).foregroundStyle(Theme.textSecondary)
             }
             // Always visible, never tucked into Setup.
             Label("Audio is sent to OpenAI on the Mac for transcription.", systemImage: "lock")
@@ -158,13 +158,16 @@ struct ConversationView: View {
 
         replyHeader(ex)
 
-        VStack(spacing: Theme.Space.rowGap) {
-            ForEach(ex.cards ?? []) { card in
-                cardRow(card, picked: ex.picked)
+        if model.crossPanelVisible {
+            // Breathe / hold cross-off panel: the cards, the beat strip, Start and Reset in one card.
+            ConversationCrossOffView(model: model, cards: ex.cards ?? [], picked: ex.picked)
+        } else {
+            VStack(spacing: Theme.Space.rowGap) {
+                ForEach(ex.cards ?? []) { card in
+                    cardRow(card, picked: ex.picked)
+                }
             }
         }
-
-        if model.crossPickable { crossStrip }
 
         if model.stage == .cards, model.pickMode == .codes, !(model.pattern.isEmpty) {
             HStack(spacing: 12) {
@@ -183,7 +186,7 @@ struct ConversationView: View {
 
         Label {
             Text(model.crossPickable
-                 ? "Take one big breath (or press Go) to start. Then, on each of the two beats, breathe (B) or hold (H): the card with that code is said. Sitting still picks the last code. Tapping a card also works."
+                 ? "Take one big breath (or press Start) to begin. Then, on each beat, breathe (B) or hold (H): the card with that code is said. Sitting still picks the last code. Tapping a card also works."
                  : model.breathPickable
                  ? "Breathe the card's code (• short, — long), then one short breath to say it. A long breath goes back."
                  : "Tap a card to say it.")
@@ -193,17 +196,6 @@ struct ConversationView: View {
         .themeType(.footnote)
         .foregroundStyle(Theme.textTertiary)
         .frame(maxWidth: .infinity, alignment: .leading)
-
-        if model.crossPickable {
-            HStack(spacing: 10) {
-                Button { model.go() } label: { Label("Go", systemImage: "play.fill") }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(model.cross?.started == true)
-                Button { model.resetRound() } label: { Label("Reset", systemImage: "arrow.counterclockwise") }
-                    .buttonStyle(OutlineButtonStyle(height: Theme.Size.primaryButton))
-                    .disabled(model.cross?.started != true)
-            }
-        }
 
         if model.stage == .picked || model.stage == .cards {
             if let picked = ex.picked {
@@ -382,6 +374,7 @@ struct ConversationView: View {
         }
     }
 
+    // Unused since the cross-off panel (ConversationCrossOffView) took over: delete after the bt/fists merge.
     /// One cell per beat: what each judged beat read, the open one pulsing through its length, "holding" while a breath
     /// that began in it may still be forming.
     private var crossStrip: some View {
@@ -406,6 +399,7 @@ struct ConversationView: View {
         }
     }
 
+    // Unused since the cross-off panel: delete after the bt/fists merge.
     private var crossStatus: String {
         guard let state = model.cross else { return "" }
         if let warning = state.signalWarning { return warning }

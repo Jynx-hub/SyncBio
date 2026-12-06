@@ -69,6 +69,9 @@ final class ConversationModel {
     var keepPhoneLog: Bool {
         didSet { UserDefaults.standard.set(keepPhoneLog, forKey: "conversationPhoneLog") }
     }
+    /// What the breath / hold panel shows: when each card was crossed off, the beats so far and the pick. It outlives
+    /// the round, so the final pick stays on screen.
+    private(set) var board = CardCrossOffBoard()
 
     /// Sends a breath to the Mac, for the reply server (set by the Bridge).
     @ObservationIgnored var sendToMac: (BridgeMessage) -> Void = { _ in }
@@ -125,6 +128,12 @@ final class ConversationModel {
     var crossPickable: Bool { pickMode == .breathHold && round != nil && exchange?.picked == nil && stage == .cards }
     /// The card's breath / hold code ("B·H"), or nil for a card with no code (a repeat, or a fifth).
     func crossLabel(_ card: ConversationCard) -> String? { crossCodes.first { $0.slot == card.slot }?.label }
+    /// The breath / hold round has started (a big breath or Start).
+    var crossStarted: Bool { crossPickable && cross?.started == true }
+    /// The cross-off panel is up: while a round runs, and while its pick is being said or has been said.
+    var crossPanelVisible: Bool {
+        crossPickable || (board.pickedSlot != nil && !board.assignments.isEmpty && (stage == .cards || stage == .picked))
+    }
 
     // MARK: Asking
 
@@ -220,6 +229,7 @@ final class ConversationModel {
         resetBreaths()
         context = nil
         disarmCross()
+        board = CardCrossOffBoard()
     }
 
     // MARK: Cards
@@ -285,6 +295,8 @@ final class ConversationModel {
     /// can't be reached. `via` is "tap" or "breathhold" (the phone's log; the server records either as a tap).
     private func choose(_ card: ConversationCard, via: String) {
         guard let ex = exchange, ex.picked == nil else { return }
+        // The first pick wins: a tap while a breath pick is being sent doesn't send a second /pick.
+        guard board.pick(slot: card.slot, via: via, at: Date().timeIntervalSinceReferenceDate) else { return }
         disarmCross()
         guard let id = ex.exchangeID, let client else {
             // Offline cards: the Mac can't log it, so the phone just says it.
@@ -373,10 +385,13 @@ final class ConversationModel {
         let state = round.state
         if state != cross { cross = state }
         crossRemaining = round.beatRemaining()
+        var next = board
+        next.observe(round.assignments, state: state, at: Date().timeIntervalSinceReferenceDate)
+        if next != board { board = next }
     }
 
-    /// Starts the round without a big breath.
-    func go() {
+    /// The Start button: starts the round without a big breath.
+    func start() {
         guard let round else { return }
         applyCross(round.go())
     }
