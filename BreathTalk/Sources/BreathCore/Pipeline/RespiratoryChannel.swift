@@ -69,25 +69,28 @@ struct RespiratoryChannel: Sendable {
         lowPass = .lowPass(cutoff: lowPassHz, sampleRate: rate)
     }
 
-    mutating func push(time: Double, value: Double, notBefore next: Int?) {
-        guard value.isFinite else { return }
+    /// Returns false for a point that came too late to use.
+    @discardableResult
+    mutating func push(time: Double, value: Double, notBefore next: Int?) -> Bool {
+        guard value.isFinite else { return true }
         switch fill {
         case .exact:
             let index = Int((time * rate).rounded())
             // A point behind what already went out is lost, but it still marks the channel as live, so the output
             // waits for it from now on instead of running ahead of it for good.
             watermark = max(watermark ?? index, index)
-            if let next, index < next { return }
+            if let next, index < next { return false }
             exact[index] = value
         case .held:
             let index = Int((time * rate - 1e-9).rounded(.up))
             if let last = held.last, index <= last.index {
                 if index == last.index { held[held.count - 1].value = value }
-                return
+                return true
             }
             held.append((index, value))
             watermark = index
         }
+        return true
     }
 
     /// The raw value at grid index `i`; later calls must not go back.

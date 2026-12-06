@@ -95,6 +95,8 @@ public struct RespiratoryFusion: Sendable {
         public var share: [Channel: Double] = [:]
         /// Summed seconds each point waited for slower channels.
         public var lagSeconds = 0.0
+        /// Points that came in behind what had gone out already (as after the source changes), dropped.
+        public var late = 0
 
         public func meanShare(_ channel: Channel) -> Double { points > 0 ? (share[channel] ?? 0) / Double(points) : 0 }
         public var meanLag: Double { points > 0 ? lagSeconds / Double(points) : 0 }
@@ -133,7 +135,7 @@ public struct RespiratoryFusion: Sendable {
     public mutating func push(_ channel: Channel, time: Double, value: Double) {
         guard channels[channel] != nil else { return }
         if next == nil { next = Int((time * config.rate).rounded(.up)) }
-        channels[channel]?.push(time: time, value: value, notBefore: next)
+        if channels[channel]?.push(time: time, value: value, notBefore: next) == false { summary.late += 1 }
         release()
     }
 
@@ -264,6 +266,6 @@ extension RespiratoryFusion.Summary: CustomStringConvertible {
             .map { String(format: "%@ %.2f", $0.rawValue, meanShare($0)) }.joined(separator: " · ")
         let absent = points > 0 ? 100 * Double(withoutHR) / Double(points) : 0
         return String(format: "fusion: %@ (mean share of %d points); hr absent on %.0f%% of them, carried by ppg; "
-                      + "%.1f s mean wait for slower channels", shares, points, absent, meanLag)
+                      + "%.1f s mean wait for slower channels; %d late points dropped", shares, points, absent, meanLag, late)
     }
 }
