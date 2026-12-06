@@ -60,6 +60,8 @@ targets:
         # The Conversation tab talks plain HTTP to the reply server on the Mac (its Tailscale address, 100.x).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          # Hackathon demo: iOS blocked plain HTTP to the Mac's Tailscale IP (100.x) even with local networking.
+          NSAllowsArbitraryLoads: true
         # Without this, iOS refuses to browse for the Mac.
         NSBonjourServices:
           - _breathtalk._tcp
