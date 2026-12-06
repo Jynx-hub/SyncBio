@@ -68,12 +68,14 @@ import Testing
             #expect(pick.text == early.lit(at: breath.start - WaveGame.Timing.heartRate.scanLookback))
             #expect(pick.time <= before.time)
         }
-        // A short breath through the band's beats: picked 2.2 s after its peak (the bump's center), against 3.1 s.
-        let bump = (center: 52.0, fwhm: 3.0, height: 15.0)
-        let usual = play(config(.game, early: false), bumps: [bump]).picks.first?.time ?? .infinity
-        let early = play(config(.game), bumps: [bump]).picks.first?.time ?? .infinity
-        #expect(early <= usual - 0.6)
-        #expect(early - bump.center <= 2.4)
+        // Through the band's beats, picked this soon after the peak (the bump's center): a short breath 2.2 s against
+        // 3.1 s, and with the 1.5 s window a typical 4 s one 3.0 s against 3.9 s (a 1 s window left it at 3.9 s).
+        for (bump, within) in [((center: 52.0, fwhm: 3.0, height: 15.0), 2.4), ((center: 57.0, fwhm: 4.0, height: 15.0), 3.2)] {
+            let usual = play(config(.game, early: false), bumps: [bump]).picks.first?.time ?? .infinity
+            let early = play(config(.game), bumps: [bump]).picks.first?.time ?? .infinity
+            #expect(early <= usual - 0.6)
+            #expect(early - bump.center <= within)
+        }
     }
 
     @Test func earlyConfirmOnlyWhileAScanGameIsStarted() {

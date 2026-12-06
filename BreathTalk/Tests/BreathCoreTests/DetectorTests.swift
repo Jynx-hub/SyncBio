@@ -152,7 +152,7 @@ import Testing
     // Early confirmation (scan picks): the same breaths, reported sooner.
 
     @Test func earlyConfirmReportsTheSameBreathsSooner() {
-        // A short breath, a typical band breath, and a slow one that falls too gently to confirm within the window.
+        // A short breath, a typical band breath, and a slower one.
         let bumps: [(center: Double, fwhm: Double, height: Double)] = [(40, 3, 15), (70, 4, 15), (100, 6, 15)]
         let usual = run(bumps: bumps, until: 130, atPeak: true).events
         let early = run(bumps: bumps, until: 130, atPeak: true, early: true).events
@@ -161,12 +161,14 @@ import Testing
             #expect(e.start == u.start, "the same start, so scan looks up the same word")
             #expect(e.end <= u.end)
         }
-        // Reported this soon after the peak (the bump's center): 1.5 s and 1.7 s, against 2.1 s and 2.5 s waiting for
-        // the trace to fall to 0.6 of it.
+        // Reported this soon after the peak (the bump's center): 1.5 s, 1.7 s and 2.2 s, against 2.1 s, 2.5 s and 3.3 s
+        // waiting for the trace to fall to 0.6 of it. The slow one confirms early only with the 1.5 s window.
         #expect(early[0].end <= usual[0].end - 0.4)
         #expect(early[1].end <= usual[1].end - 0.4)
+        #expect(early[2].end <= usual[2].end - 0.8)
         #expect(early[0].end - 40 <= 1.7)
         #expect(early[1].end - 70 <= 1.9)
+        #expect(early[2].end - 100 <= 2.4)
     }
 
     @Test(arguments: [

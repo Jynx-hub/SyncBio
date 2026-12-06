@@ -43,9 +43,10 @@ public struct BreathEventDetector: Sendable {
         /// Scan picks only (`earlyConfirm`): a peak is also confirmed once the trace falls below this fraction of it
         /// within `earlyConfirmSeconds` of the peak. A breath falls that fast; an overshoot that levels off doesn't.
         /// Tuned on sim and the band replays of 2026-12-05: 0.85 and 1 s reported the same breaths as before, about
-        /// 0.6 s sooner; a 1.5 s window, or 0.9, began to report rises that never confirmed before.
+        /// 0.6 s sooner on sim, but real band breaths mostly fall slower (replay picks: median 2.0 s after the peak).
+        /// 1.5 s brings that to 1.1 s, at the cost of 2 slow rises in 30 recordings that 1 s never confirmed (1.2 s: 1).
         public var earlyConfirmRatio = 0.85
-        public var earlyConfirmSeconds = 1.0
+        public var earlyConfirmSeconds = 1.5
 
         public init() {}
     }
