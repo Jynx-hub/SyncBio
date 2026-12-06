@@ -40,6 +40,12 @@ public struct BreathEventDetector: Sendable {
         /// after all, and a lasting rise drops out as it does without `reportAtPeak`. Synthetic breaths confirm 1.5 s
         /// after their peak (median), 3 s at the 99th percentile.
         public var peakConfirmSeconds = 6.0
+        /// Scan picks only (`earlyConfirm`): a peak is also confirmed once the trace falls below this fraction of it
+        /// within `earlyConfirmSeconds` of the peak. A breath falls that fast; an overshoot that levels off doesn't.
+        /// Tuned on sim and the band replays of 2026-12-05: 0.85 and 1 s reported the same breaths as before, about
+        /// 0.6 s sooner; a 1.5 s window, or 0.9, began to report rises that never confirmed before.
+        public var earlyConfirmRatio = 0.85
+        public var earlyConfirmSeconds = 1.0
 
         public init() {}
     }
@@ -51,6 +57,10 @@ public struct BreathEventDetector: Sendable {
     }
 
     public let config: Config
+    /// Confirms peaks by `earlyConfirmRatio` too. A scan pick only needs to know a breath happened (the choice is
+    /// looked up from its start), so it needn't wait for the trace to fall to `splitDipRatio`. Not in `Config`: the
+    /// engine switches it as a scan game starts and stops.
+    public var earlyConfirm = false
     public private(set) var sigma: Double?
     public private(set) var trace: [TracePoint] = []
     private var baseline: RunningQuantile
@@ -193,7 +203,9 @@ public struct BreathEventDetector: Sendable {
             segmentPeak = point
         }
         guard let peak = segmentPeak, peak.value >= high else { return [] }
-        guard point.value < config.splitDipRatio * peak.value else {
+        let early = earlyConfirm && point.time - peak.time <= config.earlyConfirmSeconds
+            && point.value < config.earlyConfirmRatio * peak.value
+        guard early || point.value < config.splitDipRatio * peak.value else {
             if point.time - peak.time > config.peakConfirmSeconds { segmentLate = true }
             return []
         }
