@@ -14,7 +14,18 @@ public struct QualityGate: Sendable {
 
     public init() {}
 
-    public mutating func recordSNR(time: Double, db: Double) { lastSNR = (time, db) }
+    /// When the band last sent SNR 255 (no reading). Such a reading says nothing about the signal, so it never counts.
+    public private(set) var lastUnknownSNRTime: Double?
+
+    public mutating func recordSNR(time: Double, db: Double) {
+        if SNRReading.isUnknown(db) { lastUnknownSNRTime = time } else { lastSNR = (time, db) }
+    }
+
+    /// True when the newest SNR reading (within 10 s) is the band's "no reading" 255.
+    public func snrUnknown(at now: Double) -> Bool {
+        guard let unknown = lastUnknownSNRTime, now - unknown <= 10 else { return false }
+        return unknown >= (lastSNR?.time ?? -.infinity)
+    }
     public mutating func recordBeat(time: Double) { lastBeatTime = time }
 
     public func level(at now: Double) -> Level {

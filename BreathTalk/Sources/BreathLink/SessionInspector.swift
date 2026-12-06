@@ -67,7 +67,7 @@ public struct SessionReport: Sendable {
 
 public enum SessionInspector {
     public static let streamNames = ["bbi", "hr", "rr", "ppg", "snr"]
-    public static let snrSentinel = 255.0
+    public static let snrSentinel = SNRReading.unknown
 
     public static func report(_ records: [SessionLog.Record], gap: Double = 1, nearbySeconds: Double = 3) -> SessionReport {
         let start = records.first?.at ?? 0

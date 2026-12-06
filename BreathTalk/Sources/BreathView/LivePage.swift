@@ -236,7 +236,7 @@ function renderChips() {
     box.append(chip(S.heartRate && !stale ? "ok" : "", [b("HR"), t(" " + (S.heartRate ? Math.round(S.heartRate) + " bpm" : "–") + (S.activeSignal ? " · " + S.activeSignal : ""))]));
     const cls = q.level === "good" ? "ok" : q.level === "fair" ? "warn" : q.level === "bad" ? "bad" : "";
     const score = q.score != null ? " " + q.score : "";
-    const snr = q.snrDb != null ? " · " + fmt(q.snrDb) + " dB" : "";
+    const snr = q.snrDb != null ? " · " + fmt(q.snrDb) + " dB" : q.snrUnknown ? " · SNR unknown" : "";
     box.append(chip(cls, [b("Signal"), t(score + " " + q.level + snr)]));
   }
 }

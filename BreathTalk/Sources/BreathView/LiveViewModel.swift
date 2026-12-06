@@ -127,7 +127,8 @@ public final class LiveViewModel {
         let beatAge = gate.lastBeatTime.map { max(0, now - $0) }
         let quality = ViewQuality(level: level.rawValue, bad: level == .bad, snrDb: snr, beatAgeSeconds: beatAge,
                                   score: QualityScore.score(level: level, snrDb: snr, beatAge: beatAge,
-                                                            staleSeconds: gate.staleSeconds))
+                                                            staleSeconds: gate.staleSeconds),
+                                  snrUnknown: gate.snrUnknown(at: now) ? true : nil)
         // A shortcut word waits out the longer phrase gap, as the terminal and the phone count it.
         let wordGap = engine.decoder.wordGapRemaining(now: now, holdForPhrase: composer.phraseCandidate != nil)
         let phrase = engine.phraseCountdown.map {

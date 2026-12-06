@@ -78,6 +78,8 @@ public struct ViewQuality: Codable, Sendable, Equatable {
     public var beatAgeSeconds: Double?
     /// 0–100, display only (see `QualityScore`).
     public var score: Int?
+    /// The band's newest SNR reading is 255 (no reading): shown as "SNR unknown". `snrDb` stays nil then.
+    public var snrUnknown: Bool? = nil
 }
 
 public struct ViewChoice: Codable, Sendable, Equatable {
