@@ -97,6 +97,8 @@ final class PlainDisplay: Display {
     private var nextStatus = 0.0
     /// Scan mode: the option last reported lit, and whether Say it / Back were the options.
     private var lastLit: (index: Int, confirm: Bool)?
+    /// Scan mode: the start of the breath last reported as being read (`scanReading`), so each shows once.
+    private var lastReading: Double?
     var status: String?
 
     func start(label: String) {
@@ -145,6 +147,10 @@ final class PlainDisplay: Display {
                 print("\(Describe.time(engine.now)) lit \(lit.index + 1)/\(lit.count) \"\(lit.text)\"")
             }
             lastLit = (lit.index, lit.confirm)
+        }
+        if let index = engine.scanReading, let since = detector.pendingSince, index < engine.game.choices.count {
+            if lastReading != since { print("\(Describe.time(engine.now)) reading… \"\(engine.game.choices[index].text)\"") }
+            lastReading = since
         }
         // The phone's line (live) every 10 s, so a log shows the streams' counts climbing.
         if let status, engine.now >= nextStatus {
@@ -290,9 +296,10 @@ final class PanelDisplay: Display {
         if engine.isSettling {
             status = "\(yellow)settling\(reset) · the words wait until breaths can be found"
         } else if let lit = Describe.scanLit(game) {
-            status = engine.isPending ? "\(yellow)holding while your breath shows…\(reset)"
+            status = engine.scanReading.map { "\(yellow)reading…\(reset) \(bold)\"\(game.choices[$0].text)\"\(reset)" }
+                ?? (engine.isPending ? "\(yellow)holding while your breath shows…\(reset)"
                 : "lit \(bold)\"\(lit.text)\"\(reset) · breathe now to pick"
-                + (game.scanStepRemaining(now: now).map { " · next in \(Int($0.rounded(.up))) s" } ?? "")
+                + (game.scanStepRemaining(now: now).map { " · next in \(Int($0.rounded(.up))) s" } ?? ""))
         } else if let left = game.stepRemaining(now: now) {
             status += " · next breath within \(Int(left.rounded(.up))) s, or the ball goes back"
         } else if let left = game.refreshRemaining(now: now) {

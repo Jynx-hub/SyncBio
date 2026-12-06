@@ -88,6 +88,8 @@ main.game { grid-template-columns: 1fr; }
 .row .mark { font-size: 2vw; color: var(--fair); }
 .row.lit { background: rgba(255, 200, 60, 0.14); border-radius: 1vw; box-shadow: inset 0 -0.5vh 0 0 rgba(255, 200, 60, 0.15); }
 .row.lit .word { color: var(--fair); }
+.row.reading { background: rgba(255, 200, 60, 0.32); border-radius: 1vw; }
+.row.reading .word::after { content: " · reading…"; font-size: 1.4vw; font-weight: 600; color: var(--fair); }
 #scanBar { height: 0.8vh; background: rgba(255, 255, 255, 0.08); border-radius: 0.4vh; overflow: hidden; }
 #scanBar div { height: 100%; background: var(--fair); }
 #gameSaid { font-size: 2.2vw; color: #cfd8e3; }
@@ -340,7 +342,8 @@ function renderGame() {
   if (S.settling) status = "settling: the words wait until breaths can be found";
   else if (g.lit != null) {
     const label = g.confirm ? g.confirm[g.lit] : g.choices[g.lit] ? g.choices[g.lit].text : "";
-    status = S.pending ? "holding while your breath shows…"
+    status = g.reading != null && g.choices[g.reading] ? "reading… “" + g.choices[g.reading].text + "”"
+      : S.pending ? "holding while your breath shows…"
       : "breathe now to pick “" + label + "”" + (g.litRemaining != null ? " · next in " + Math.ceil(g.litRemaining) + " s" : "");
   }
   else if (g.stepRemaining != null) status += " · next breath within " + Math.ceil(g.stepRemaining) + " s, or the ball goes back";
@@ -376,7 +379,7 @@ function renderGame() {
   const width = Math.max(1, ...geoms.map(x => x.width));
   g.choices.forEach((c, i) => {
     const live = g.remaining.includes(i);
-    const row = el("div", "row" + (live ? "" : " out") + (i === g.lit ? " lit" : ""));
+    const row = el("div", "row" + (live ? "" : " out") + (i === g.lit ? " lit" : "") + (i === g.reading ? " reading" : ""));
     row.append(el("span", "mark", i === g.lit ? "▶" : i === g.target ? "▸" : ""));
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 " + width + " 62"); svg.setAttribute("preserveAspectRatio", "xMinYMid meet");
