@@ -94,11 +94,13 @@ struct GameView: View {
                 guard !choices.isEmpty else { return }
                 let layout = WaveLayout(size: size, breaths: choices[0].pattern.count, lanes: choices.count)
                 let labelSize: CGFloat = choices.count > 4 ? 12 : 16
-                // Scan mode: the lit word's lane glows, with its dwell filling underneath.
-                if let lit = game.lit, !game.confirmScan, choices.indices.contains(lit) {
+                // Scan mode: the lit word's lane glows, with its dwell filling underneath; brighter on the word a
+                // breath is being read for (the one it will pick).
+                if let lit = game.reading ?? game.lit, !game.confirmScan, choices.indices.contains(lit) {
                     let y = layout.laneY(lit)
                     let band = CGRect(x: 6, y: y - 30, width: size.width - 12, height: 44)
-                    context.fill(Path(roundedRect: band, cornerRadius: 12), with: .color(Self.litTint.opacity(0.16)))
+                    context.fill(Path(roundedRect: band, cornerRadius: 12),
+                                 with: .color(Self.litTint.opacity(game.reading == nil ? 0.16 : 0.34)))
                     let fill = CGRect(x: band.minX, y: band.maxY - 4, width: band.width * (game.litFraction ?? 0), height: 4)
                     context.fill(Path(roundedRect: fill, cornerRadius: 2), with: .color(Self.litTint.opacity(0.8)))
                 }
@@ -122,8 +124,10 @@ struct GameView: View {
                                    style: StrokeStyle(lineWidth: 3.5 - 1.5 * out, lineCap: .round, lineJoin: .round))
                     let isTarget = i == game.target
                     let isLit = i == game.lit && !game.confirmScan
-                    let label = Text((isLit ? "▶ " : isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text)
-                        .font(.system(size: labelSize, weight: isTarget || isPreview || isLit ? .heavy : .semibold))
+                    let isReading = i == game.reading
+                    let label = Text((isLit ? "▶ " : isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text
+                                     + (isReading ? " · reading…" : ""))
+                        .font(.system(size: labelSize, weight: isTarget || isPreview || isLit || isReading ? .heavy : .semibold))
                         .foregroundStyle(color.opacity(1 - 0.7 * out))
                     context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
                 }

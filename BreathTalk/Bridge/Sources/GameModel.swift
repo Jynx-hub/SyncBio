@@ -88,6 +88,9 @@ final class GameModel {
     /// its dwell it is (0…1).
     private(set) var lit: Int?
     private(set) var litFraction: Double?
+    /// Scan mode: the word the breath forming now will pick, from the moment the band shows it rising until it counts
+    /// or drops out (`BreathTalkEngine.scanReading`). Display only.
+    private(set) var reading: Int?
     /// Scan mode: the ball reached a reply, and Say it / Back are lit in turn instead of the cards.
     private(set) var confirmScan = false
 
@@ -412,6 +415,7 @@ final class GameModel {
         } else {
             countdown = nil
         }
+        reading = engine.scanReading
     }
 
     private static func describe(_ event: GameEvent, replyRound: Bool, started: Bool, settling: Bool) -> String? {
