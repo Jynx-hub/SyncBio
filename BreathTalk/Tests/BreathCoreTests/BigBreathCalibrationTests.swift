@@ -12,26 +12,57 @@ import Testing
 
     // MARK: compute
 
-    @Test func goodSeparationPicksTheGeometricMeanBetweenTheLevels() {
+    @Test func goodSeparationPicksAMidpointBiasedTowardBigBreaths() {
         let result = compute(normal: [2, 3, 2.5], big: [9, 10, 11])
         #expect(result.calibrated)
         #expect(result.normalLevel == 2.5)
         #expect(result.bigLevel == 10)
-        #expect(result.minPeak == 5)
+        #expect(abs(result.minPeak - 7) < 1e-9, "0.4 × 2.5 + 0.6 × 10")
+        #expect(result.suggested == result.minPeak)
         #expect(result.normalLevel < result.minPeak && result.minPeak <= result.bigLevel!)
     }
 
-    @Test func poorSeparationKeepsTheDefault() {
+    @Test func modestSeparationLikeARealRunCalibrates() {
+        // A real run: normal 3σ, big 4.2σ (1.4×) used to fail the 1.6× gate and keep 6σ, above this person's big breaths.
+        let result = compute(normal: [3], big: [4.2, 4.2])
+        #expect(result.calibrated)
+        #expect(result.failure == nil)
+        #expect((3.6...3.8).contains(result.minPeak))
+        #expect(abs(result.minPeak - 3.72) < 1e-9)
+    }
+
+    @Test func separationAtTheGateCalibrates() {
         let result = compute(normal: [4], big: [5, 5])
+        #expect(result.calibrated, "5 is exactly 1.25 × 4")
+        #expect(abs(result.minPeak - 4.6) < 1e-9)
+    }
+
+    @Test func poorSeparationStillSuggestsALevelBetweenThem() {
+        let result = compute(normal: [4], big: [4.8, 4.8])
         #expect(!result.calibrated)
+        #expect(result.failure == .poorSeparation(normal: 4, big: 4.8))
+        let suggested = try! #require(result.suggested)
+        #expect(4 < suggested && suggested <= 4.8)
+        #expect(abs(suggested - 4.48) < 1e-9)
+        #expect(result.minPeak == suggested, "not \(CrossOffOptions.defaultMinPeak)σ")
+        let text = result.failure!.text
+        #expect(text.contains("4.0σ") && text.contains("4.8σ"))
+        #expect(text.contains("deeper and longer"))
+        let accepted = try! #require(result.acceptingSuggestion())
+        #expect(accepted.calibrated && accepted.minPeak == suggested)
+    }
+
+    @Test func bigNoBiggerThanNormalKeepsTheDefault() {
+        let result = compute(normal: [4], big: [3.5, 3.5])
+        #expect(result.failure == .poorSeparation(normal: 4, big: 3.5))
+        #expect(result.suggested == nil)
+        #expect(result.acceptingSuggestion() == nil)
         #expect(result.minPeak == CrossOffOptions.defaultMinPeak)
-        #expect(result.failure == .poorSeparation(normal: 4, big: 5))
-        #expect(!result.failure!.text.isEmpty)
     }
 
     @Test func thresholdIsClampedToTheRange() {
-        let low = compute(normal: [2], big: [4, 4])
-        #expect(low.calibrated && low.minPeak == 3)
+        let low = compute(normal: [2], big: [2.5, 2.5])
+        #expect(low.calibrated && low.minPeak == 2.5, "0.4 × 2 + 0.6 × 2.5 = 2.3, clamped up")
         let high = compute(normal: [9], big: [16, 16])
         #expect(high.calibrated && high.minPeak == 10)
     }
@@ -39,6 +70,7 @@ import Testing
     @Test func aClampedThresholdOutsideTheLevelsFails() {
         let result = compute(normal: [10.5], big: [17, 17])
         #expect(result.failure == .outsideRange(threshold: 10))
+        #expect(result.suggested == nil)
         #expect(result.minPeak == CrossOffOptions.defaultMinPeak)
     }
 
@@ -47,6 +79,7 @@ import Testing
         #expect(result.failure == .tooFewBigBreaths(found: 1))
         #expect(result.minPeak == CrossOffOptions.defaultMinPeak)
         #expect(result.failure!.text.contains("1 big breath "))
+        #expect(result.suggested == nil)
         #expect(compute(normal: [2], big: []).failure == .tooFewBigBreaths(found: 0))
     }
 
@@ -54,7 +87,7 @@ import Testing
         let result = compute(normal: [], big: [8, 8, 8])
         #expect(result.normalLevel == Calibration.normalFloor)
         #expect(result.calibrated)
-        #expect(result.minPeak == 4)
+        #expect(abs(result.minPeak - 5.6) < 1e-9, "0.4 × 2 + 0.6 × 8")
         #expect(compute(normal: [1], rises: [0.5, 1.2], big: [8, 8]).normalLevel == Calibration.normalFloor)
     }
 

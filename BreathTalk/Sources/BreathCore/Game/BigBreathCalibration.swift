@@ -4,11 +4,13 @@ import Foundation
 /// uses) and picks a minimum peak between them. Uncalibrated users keep `CrossOffOptions.defaultMinPeak`.
 public enum BigBreathCalibration {
     /// The minimum peaks a calibration may pick (σ).
-    public static let range = 3.0...10.0
+    public static let range = 2.5...10.0
     /// The lowest normal level (σ): around the detector's start level, where a breath that never formed stayed below.
     public static let normalFloor = 2.0
     /// A big breath must peak at least this many times the normal level.
-    public static let minSeparation = 1.6
+    public static let minSeparation = 1.25
+    /// The threshold's weight on the big level (the rest on normal): a midpoint biased slightly toward big breaths.
+    public static let bigWeight = 0.6
     /// Big prompts that must produce a detected breath.
     public static let minBigBreaths = 2
     /// The engine's minimum peak while measuring (`CrossOffOptions.applyCalibration`): no breath reaches it, so every
@@ -25,7 +27,8 @@ public enum BigBreathCalibration {
             case .tooFewBigBreaths(let found):
                 "only \(found) big breath\(found == 1 ? "" : "s") detected (need \(BigBreathCalibration.minBigBreaths))"
             case .poorSeparation(let normal, let big):
-                "big breaths (\(Self.sigma(big))) aren't clearly bigger than normal ones (\(Self.sigma(normal)))"
+                "big breaths (\(Self.sigma(big))) aren't clearly bigger than normal ones (\(Self.sigma(normal))); "
+                    + "make each big breath deeper and longer"
             case .outsideRange(let threshold):
                 "the level found (\(Self.sigma(threshold))) doesn't sit between normal and big breaths"
             }
@@ -39,10 +42,23 @@ public enum BigBreathCalibration {
         public var normalLevel: Double
         /// The median big breath (σ); nil when no big breath was detected.
         public var bigLevel: Double?
-        /// The minimum peak to use: the calibrated one, or `CrossOffOptions.defaultMinPeak` on any failure.
+        /// The minimum peak: the calibrated one, the suggested one on a failure that still found one, otherwise
+        /// `CrossOffOptions.defaultMinPeak`.
         public var minPeak: Double
         public var failure: Failure?
+        /// A level between normal and big breaths (in (normal, big]), found even when separation was poor; nil when
+        /// none exists (too few big breaths, big not above normal, or clamping pushed it out).
+        public var suggested: Double?
         public var calibrated: Bool { failure == nil }
+
+        /// This result with its suggested level accepted as calibrated ("Use anyway"); nil when there's no suggestion.
+        public func acceptingSuggestion() -> Result? {
+            guard let suggested else { return nil }
+            var accepted = self
+            accepted.minPeak = suggested
+            accepted.failure = nil
+            return accepted
+        }
     }
 
     /// `normalPeaks`: detected breaths while breathing normally. `normalRises`: the highest rise of each candidate
@@ -51,14 +67,19 @@ public enum BigBreathCalibration {
         // The median over detected peaks and rises together, so one fidget can't move it.
         let normal = max(normalFloor, RobustStats.median(normalPeaks + normalRises) ?? normalFloor)
         let big = RobustStats.median(bigPeaks)
-        func failed(_ failure: Failure) -> Result {
-            Result(normalLevel: normal, bigLevel: big, minPeak: CrossOffOptions.defaultMinPeak, failure: failure)
+        func failed(_ failure: Failure, suggested: Double? = nil) -> Result {
+            Result(normalLevel: normal, bigLevel: big, minPeak: suggested ?? CrossOffOptions.defaultMinPeak,
+                   failure: failure, suggested: suggested)
         }
         guard let big, bigPeaks.count >= minBigBreaths else { return failed(.tooFewBigBreaths(found: bigPeaks.count)) }
-        guard big >= minSeparation * normal else { return failed(.poorSeparation(normal: normal, big: big)) }
-        let threshold = min(max(sqrt(normal * big), range.lowerBound), range.upperBound)
-        guard normal < threshold, threshold <= big else { return failed(.outsideRange(threshold: threshold)) }
-        return Result(normalLevel: normal, bigLevel: big, minPeak: threshold, failure: nil)
+        let mid = (1 - bigWeight) * normal + bigWeight * big
+        let threshold = min(max(mid, range.lowerBound), range.upperBound)
+        let suggested = normal < threshold && threshold <= big ? threshold : nil
+        guard big >= minSeparation * normal else {
+            return failed(.poorSeparation(normal: normal, big: big), suggested: suggested)
+        }
+        guard let suggested else { return failed(.outsideRange(threshold: threshold)) }
+        return Result(normalLevel: normal, bigLevel: big, minPeak: suggested, failure: nil, suggested: suggested)
     }
 }
 

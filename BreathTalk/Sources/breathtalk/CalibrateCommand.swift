@@ -81,7 +81,8 @@ enum CalibrateCommand {
         }
         let big = result.bigLevel.map(fmt) ?? "none"
         guard result.calibrated else {
-            print("calibration failed: \(result.failure?.text ?? "unknown"); keeping \(fmt(result.minPeak)) (normal \(fmt(result.normalLevel)), big \(big))")
+            let suggestion = result.suggested.map { ", suggested \(fmt($0))" } ?? ""
+            print("calibration failed: \(result.failure?.text ?? "unknown"); keeping \(fmt(CrossOffOptions.defaultMinPeak)) (normal \(fmt(result.normalLevel)), big \(big)\(suggestion))")
             return
         }
         var profile = store.load(name) ?? UserProfile(name: name)

@@ -25,6 +25,8 @@ final class CalibrationModel {
     @ObservationIgnored private var session: BigBreathCalibrationSession
     @ObservationIgnored private let now: () -> Double
     @ObservationIgnored private var reported = false
+    /// The failed run's suggested level, once "Use anyway" saved it.
+    private(set) var acceptedSuggestion: Double?
 
     /// `config` is the Game tab's band config (detection and profile); `pipeline` its band pipeline, settled or part-way.
     init(config: BreathTalkEngine.Config, pipeline: BreathPipeline, now: @escaping () -> Double) {
@@ -57,9 +59,13 @@ final class CalibrationModel {
             "Big breath \(index + 1) of \(timing.bigCount): in slow and deep, much bigger than normal"
         case .rest: "Rest: breathe normally"
         case .done(let result):
-            result.calibrated
-                ? String(format: "Your big-breath level: %.1fσ — saved.", result.minPeak)
-                : String(format: "Couldn't tell normal from big breaths — keeping %.0fσ.", CrossOffOptions.defaultMinPeak)
+            if result.calibrated || acceptedSuggestion != nil {
+                String(format: "Your big-breath level: %.1fσ — saved.", acceptedSuggestion ?? result.minPeak)
+            } else if let suggested = result.suggested {
+                String(format: "Big breaths were close to normal ones — suggested level %.1fσ.", suggested)
+            } else {
+                String(format: "Couldn't tell normal from big breaths — keeping %.0fσ.", CrossOffOptions.defaultMinPeak)
+            }
         }
     }
 
@@ -70,13 +76,19 @@ final class CalibrationModel {
         case .big: "Then breathe all the way out."
         case .rest(let next, _): "Big breath \(next + 1) of \(timing.bigCount) is next."
         case .done(let result):
-            result.calibrated ? "Breaths this big or bigger count as B." : "Try again with bigger, slower breaths."
+            if result.calibrated || acceptedSuggestion != nil {
+                "Breaths this big or bigger count as B."
+            } else if result.suggested != nil {
+                "Retry with deeper, longer big breaths, or use this level anyway."
+            } else {
+                "Try again with bigger, slower breaths."
+            }
         }
     }
 
     /// Why a run failed, as a sentence ("Only 1 big breath detected (need 2)."); nil otherwise.
     var failureReason: String? {
-        guard let text = result?.failure?.text else { return nil }
+        guard acceptedSuggestion == nil, let text = result?.failure?.text else { return nil }
         return text.prefix(1).uppercased() + text.dropFirst() + "."
     }
 
@@ -124,10 +136,18 @@ final class CalibrationModel {
         }
     }
 
+    /// Saves a failed run's suggested level as if it had calibrated (same `onResult` path as a good run).
+    func useAnyway() {
+        guard acceptedSuggestion == nil, let accepted = result?.acceptingSuggestion() else { return }
+        acceptedSuggestion = accepted.minPeak
+        onResult(accepted)
+    }
+
     /// Starts the steps over on the same band (it stays settled).
     func retry() {
         session = BigBreathCalibrationSession(timing: timing)
         reported = false
+        acceptedSuggestion = nil
         update([])
     }
 
