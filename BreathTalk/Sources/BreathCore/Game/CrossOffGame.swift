@@ -153,6 +153,9 @@ public struct CrossOffRound: Sendable, Equatable {
     }
 
     public internal(set) var clock: BeatClock
+    /// When the round first opened, kept when the first beat waits for heart rate to settle (`relaxCrossOff`), so that
+    /// wait has an end.
+    public internal(set) var openedAt: Double
     /// After a window closes, how long a breath that started in it may still show up before its verdict.
     public var grace: Double
     /// Symbols (not counting neutral) that finish the round.
@@ -173,6 +176,7 @@ public struct CrossOffRound: Sendable, Equatable {
 
     public init(beat: Double, grace: Double, needed: Int, inhaleExhale: Bool, now: Double) {
         clock = BeatClock(dwell: beat, now: now)
+        openedAt = now
         self.grace = max(0, grace)
         self.needed = max(1, needed)
         self.inhaleExhale = inhaleExhale
@@ -391,10 +395,18 @@ extension WaveGame {
 
     /// Cross-off: right after a pick or start, heart rate may still be falling from the last breath; the first beat
     /// waits for "ready" instead of counting that tail as a hold.
+    /// The wait is capped at `relaxLimit` seconds from the start. On the band of 2026-12-06 heart rate stayed over the
+    /// low threshold for 20+ s after a deep breath, the round restarted at every tick, its beat never ran, and the
+    /// breaths in that time were dropped as early.
+    static let relaxLimit = 6.0
+
     mutating func relaxCrossOff(now: Double) {
-        guard var round = beats, round.judged.isEmpty, round.clock.open == 0, round.breaths.isEmpty else { return }
+        guard var round = beats, round.judged.isEmpty, round.clock.open == 0, round.breaths.isEmpty,
+              now - round.openedAt < Self.relaxLimit else { return }
+        let openedAt = round.openedAt
         round = CrossOffRound(beat: timing.beatSeconds, grace: timing.beatGrace, needed: round.needed,
                               inhaleExhale: config.inhaleExhale, now: now)
+        round.openedAt = openedAt
         beats = round
     }
 
