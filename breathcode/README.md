@@ -45,7 +45,9 @@ curl -s http://127.0.0.1:8765/symbol -H 'Content-Type: application/json' -d '{"m
 
 Send one request for each classified symbol with a unique event ID and the active menu ID. Quality flags are required. Two symbols preview; the third dot confirms. Only `event: confirmed` with non-null `selected` is eligible for speech. `GET /state` returns current state and cards, not another speech event. `POST /cancel` with `menu_id` closes the menu. AI/microphone failure returns HTTP 502 (or 400 for invalid input/output); the client may then open an offline menu explicitly. Cloud disabled returns 503. Active menus return 409.
 
-Steven's Swift bridge should forward `EngineOutput.symbol(Symbol, BreathEvent)` with kind, uncertainty and independently verified signal quality. It must bypass Morse routing while contextual selection is active, then resume spelling after selection exits. This is intentionally not implemented in this branch. The host needs an accessible arming mechanism and must supply only intentional signals, not every ordinary breath. If a confirmed response is lost in transit, do not silently speak it again. A future authenticated IPC and acknowledgement mechanism is needed for production.
+The Swift side is implemented in two places:
+- `breathtalk keys --hybrid` drives Morse from the keyboard.
+- The phone's Word Waves game, relayed by `breathtalk live` (`BreathLink/ReplyRelay.swift`), takes replies on the band: see `docs/project/hybrid-mode-demo.md`. `GET /state` carries the `transcript` of an AI menu so the phone can show what the reply is to. The host needs an accessible arming mechanism and must supply only intentional signals, not every ordinary breath. If a confirmed response is lost in transit, do not silently speak it again. A future authenticated IPC and acknowledgement mechanism is needed for production.
 
 ## Testing and limits
 

@@ -30,10 +30,35 @@ From breathcode, install requirements in a virtual environment and set OPENAI_AP
 
 - Python: 29 local tests passed; Swift isolated router/client/session: 11 passed including real loopback HTTP against offline Python.
 - New HybridEngineTests exercise default Morse, partial-command rejection and exclusion of contextual signals. Run swift test on Mac; full macOS application and new engine tests have not been executed here.
-- The c/m controls and signal_ok=true are restricted to the explicit keyboard simulator. The live wearable path is intentionally unchanged until intent and signal quality are validated.
+- The c/m controls and signal_ok=true are restricted to the explicit keyboard simulator. On the live band, replies come through the phone's Word Waves game instead (below).
 - No automatic speech from polling or uncertain symbols; after server failure the demo drains until explicit m. A cancellation during an in-flight HTTP confirmation may already have updated server history; the Swift host suppresses speech if the cancellation is queued.
 - Physical input, hands-free mode switching, synchronized live dialogue, clinical reliability and latency remain unvalidated. This is not an emergency or patient-use device. Keep a reliable alternative communication method available.
 
 ## Sync with Steven's December 5 updates
 
-The integrated source preserves the latest Word Waves engine and live screen. `--hybrid` is mutually exclusive with `--game` and `--web`; the latter has no contextual menu renderer yet. Steven's silent default remains: use `--speak` explicitly. The merge is statically reconciled, but the full macOS build and combined regression suite still require execution. Contextual input remains keyboard simulation only; no wearable stream was tested in this merge.
+The integrated source preserves the latest Word Waves engine and live screen. `--hybrid` is mutually exclusive with `--game` and `--web` on the Mac terminal; the phone's Word Waves game takes replies instead (below). Steven's silent default remains: use `--speak` explicitly. The merge is statically reconciled, but the full macOS build and combined regression suite still require execution. Contextual input remains keyboard simulation only; no wearable stream was tested in this merge.
+
+## Replies in the phone's Word Waves game (2026-12-05)
+
+The reply menu is now part of the breathing game on the iPhone's Game tab, with the band or the hold button.
+
+```sh
+cd breathcode && python3 breath_language_server.py      # offline; --live-ai for Ryan's AI (OpenAI, consenting demo participants only)
+cd BreathTalk && swift run breathtalk live               # link the phone, open its Game tab
+curl -s http://127.0.0.1:8765/menu -H 'Content-Type: application/json' -d '{"responses":["Water, please.","Juice, please.","Neither.","Later."]}'
+```
+
+1. **Polling.** `breathtalk live` polls `/state` about once a second while a phone is linked. A fresh menu goes to the phone over the existing link. `--no-replies` turns this off.
+2. **The round.** The phone shows the menu as the next Word Waves round once no word is part-way. Each reply's line is the server's own code (`..`, `.-`, `-.`, `--`).
+3. **Breaths.** Every breath in the round goes phone → Mac → `/symbol`, with a unique event id and `signal_ok` true only while the band is streaming (or on the hold button). The server's answer comes straight back.
+4. **Preview and confirm.** Two breaths make the server's candidate glow, and nothing is said yet. A short third breath confirms; the phone speaks only a reply that both the server and the ball previewed (`ContextSession`). A long breath cancels back to the same replies.
+5. **Resets.** The server owns them: an unsure breath, poor signal, an unassigned code or 20 s without a breath clear the pattern, and the ball goes back to the start. The phone's own step and page timers are off during a reply round.
+6. **Failures.** No server means vocabulary words as before (one note on the Mac). A breath with no answer ends the round and cancels the menu, and is never retried. Losing the Mac ends the round with nothing said. Challenge mode ignores replies.
+
+**Verified:**
+- `swift test`: 248 tests, including reply rounds, the wire messages, and the relay against the real offline Python server.
+- Python: 37 tests.
+- Bridge typecheck, plus an unsigned `xcodebuild` for iOS.
+- An end-to-end run of `breathtalk live --local` with a scripted phone: menu → `..` preview → `.` confirm.
+
+**Not yet:** the real phone on a band. The server's 20 s timeouts may be tight for heart-rate breath detection (up to about 4.5 s lag per breath). If band runs keep expiring, raise `symbol_timeout`/`confirmation_timeout` in `breath_language.py` rather than adding client-side resets.

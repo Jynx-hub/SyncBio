@@ -99,3 +99,5 @@ The cause is the signal. Breaths are counted from the heart-rate response, which
 **Gotcha:** a `breathtalk live` already running holds port 7468. Quit it before `pace`, or the phone links to the wrong one.
 
 **Open:** Steven's take. Then fill in the gate result here, and Phase 2's design follows the decision.
+
+**Keep for Phase 2 (2026-12-05):** Word Waves now takes AI reply rounds (`WaveGame.dealReplies`/`resolveReply`, `BreathTalkEngine.dealReplies`/`resolveReply`, phone `GameModel.reply`). The ride-and-land rewrite must keep that API. A reply round is 4 lanes whose landing has to equal the server's 2-symbol code, so the server still gets one `.`/`-` per breath. See `breathtalk-replies-game.md`.
