@@ -3,3 +3,4 @@ openai
 sounddevice
 scipy
 python-dotenv
+numpy
