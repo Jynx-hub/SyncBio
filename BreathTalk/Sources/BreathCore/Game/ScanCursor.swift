@@ -51,7 +51,11 @@ public struct ScanCursor: Sendable, Equatable {
     public mutating func advance(to now: Double, hold: Bool) {
         guard now > updatedAt else { return }
         if hold {
-            if heldAt == nil { heldAt = updatedAt }
+            if heldAt == nil {
+                // Runs on to `now` first: the hold is only known from here (ticks come often, so it barely matters).
+                advance(to: now, hold: false)
+                heldAt = now
+            }
             updatedAt = now
             return
         }

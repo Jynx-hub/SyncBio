@@ -273,7 +273,7 @@ public final class BreathTalkEngine {
             }
             return [.symbol(symbol, breath)]
         case .game:
-            return [.symbol(symbol, breath)] + play(game.receive(symbol, at: breath.end, deep: isDeep(breath, symbol)))
+            return [.symbol(symbol, breath)] + play(game.receive(symbol, at: breath.end, deep: isDeep(breath, symbol), startedAt: breath.start))
         }
     }
 
