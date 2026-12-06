@@ -179,6 +179,10 @@ struct GameView: View {
             Menu {
                 Toggle("Challenge (score a target word)", isOn: $game.challenge)
                 Toggle("8 words a round (3 breaths)", isOn: $game.eightWords)
+                Toggle("Band starts from last time", isOn: $game.useProfile)
+                if game.useProfile {
+                    Button("Forget last time", role: .destructive) { game.forgetProfile() }
+                }
                 Button("New game") { game.restart() }
             } label: {
                 Image(systemName: "slider.horizontal.3").font(.title3)
@@ -335,7 +339,10 @@ private struct StartGuide: View {
 
     private func headline(depth: Double, forming: Bool, missed: Bool, paced: (inhaling: Bool, scale: Double)) -> String {
         if !streaming { return "Start streaming the band below" }
-        if game.settling { return "The band is settling: breathe normally" }
+        if game.settling {
+            return game.fromLastTime ? "The band is settling (from last time): breathe normally"
+                : "The band is settling: breathe normally"
+        }
         if depth >= 1 { return game.input == .hold ? "Deep enough! Let go and breathe out" : "Deep enough! Now breathe all the way out" }
         if forming { return game.input == .hold ? "Keep holding and breathing in…" : "Keep breathing in, slow and deep…" }
         if missed { return "Almost: make it longer and deeper" }

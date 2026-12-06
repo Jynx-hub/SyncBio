@@ -33,6 +33,15 @@ final class GameModel {
     var eightWords = false {
         didSet { if eightWords != oldValue { restart() } }
     }
+    /// The band starts from the phone's saved profile (last time's noise level) and updates it after a clean warm-up.
+    /// Off by default; changing it starts the band's settle over.
+    var useProfile = PhoneProfile.isEnabled {
+        didSet {
+            guard useProfile != oldValue else { return }
+            PhoneProfile.isEnabled = useProfile
+            restartBand()
+        }
+    }
     /// Buzzes the band when a word is picked (set by the Bridge, which holds the band).
     @ObservationIgnored var buzzBand: () -> Void = {}
     /// Lights and pulses the band once it has settled, to say "start" (set by the Bridge).
@@ -74,6 +83,8 @@ final class GameModel {
     private(set) var startDepth: Double?
     /// The band is still measuring its resting noise, so no breath can start the game yet.
     private(set) var settling = false
+    /// The band started from the phone's saved profile, so its settle is the short one.
+    private(set) var fromLastTime = false
     /// When the game (or reply round) last started, and whether a deep breath did it rather than Go.
     private(set) var startedAt: Date?
     private(set) var startedByBreath = false
@@ -139,15 +150,29 @@ final class GameModel {
         return BreathTalkEngine(config: config, composer: Composer(store: vocabulary), pipeline: pipeline)
     }
 
-    /// A fresh game with the current settings. On the band it keeps the detector, settled or part-way.
-    func restart() {
+    /// Deletes the phone's saved profile and starts the band's settle over from scratch.
+    func forgetProfile() {
+        PhoneProfile.forget()
+        restartBand()
+    }
+
+    /// A new band pipeline, settling from the start with the current profile setting, and a fresh game on it.
+    private func restartBand() {
+        bandPipeline = BreathTalkEngine.makePipeline(config: Self.config(input: .band))
+        profileJudged = false
+        restart(keepingBand: false)
+    }
+
+    /// A fresh game with the current settings. On the band it keeps the detector, settled or part-way, unless
+    /// `keepingBand` is false (a new `bandPipeline` was just made).
+    func restart(keepingBand: Bool = true) {
         // Learn from the sentence in progress before it's dropped (a sentence said twice becomes a phrase).
         engine.composer.endSentence()
         // The reply server still holds any breaths of a reply round; a new game can't pick up where it stood.
         waitingReply = nil
         context = nil
         sentBreath = nil
-        if engineInput == .band { bandPipeline = engine.pipeline }
+        if keepingBand && engineInput == .band { bandPipeline = engine.pipeline }
         engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, store: store,
                                  pipeline: input == .band ? bandPipeline : nil)
         engineInput = input
@@ -372,11 +397,12 @@ final class GameModel {
         held = heldSince.map { now - $0 }
         relaxing = engine.isRelaxing
         let detector = engine.pipeline.detector
+        fromLastTime = (engineInput == .band ? engine.pipeline : bandPipeline).detector.config.prior != nil
         if !profileJudged { profileJudged = PhoneProfile.update(from: engineInput == .band ? engine.pipeline : bandPipeline) }
         // Once Go starts the game, the band keeps settling in the background: the ring shows the game's own timers.
         if engine.isSettling && !game.started {
             let total = detector.effectiveSettleSeconds
-            countdown = Countdown(label: "settling", seconds: total * (1 - detector.settleProgress), total: total)
+            countdown = Countdown(label: fromLastTime ? "from last time" : "settling", seconds: total * (1 - detector.settleProgress), total: total)
         } else if let left = game.stepRemaining(now: engine.now) {
             countdown = Countdown(label: "next breath", seconds: left, total: game.timing.stepTimeout)
         } else if let left = game.refreshRemaining(now: engine.now) {
