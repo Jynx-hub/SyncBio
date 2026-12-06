@@ -237,6 +237,28 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(engine.ball.leaning == .dash)
     }
 
+    @Test func theBallRidesTheTraceBetweenBeats() {
+        var config = gameConfig()
+        config.detector.fixedSigma = 1
+        config.signal = .fixed(.hr)
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        // Resting heart rate, then the start of a deliberate breath's climb, once a second like the band's `hr`.
+        let bpm: (Int) -> Double = { $0 <= 40 ? 70 : 70 + 1.5 * Double($0 - 40) }
+        for second in 0...43 { _ = engine.handle(.sample(.hr(time: Double(second), bpm: bpm(second)))) }
+        var heights = [engine.ball.height]
+        for tick in [43.25, 43.5, 43.75, 44.0] {
+            _ = engine.handle(.tick(tick))
+            heights.append(engine.ball.height)
+        }
+        #expect(zip(heights, heights.dropFirst()).allSatisfy { $0 < $1 }, "it climbs between beats instead of waiting: \(heights)")
+        _ = engine.handle(.sample(.hr(time: 44, bpm: bpm(44))))
+        #expect(engine.ball.height == heights.last, "the next beat doesn't jolt it: it shows the trace a little back, where the points are in")
+        _ = engine.handle(.tick(46))
+        let held = engine.ball.height
+        _ = engine.handle(.tick(47))
+        #expect(held > heights.last! && engine.ball.height == held, "with no new beat it stops at the newest point instead of guessing past it")
+    }
+
     @Test func onlyTheGameCountsBreathsAtTheirPeak() {
         #expect(BreathTalkEngine(config: gameConfig()).pipeline.detector.config.reportAtPeak)
         #expect(!BreathTalkEngine().pipeline.detector.config.reportAtPeak, "Morse's letter gap counts from the breath's end")
