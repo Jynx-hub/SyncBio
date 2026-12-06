@@ -72,7 +72,8 @@ extension BreathTalkEngine {
         }
         switch config.mode {
         case .morse:
-            guard morseEnabled else { return nil }
+            // A hold that began before Morse resumed is dropped like any other breath from then, not taken as undo.
+            guard morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true else { return nil }
             if !decoder.symbols.isEmpty {
                 let code = String(decoder.symbols.map(\.kind.rawValue))
                 clearDecoder()

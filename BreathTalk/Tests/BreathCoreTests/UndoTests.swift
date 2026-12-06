@@ -71,6 +71,19 @@ import Testing
         #expect(engine.decoder.symbols.isEmpty)
     }
 
+    @Test func aHoldFromBeforeMorseResumedIsNotAnUndo() {
+        let engine = engine(.directInput)
+        #expect(engine.setMorseRouting(false))
+        _ = engine.handle(.tick(engine.now + 5))
+        #expect(engine.setMorseRouting(true, notBefore: engine.now))
+        // Begun before the resume: dropped like any breath from then, never an undo.
+        var out = engine.handle(.breath(.direct(start: engine.now - 2, end: engine.now + 8)))
+        #expect(undos(out).isEmpty)
+        // One that starts after it is an undo (with nothing to take back yet).
+        out = engine.handle(.breath(.direct(start: engine.now + 1, end: engine.now + 11)))
+        #expect(undos(out) == [.nothing])
+    }
+
     @Test func theUndoCommandTakesBackALetterOrAWord() throws {
         let composer = Composer(store: InMemoryVocabularyStore())
         _ = composer.handle(.letter("H", alternates: []))

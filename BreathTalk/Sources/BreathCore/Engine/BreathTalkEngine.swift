@@ -112,7 +112,7 @@ public final class BreathTalkEngine {
     /// The contextual demo uses classified symbols without feeding Morse.
     /// Word Waves is a separate engine mode and never enters this routing path.
     public private(set) var morseEnabled = true
-    private var morseNotBefore: Double?
+    private(set) var morseNotBefore: Double?
     public var canSwitchMode: Bool {
         config.mode == .morse && !isPending && !isSettling && decoder.symbols.isEmpty
             && decoder.wordGapRemaining(now: now, holdForPhrase: composer.phraseCandidate != nil) == nil
