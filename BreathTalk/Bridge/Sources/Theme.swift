@@ -1,45 +1,74 @@
 import SwiftUI
 
-/// The look from the Figma "End state — iPhone" boards (docs/ui-combination/end-state): one light palette of soft blue
-/// cards on a pale screen, purple dots and rose dashes for breaths, and flat 1 pt outlined cards. Figma defines a light
-/// mode only, so the app forces light (BridgeApp). Old token names stay as aliases so every call site keeps compiling.
-/// Pure SwiftUI: the typecheck runs against macOS.
+/// The BreathTalk design system from Figma (file BrYNMssD1Aq2T2ki6pXoRX, Day theme): warm paper surfaces, ink text,
+/// a blue **breath** colour for the listening channel (breaths, the primary button, highlights) and an orange **glow**
+/// for the person's own voice (the chosen word, the countdown before speaking, "Ready"). Danger is for emergencies
+/// only. Interface text is Atkinson Hyperlegible Next, spoken words are Literata, codes are Atkinson Hyperlegible Mono
+/// (all bundled in Resources/Fonts; the system font stands in if a font fails to load). The app forces light.
+/// Old token names stay as aliases so every call site keeps compiling. Pure SwiftUI: the typecheck runs against macOS.
 enum Theme {
-    // MARK: Color
+    // MARK: Color (DS names)
 
-    static let bg = Color(themeHex: 0xF8FBFF)
-    static let card = Color(themeHex: 0xFFFFFF)
-    static let cardStrong = Color(themeHex: 0xEDF5FF)
-    static let strokeSubtle = Color(themeHex: 0xDCE7F3)
-    static let strokeStrong = Color(themeHex: 0xB5C9DF)
-    static let textPrimary = Color(themeHex: 0x24344A)
-    static let textSecondary = Color(themeHex: 0x465970)
-    static let textTertiary = Color(themeHex: 0x546880)
-    static let onAccent = Color(themeHex: 0x25304A)
-    static let wordmark = Color(themeHex: 0x446B96)
-    static let accent = Color(themeHex: 0xA6C9EF)
-    static let accentSoft = Color(themeHex: 0xE2F1FF)
-    static let good = Color(themeHex: 0x286451)
-    static let goodSoft = Color(themeHex: 0xDCEEE7)
-    static let danger = Color(themeHex: 0xA12D4A)
-    static let dangerSoft = Color(themeHex: 0xFAD1DB)
-    /// Short breath.
-    static let dot = Color(themeHex: 0x864C86)
-    static let dotSoft = Color(themeHex: 0xECE4F8)
-    /// Long breath.
-    static let dash = Color(themeHex: 0xA44570)
-    static let dashSoft = Color(themeHex: 0xF7D9E7)
-    /// Word Waves lane colours, in lane order.
-    static let wave: [Color] = [Color(themeHex: 0x7556A0), Color(themeHex: 0xA44570),
-                                Color(themeHex: 0x8E4177), Color(themeHex: 0x695C89)]
+    static let surface = Color(themeHex: 0xF4F1EB)
+    static let surfaceRaised = Color(themeHex: 0xFDFCF9)
+    static let surfaceSunken = Color(themeHex: 0xE9E4DB)
+    static let inkColor = Color(themeHex: 0x1B2322)
+    static let inkMutedColor = Color(themeHex: 0x545E5B)
+    static let lineColor = Color(themeHex: 0xD8D1C5)
+    static let lineStrong = Color(themeHex: 0x857F74)
+    /// The listening channel: breaths, the primary button, highlights, links.
+    static let breath = Color(themeHex: 0x2B5788)
+    static let onBreath = Color(themeHex: 0xFFFFFF)
+    static let breathTint = Color(themeHex: 0xDBE5F0)
+    /// The person's own voice: the chosen word, the countdown before speaking, the "ready" cue.
+    static let glow = Color(themeHex: 0xA8501C)
+    static let onGlow = Color(themeHex: 0xFFFFFF)
+    static let glowTint = Color(themeHex: 0xF5E1D2)
+    static let signalGood = Color(themeHex: 0x2B6647)
+    static let signalWeak = Color(themeHex: 0x7A5D00)
+    /// Emergency only (SOS, "No signal"). Never for ordinary errors.
+    static let dangerColor = Color(themeHex: 0xB0261B)
+    static let onDanger = Color(themeHex: 0xFFFFFF)
+    static let focusRing = breath
+    static let shadowCard = Color(themeHex: 0x1B2322, alpha: 0.06)
+
+    // MARK: Color (names the views use)
+
+    static let bg = surface
+    static let card = surfaceRaised
+    static let cardStrong = surfaceSunken
+    static let strokeSubtle = lineColor
+    static let strokeStrong = lineStrong
+    static let textPrimary = inkColor
+    static let textSecondary = inkMutedColor
+    static let textTertiary = inkMutedColor
+    static let onAccent = onBreath
+    static let wordmark = breath
+    static let accent = breath
+    static let accentSoft = breathTint
+    static let good = signalGood
+    static let goodSoft = Color(themeHex: 0xDCEBE2)
+    static let danger = dangerColor
+    static let dangerSoft = Color(themeHex: 0xF6D9D5)
+    /// The chosen word and anything about to be spoken.
+    static let voice = glow
+    static let voiceSoft = glowTint
+    /// Short breath (dot) and long breath (dash) share the breath colour; their shape tells them apart.
+    static let dot = breath
+    static let dotSoft = breathTint
+    static let dash = breath
+    static let dashSoft = breathTint
+    /// Word Waves lane colours, in lane order: breath, glow and two ink tones, so lanes stay apart without hue alone.
+    static let wave: [Color] = [breath, glow, Color(themeHex: 0x2B6647), Color(themeHex: 0x545E5B)]
     /// Ring and progress track.
-    static let track = Color(themeHex: 0x986F94, alpha: 0.35)
-    static let highlight = Color(themeHex: 0xF5DEE9)
-    static let ballFill = Color(themeHex: 0xFFFAFC)
+    static let track = surfaceSunken
+    /// A picked or about-to-be-spoken card.
+    static let highlight = glowTint
+    static let ballFill = surfaceRaised
     /// Always paired with `exclamationmark.triangle.fill`, never color alone.
-    static let warning = Color(themeHex: 0xB7791F)
-    /// The one shadow in the design, for floating overlays only.
-    static let overlayShadow = Color(themeHex: 0x24344A, alpha: 0.06)
+    static let warning = signalWeak
+    /// The DS card shadow, for floating overlays.
+    static let overlayShadow = shadowCard
 
     // Old names, kept so every call site compiles.
     static let ink = textPrimary
@@ -49,7 +78,7 @@ enum Theme {
     static let line = strokeSubtle
     static let hairline = strokeSubtle
     static let borderCrossed = strokeSubtle
-    static let disabled = strokeSubtle
+    static let disabled = surfaceSunken
     static let textCrossed = textTertiary
     static let fillReading = accentSoft
     static let fillReadingCell = accentSoft
@@ -58,38 +87,38 @@ enum Theme {
 
     // MARK: Type
 
-    /// The Figma text styles: font plus tracking (Figma stores tracking as a percent of size; these are points).
-    /// Manrope → SF Rounded, Inter → SF.
+    static let uiFamily = "Atkinson Hyperlegible Next"
+    static let voiceFamily = "Literata"
+    static let monoFamily = "Atkinson Hyperlegible Mono"
+
+    /// The DS text styles (Interface, Voice and Code groups), mapped onto the names the views already use.
     enum TextStyle {
         case displayLarge, displayComposer, numericRing, title
         case headline, body, subheadStrong, callout, footnote, caption, overline
+        /// Voice: the person's words.
+        case voiceXL, voiceLarge, voiceMedium
 
         var font: SwiftUI.Font {
             switch self {
-            case .displayLarge: .system(size: 34, weight: .bold, design: .rounded)
-            case .displayComposer: .system(size: 30, weight: .semibold, design: .rounded)
-            case .numericRing: .system(size: 28, weight: .semibold, design: .rounded).monospacedDigit()
-            case .title: .system(size: 24, weight: .bold, design: .rounded)
-            case .headline: .system(size: 17, weight: .semibold)
-            case .body: .system(size: 17)
-            case .subheadStrong: .system(size: 15, weight: .semibold)
-            case .callout: .system(size: 15)
-            case .footnote: .system(size: 13)
-            case .caption: .system(size: 12, weight: .medium)
-            case .overline: .system(size: 11, weight: .semibold)
+            case .voiceXL: .custom(Theme.voiceFamily, size: 48, relativeTo: .largeTitle).weight(.medium)
+            case .voiceLarge, .displayLarge: .custom(Theme.voiceFamily, size: 32, relativeTo: .largeTitle).weight(.medium)
+            case .voiceMedium, .displayComposer: .custom(Theme.voiceFamily, size: 24, relativeTo: .title2)
+            case .numericRing: .custom(Theme.monoFamily, size: 28, relativeTo: .title).weight(.bold).monospacedDigit()
+            case .title: .custom(Theme.uiFamily, size: 28, relativeTo: .title).weight(.bold)
+            case .headline: .custom(Theme.uiFamily, size: 20, relativeTo: .headline).weight(.bold)
+            case .body: .custom(Theme.uiFamily, size: 18, relativeTo: .body)
+            case .subheadStrong: .custom(Theme.uiFamily, size: 16, relativeTo: .subheadline).weight(.bold)
+            case .callout: .custom(Theme.uiFamily, size: 16, relativeTo: .callout)
+            case .footnote: .custom(Theme.uiFamily, size: 14, relativeTo: .footnote)
+            case .caption: .custom(Theme.uiFamily, size: 14, relativeTo: .caption)
+            case .overline: .custom(Theme.uiFamily, size: 15, relativeTo: .caption).weight(.bold)
             }
         }
 
         var tracking: CGFloat {
             switch self {
-            case .displayLarge: -1.02
-            case .displayComposer: -0.6
-            case .numericRing: -0.56
-            case .title: -0.48
-            case .headline, .body: -0.068
-            case .subheadStrong, .callout: -0.03
-            case .footnote, .caption: 0
-            case .overline: 0.66
+            case .overline: 1
+            default: 0
             }
         }
     }
@@ -106,91 +135,119 @@ enum Theme {
         static let footnote = TextStyle.footnote.font
         static let caption = TextStyle.caption.font
         static let overline = TextStyle.overline.font
+        static let voiceXL = TextStyle.voiceXL.font
+        static let voiceLarge = TextStyle.voiceLarge.font
+        static let voiceMedium = TextStyle.voiceMedium.font
+        /// Code: B/H beat letters, link codes.
+        static let code = SwiftUI.Font.custom(Theme.monoFamily, size: 15, relativeTo: .body).weight(.bold)
+        static let codeLarge = SwiftUI.Font.custom(Theme.monoFamily, size: 28, relativeTo: .title).weight(.bold)
+        /// An SF Symbol sized to sit beside body text.
+        static let icon = SwiftUI.Font.system(size: 20, weight: .semibold)
+        static let iconLarge = SwiftUI.Font.system(size: 24, weight: .semibold)
 
         // Old names, kept as aliases.
-        static let screenTitle = displayLarge
+        static let screenTitle = title
         static let status = body
         static let statusLine = callout
-        static let transcript = headline
-        static let replyText = headline
-        static let optionWord = headline
-        static let optionWordCompact = subheadStrong
-        static let button = headline
-        static let primaryButton = headline
+        static let transcript = body
+        static let replyText = voiceMedium
+        static let optionWord = voiceMedium
+        static let optionWordCompact = SwiftUI.Font.custom(Theme.voiceFamily, size: 20, relativeTo: .title3)
+        static let button = subheadStrong
+        static let primaryButton = SwiftUI.Font.custom(Theme.uiFamily, size: 20, relativeTo: .headline).weight(.bold)
         static let ringNumber = numericRing
         static let ringLabel = caption
         static let sectionLabel = overline
-        static let tag = overline
-        static let pacedWord = displayLarge
-        static let cellBig = SwiftUI.Font.system(size: 19, weight: .bold, design: .rounded)
-        static let cellSmall = caption
-        static let chip = subheadStrong
-        static let chipCompact = caption
+        static let tag = SwiftUI.Font.custom(Theme.uiFamily, size: 12, relativeTo: .caption2).weight(.bold)
+        static let pacedWord = voiceLarge
+        static let cellBig = code
+        static let cellSmall = SwiftUI.Font.custom(Theme.monoFamily, size: 12, relativeTo: .caption).weight(.bold)
+        static let chip = code
+        static let chipCompact = cellSmall
         static let capsule = subheadStrong
     }
 
-    // MARK: Spacing
+    // MARK: Spacing (DS space-1…8: 4, 8, 12, 16, 24, 32, 48, 64)
 
     enum Space {
-        static let screenH: CGFloat = 20
-        static let cardInset: CGFloat = 16
-        static let cardPad: CGFloat = 16
-        static let rowGap: CGFloat = 8
-        static let rowGapCompact: CGFloat = 5
-        static let stripGap: CGFloat = 8
-        static let stack: CGFloat = 12
+        static let s1: CGFloat = 4
+        static let s2: CGFloat = 8
+        static let s3: CGFloat = 12
+        static let s4: CGFloat = 16
+        static let s5: CGFloat = 24
+        static let s6: CGFloat = 32
+        static let s7: CGFloat = 48
+        static let s8: CGFloat = 64
+
+        static let screenH: CGFloat = s5
+        static let cardInset: CGFloat = s4
+        static let cardPad: CGFloat = s4
+        static let rowGap: CGFloat = s2
+        static let rowGapCompact: CGFloat = s1
+        static let stripGap: CGFloat = s2
+        static let stack: CGFloat = s3
+        static let section: CGFloat = s6
     }
 
     // MARK: Sizes
 
     enum Size {
-        static let pill: CGFloat = 56
-        static let pillCompact: CGFloat = 44
-        static let replyCard: CGFloat = 60
+        /// DS: 48 is the minimum hit target, 64 a bedside button.
+        static let hitTarget: CGFloat = 48
+        static let bedside: CGFloat = 64
+        static let pill: CGFloat = bedside
+        static let pillCompact: CGFloat = hitTarget
+        static let replyCard: CGFloat = 64
         static let phraseCard: CGFloat = 80
         static let codeSlot: CGFloat = 66
         static let badgeDot: CGFloat = 8
         static let iconCircle: CGFloat = 48
         static let checkCircle: CGFloat = 24
-        static let segment: CGFloat = 4
+        static let segment: CGFloat = 6
 
         static let ring: CGFloat = 96
         static let menuButton: CGFloat = 44
         static let cellHeight: CGFloat = 64
         static let cellHeightCompact: CGFloat = 52
-        static let rowHeight: CGFloat = 56
-        static let rowHeightCompact: CGFloat = 40
-        static let chip: CGFloat = 30
+        static let rowHeight: CGFloat = 64
+        static let rowHeightCompact: CGFloat = 48
+        static let chip: CGFloat = 28
         static let chipCompact: CGFloat = 24
-        static let footerButton: CGFloat = pillCompact
-        static let primaryButton: CGFloat = pill
-        static let recordButton: CGFloat = 60
-        static let pacedCircle: CGFloat = 170
+        static let footerButton: CGFloat = hitTarget
+        static let primaryButton: CGFloat = bedside
+        static let holdButton: CGFloat = 76
+        static let recordButton: CGFloat = 64
+        static let pacedCircle: CGFloat = 200
         static let progressBar: CGFloat = 6
+        static let statusRow: CGFloat = 36
     }
 
-    // MARK: Radii
+    // MARK: Radii (DS radius-sm 6, md 14, lg 24, pill)
 
     enum Radius {
-        static let card: CGFloat = 22
-        static let panel: CGFloat = 28
-        static let replyCard: CGFloat = 18
-        static let phraseCard: CGFloat = 18
-        static let wordChip: CGFloat = 14
-        static let suggestion: CGFloat = 16
-        static let highlightCard: CGFloat = 20
-        static let bubble: CGFloat = 20
-        static let bubbleTail: CGFloat = 6
-        static let segment: CGFloat = 2
+        static let sm: CGFloat = 6
+        static let md: CGFloat = 14
+        static let lg: CGFloat = 24
 
-        static let overlay: CGFloat = 24
-        static let row: CGFloat = 14
-        static let rowCompact: CGFloat = 10
-        static let cell: CGFloat = 12
+        static let card: CGFloat = lg
+        static let panel: CGFloat = lg
+        static let replyCard: CGFloat = lg
+        static let phraseCard: CGFloat = lg
+        static let wordChip: CGFloat = md
+        static let suggestion: CGFloat = md
+        static let highlightCard: CGFloat = lg
+        static let bubble: CGFloat = lg
+        static let bubbleTail: CGFloat = sm
+        static let segment: CGFloat = 3
+
+        static let overlay: CGFloat = lg
+        static let row: CGFloat = lg
+        static let rowCompact: CGFloat = md
+        static let cell: CGFloat = md
         static let chip: CGFloat = 8
-        static let button: CGFloat = 28
-        static let primary: CGFloat = 28
-        static let tag: CGFloat = 6
+        static let button: CGFloat = md
+        static let primary: CGFloat = 18
+        static let tag: CGFloat = sm
     }
 
     // MARK: Strokes
@@ -200,6 +257,7 @@ enum Theme {
         static let selected: CGFloat = 1.5
         static let heavy: CGFloat = 2
         static let overlayBorder: CGFloat = 2
+        static let focus: CGFloat = 3
     }
 }
 
@@ -344,37 +402,129 @@ struct SignalBadge: View {
 
     var body: some View {
         let color: Color = switch level {
-        case .good: Theme.good
-        case .warn: Theme.warning
+        case .good: Theme.signalGood
+        case .warn: Theme.signalWeak
         case .bad: Theme.danger
-        case .idle: Theme.textTertiary
+        case .idle: Theme.textSecondary
         }
+        let bars: Double = switch level { case .good: 1; case .warn: 0.66; case .bad: 0.2; case .idle: 0 }
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: Theme.Size.badgeDot, height: Theme.Size.badgeDot)
-            if level == .warn || level == .bad {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(color)
-            }
+            Image(systemName: level == .warn ? "exclamationmark.triangle.fill" : "cellularbars", variableValue: bars)
+                .font(.system(size: 14, weight: .semibold))
+                .accessibilityHidden(true)
             Text(text)
-                .themeType(.caption)
-                .foregroundStyle(Theme.textPrimary)
+                .themeType(.subheadStrong)
                 .lineLimit(1)
                 .fixedSize()
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 12)
-        .padding(.vertical, 6)
-        .background(Theme.card, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
+        .foregroundStyle(color)
+        .frame(minHeight: Theme.Size.statusRow)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
+        .accessibilityIdentifier("signalBadge")
+    }
+}
+
+/// The DS BreathPrompt pill: what to do with your breath right now. Ready is glow (your turn to speak), Breathe is the
+/// breath fill, Exhale is the breath tint, Not sure is outlined in the weak-signal colour. Always a word, never colour alone.
+struct BreathPrompt: View {
+    enum Kind { case ready, breathe, exhale, unsure, idle }
+
+    let text: String
+    var kind: Kind = .breathe
+
+    var body: some View {
+        let (fill, fg, stroke): (Color, Color, Color?) = switch kind {
+        case .ready: (Theme.glow, Theme.onGlow, nil)
+        case .breathe: (Theme.breath, Theme.onBreath, nil)
+        case .exhale: (Theme.breathTint, Theme.breath, Theme.breath)
+        case .unsure: (Theme.surfaceRaised, Theme.signalWeak, Theme.signalWeak)
+        case .idle: (Theme.surfaceSunken, Theme.textSecondary, nil)
+        }
+        HStack(spacing: 8) {
+            Circle().fill(kind == .ready || kind == .breathe ? Theme.onBreath : fg).frame(width: 10, height: 10)
+            Text(text).themeType(.subheadStrong).lineLimit(1).fixedSize()
+        }
+        .foregroundStyle(fg)
+        .padding(.horizontal, Theme.Space.s4)
+        .frame(height: Theme.Size.statusRow)
+        .background(fill, in: Capsule())
+        .overlay { if let stroke { Capsule().strokeBorder(stroke, lineWidth: Theme.Stroke.selected) } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityIdentifier("breathPrompt")
+    }
+}
+
+/// The DS status row at the top of every tab: signal on the left, an optional prompt or action on the right.
+struct StatusRow<Trailing: View>: View {
+    let band: StatusLine.Band
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            SignalBadge(text: band.badgeText, level: band.level)
+            Spacer(minLength: 0)
+            trailing
+        }
+        .frame(minHeight: Theme.Size.statusRow)
+    }
+}
+
+extension StatusRow where Trailing == EmptyView {
+    init(band: StatusLine.Band) { self.init(band: band) { EmptyView() } }
+}
+
+/// The DS Banner: a rest/caution note (weak-signal outline), a plain problem (line-strong outline) or the SOS (danger
+/// fill). Icon plus title plus one line; an optional trailing action.
+struct Banner<Action: View>: View {
+    enum Kind { case caution, problem, sos }
+
+    let kind: Kind
+    let title: String
+    var message: String?
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+        HStack(alignment: .top, spacing: Theme.Space.s3) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(Theme.Font.icon)
+                .foregroundStyle(kind == .sos ? Theme.onDanger : kind == .caution ? Theme.signalWeak : Theme.textSecondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).themeType(.subheadStrong)
+                    .foregroundStyle(kind == .sos ? Theme.onDanger : Theme.textPrimary)
+                if let message {
+                    Text(message).themeType(.footnote)
+                        .foregroundStyle(kind == .sos ? Theme.onDanger : Theme.textSecondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .padding(.vertical, Theme.Space.s4)
+        .padding(.horizontal, Theme.Space.s5 - 4)
+        .background(kind == .sos ? Theme.danger : Theme.surfaceRaised, in: shape)
+        .overlay {
+            if kind != .sos {
+                shape.strokeBorder(kind == .caution ? Theme.signalWeak : Theme.lineStrong, lineWidth: Theme.Stroke.heavy)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension Banner where Action == EmptyView {
+    init(kind: Kind, title: String, message: String? = nil) {
+        self.init(kind: kind, title: title, message: message) { EmptyView() }
     }
 }
 
 // MARK: - Status line
 
-/// One line under the screen header: a small glyph plus 15 pt text. Never shows health readings.
+/// One line under the screen header: a small glyph plus 16 pt text. Never shows health readings.
 struct StatusLine: View {
     let glyph: String
     let text: String
@@ -399,14 +549,13 @@ struct StatusLine: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: glyph)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(text)
                 .themeType(.callout)
                 .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -432,26 +581,25 @@ struct StatusLine: View {
 
         var text: String {
             switch self {
-            case .notConnected: "Pair and connect the band on the Bridge tab first."
-            case .notStreaming: "Start streaming the band below"
-            case .settling: "Band connected · settling…"
-            case .reading: "Band connected · reading breaths"
+            case .notConnected: "Connect the band on the Bridge tab first."
+            case .notStreaming: "The band is paired but not reading breaths yet."
+            case .settling: "Settling. Stay still for a few seconds."
+            case .reading: "Reading your breaths."
             case .warning(let warning): warning
-            case .lowConfidence(let percent): "Last breath was hard to read (\(percent)% sure): snug the band"
-            case .offWrist: "Not on the wrist"
+            case .lowConfidence: "That breath was hard to read. Snug the band and hold still."
+            case .offWrist: "The band isn’t on the wrist."
             }
         }
 
-        /// The short word for a `SignalBadge`.
+        /// The short word for a `SignalBadge` (DS: Clear · Weak — hold still · No signal).
         var badgeText: String {
             switch self {
-            case .notConnected: "Not connected"
-            case .notStreaming: "Not streaming"
+            case .notConnected: "No band"
+            case .notStreaming: "Not reading"
             case .settling: "Settling"
-            case .reading: "Reading breaths"
-            case .warning: "Check the band"
-            case .lowConfidence: "Hard to read"
-            case .offWrist: "Off wrist"
+            case .reading: "Clear"
+            case .warning, .lowConfidence: "Weak — hold still"
+            case .offWrist: "No signal"
             }
         }
 
@@ -497,36 +645,37 @@ private struct ThemeCard: ViewModifier {
         content
             .padding(Theme.Space.cardPad)
             .background(Theme.card, in: shape)
-            .overlay(shape.strokeBorder(heavy ? Theme.accent : Theme.strokeSubtle,
-                                        lineWidth: heavy ? Theme.Stroke.selected : Theme.Stroke.hairline))
+            .overlay { if heavy { shape.strokeBorder(Theme.accent, lineWidth: Theme.Stroke.selected) } }
+            .shadow(color: Theme.shadowCard, radius: 1, y: 1)
+            .shadow(color: Theme.shadowCard, radius: 8, y: 4)
     }
 }
 
 extension View {
-    /// Flat white card: radius 22, 1 pt subtle border, 16 padding. `heavy` (a reply round) gives a 1.5 pt accent border.
+    /// DS card: surface-raised, radius 24, the DS card shadow, 16 padding. `heavy` adds a 1.5 pt breath border.
     func themeCard(heavy: Bool = false) -> some View {
         modifier(ThemeCard(radius: Theme.Radius.card, heavy: heavy))
     }
 
-    /// The Word Waves panel: a card at radius 28.
+    /// The Word Waves panel: the same card.
     func themePanel(heavy: Bool = false) -> some View {
         modifier(ThemeCard(radius: Theme.Radius.panel, heavy: heavy))
     }
 
-    /// Pink highlight card (summary stats, banners).
+    /// The voice card: glow tint with a glow border, for what was (or is about to be) spoken.
     func highlightCard() -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.highlightCard, style: .continuous)
         return padding(Theme.Space.cardPad)
-            .background(Theme.highlight, in: shape)
-            .overlay(shape.strokeBorder(Theme.card.opacity(0.6), lineWidth: Theme.Stroke.hairline))
+            .background(Theme.glowTint, in: shape)
+            .overlay(shape.strokeBorder(Theme.glow, lineWidth: Theme.Stroke.selected))
     }
 
-    /// The pale screen background behind everything, edge to edge.
+    /// The warm paper behind everything, edge to edge.
     func themeScreen() -> some View {
         background(Theme.bg.ignoresSafeArea())
     }
 
-    /// The only shadow in the design, for floating overlays.
+    /// The DS card shadow, for floating overlays.
     func overlayShadow() -> some View {
         shadow(color: Theme.overlayShadow, radius: 12, y: 4)
     }
@@ -534,8 +683,8 @@ extension View {
 
 // MARK: - Buttons
 
-/// Secondary pill: soft blue fill, 1 pt subtle border. Destructive reads red. Disabled keeps its label but goes dashed
-/// with 40% text (VoiceOver still says "dimmed").
+/// DS Secondary button: surface-raised, 1.5 pt line-strong border, radius 14. Pressed fills breath tint. Disabled goes
+/// sunken with muted text (VoiceOver still says "dimmed"). Danger is emergency-only, so destructive roles stay ink.
 struct OutlineButtonStyle: ButtonStyle {
     var height: CGFloat = Theme.Size.footerButton
 
@@ -549,52 +698,66 @@ struct OutlineButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
-            let shape = Capsule()
-            let text = configuration.role == .destructive ? Theme.danger : Theme.textPrimary
+            let shape = RoundedRectangle(cornerRadius: height >= Theme.Size.bedside ? Theme.Radius.primary : Theme.Radius.button,
+                                         style: .continuous)
             configuration.label
-                .themeType(height >= 52 ? .headline : .subheadStrong)
-                .foregroundStyle(text.opacity(isEnabled ? 1 : 0.4))
+                .themeType(.subheadStrong)
+                .foregroundStyle(isEnabled ? Theme.textPrimary : Theme.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Theme.Space.s4)
                 .frame(maxWidth: .infinity, minHeight: height)
-                .background(isEnabled ? (configuration.isPressed ? Theme.accentSoft : Theme.cardStrong) : Theme.card,
+                .background(isEnabled ? (configuration.isPressed ? Theme.breathTint : Theme.surfaceRaised) : Theme.surfaceSunken,
                             in: shape)
-                .overlay(
-                    shape.strokeBorder(isEnabled ? Theme.strokeSubtle : Theme.strokeStrong,
-                                       style: StrokeStyle(lineWidth: Theme.Stroke.hairline, dash: isEnabled ? [] : [5, 4]))
-                )
+                .overlay { if isEnabled { shape.strokeBorder(Theme.lineStrong, lineWidth: Theme.Stroke.selected) } }
                 .contentShape(shape)
         }
     }
 }
 
-/// The main pill: accent fill, headline text in `onAccent`. Pressed = 85%, disabled = 45% opacity.
+/// DS Primary button, Bedside size by default: breath fill, white bold label, radius 18. Pressed darkens, disabled goes
+/// sunken with muted text.
 struct PrimaryButtonStyle: ButtonStyle {
     var height: CGFloat = Theme.Size.primaryButton
+    /// The Speak variant (glow): for the action that says something out loud.
+    var speak = false
 
     func makeBody(configuration: Configuration) -> some View {
-        PrimaryButton(configuration: configuration, height: height)
+        PrimaryButton(configuration: configuration, height: height, speak: speak)
     }
 
     private struct PrimaryButton: View {
         let configuration: ButtonStyleConfiguration
         let height: CGFloat
+        let speak: Bool
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
-            let shape = Capsule()
+            let shape = RoundedRectangle(cornerRadius: height >= Theme.Size.bedside ? Theme.Radius.primary : Theme.Radius.button,
+                                         style: .continuous)
             configuration.label
-                .themeType(.headline)
-                .foregroundStyle(Theme.onAccent)
+                .font(height >= Theme.Size.bedside ? Theme.Font.primaryButton : Theme.Font.subheadStrong)
+                .foregroundStyle(isEnabled ? Theme.onBreath : Theme.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Theme.Space.s5)
                 .frame(maxWidth: .infinity, minHeight: height)
-                .background(Theme.accent, in: shape)
-                .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
+                .background(isEnabled ? (speak ? Theme.glow : Theme.breath) : Theme.surfaceSunken, in: shape)
+                .overlay(Color.black.opacity(configuration.isPressed ? 0.15 : 0), in: shape)
                 .contentShape(shape)
         }
+    }
+}
+
+/// DS quiet button: breath-coloured text, no fill, 44 pt tall. For rare actions and the tap fallback.
+struct QuietButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .themeType(.subheadStrong)
+            .foregroundStyle(Theme.breath)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .frame(minHeight: Theme.Size.menuButton)
+            .contentShape(Rectangle())
     }
 }
 

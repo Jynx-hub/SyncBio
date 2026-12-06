@@ -38,6 +38,9 @@ targets:
     platform: iOS
     sources:
       - Sources
+      # The design system's fonts (OFL): Atkinson Hyperlegible Next and Mono, and Literata. Registered via UIAppFonts.
+      - path: Resources
+        buildPhase: resources
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig
@@ -68,6 +71,10 @@ targets:
         # Keeps the band connected while the phone is locked.
         UIBackgroundModes:
           - bluetooth-central
+        UIAppFonts:
+          - AtkinsonHyperlegibleNext-wght.ttf
+          - AtkinsonHyperlegibleMono-wght.ttf
+          - Literata-opsz-wght.ttf
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
