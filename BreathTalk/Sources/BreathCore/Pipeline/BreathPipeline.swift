@@ -44,6 +44,17 @@ public struct BreathPipeline: Sendable {
 
     public var isPending: Bool { detector.isPending }
 
+    /// Calibration: don't wait on the start gate, and finish the quiet start in `seconds` (typically 20). Does nothing
+    /// once σ is already known, so a warm band is left as it is.
+    public mutating func prepareShortCalibrationSettle(seconds: Double = 20) {
+        guard detector.sigma == nil else { return }
+        detector.config.settleSeconds = seconds
+        watch.config.startGate = false
+    }
+
+    /// Adopts the best σ already in hand (`BreathEventDetector.acceptBestSigma`).
+    public mutating func acceptBestSigma() -> Bool { detector.acceptBestSigma() }
+
     /// Switches the detector's early peak confirmation (`BreathEventDetector.earlyConfirm`).
     public mutating func setEarlyConfirm(_ on: Bool) { detector.earlyConfirm = on }
 

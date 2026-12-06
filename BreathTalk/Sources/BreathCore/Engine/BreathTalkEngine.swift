@@ -126,6 +126,14 @@ public final class BreathTalkEngine {
                               fusion: config.fusion)
     }
 
+    /// Calibration on a pipeline that is still settling: skip the start gate and aim to finish in about 20 s.
+    public func prepareShortCalibrationSettle(seconds: Double = 20) {
+        pipeline.prepareShortCalibrationSettle(seconds: seconds)
+    }
+
+    /// Adopts the best σ already in hand so calibration can leave the settle instead of hanging.
+    public func acceptBestSettle() -> Bool { pipeline.acceptBestSigma() }
+
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
 
     /// The contextual demo uses classified symbols without feeding Morse.

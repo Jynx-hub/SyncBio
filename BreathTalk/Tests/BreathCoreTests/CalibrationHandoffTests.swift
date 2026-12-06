@@ -109,12 +109,12 @@ import Testing
         }
         let measuring = engine { band(&$0); CrossOffOptions.applyCalibration(to: &$0) }
 
-        // Settle until 40 s (the baseline fills), normal for 20 s, then three 12 s big windows with 20 s rests.
+        // Settle until 20 s (under the 30 s cap), normal for 20 s, then three 12 s big windows with 20 s rests.
         var session = BigBreathCalibrationSession(timing: .init(bigWindowSeconds: 12, restSeconds: 20))
-        let bigs = [61.0, 93, 125].map { Bump(riseAt: $0, height: 15, exhale: 20) }
+        let bigs = [41.0, 73, 105].map { Bump(riseAt: $0, height: 15, exhale: 20) }
         var beat = 0.5
-        feed(measuring, from: 0, to: 160, beat: &beat, bigs) { t, out in
-            session.update(now: t, settling: t < 40, outputs: out, formingPeak: measuring.crossOffFormingPeak)
+        feed(measuring, from: 0, to: 130, beat: &beat, bigs) { t, out in
+            session.update(now: t, settling: t < 20, outputs: out, formingPeak: measuring.crossOffFormingPeak)
         }
         #expect(!measuring.game.started)
         guard case .done(let result) = session.phase else {
@@ -129,10 +129,10 @@ import Testing
         let playing = engine({ crossOff(minPeak: nil)(&$0); CrossOffOptions.applyPhoneCrossOff(to: &$0, minPeak: result.minPeak); band(&$0) },
                              pipeline: measuring.pipeline)
         #expect(playing.config.crossOffMinPeak == result.minPeak)
-        let breaths = [Bump(riseAt: 163, height: 15, exhale: 6), Bump(riseAt: 176, height: 15, exhale: 6)]
+        let breaths = [Bump(riseAt: 133, height: 15, exhale: 6), Bump(riseAt: 146, height: 15, exhale: 6)]
         var started = false, anySmall = false
         var firstRound: [CrossOffVerdict]?
-        feed(playing, from: 160, to: 200, beat: &beat, breaths) { _, out in
+        feed(playing, from: 130, to: 170, beat: &beat, breaths) { _, out in
             if out.contains(where: { if case .game(.started) = $0 { true } else { false } }) { started = true }
             if small(out) { anySmall = true }
             if firstRound == nil, playing.game.verdicts.contains(where: { $0.beat == 1 }) { firstRound = playing.game.verdicts }

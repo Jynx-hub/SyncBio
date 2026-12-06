@@ -21,6 +21,8 @@ public enum BigBreathCalibration {
         case tooFewBigBreaths(found: Int)
         case poorSeparation(normal: Double, big: Double)
         case outsideRange(threshold: Double)
+        /// The quiet start never produced a baseline (the cap was reached with no σ to adopt).
+        case unsettled
 
         public var text: String {
             switch self {
@@ -31,6 +33,8 @@ public enum BigBreathCalibration {
                     + "make each big breath deeper and longer"
             case .outsideRange(let threshold):
                 "the level found (\(Self.sigma(threshold))) doesn't sit between normal and big breaths"
+            case .unsettled:
+                "hold still, signal too noisy"
             }
         }
 
@@ -93,14 +97,17 @@ public struct BigBreathCalibrationSession: Sendable {
         public var restSeconds: Double
         /// How long a big window stays open past its end for a breath still forming to report its peak.
         public var formingGrace: Double
+        /// Give up waiting for a baseline after this many seconds on the session clock, so a noisy start can't hang.
+        public var maxSettleSeconds: Double
 
         public init(normalSeconds: Double = 20, bigWindowSeconds: Double = 8, bigCount: Int = 3, restSeconds: Double = 4,
-                    formingGrace: Double = 4) {
+                    formingGrace: Double = 4, maxSettleSeconds: Double = 30) {
             self.normalSeconds = normalSeconds
             self.bigWindowSeconds = bigWindowSeconds
             self.bigCount = bigCount
             self.restSeconds = restSeconds
             self.formingGrace = formingGrace
+            self.maxSettleSeconds = maxSettleSeconds
         }
     }
 
@@ -169,9 +176,17 @@ public struct BigBreathCalibrationSession: Sendable {
         if case .settling = phase {
             if settleStartedAt == nil { settleStartedAt = now }
             settleElapsed = max(0, now - (settleStartedAt ?? now))
-            guard !settling else { return }
-            phaseEnd = now + timing.normalSeconds
-            phase = .normal(remaining: timing.normalSeconds)
+            if !settling {
+                phaseEnd = now + timing.normalSeconds
+                phase = .normal(remaining: timing.normalSeconds)
+            } else if settleElapsed >= timing.maxSettleSeconds {
+                phase = .done(BigBreathCalibration.Result(
+                    normalLevel: BigBreathCalibration.normalFloor, bigLevel: nil,
+                    minPeak: CrossOffOptions.defaultMinPeak, failure: .unsettled))
+                return
+            } else {
+                return
+            }
         }
         let peaks = outputs.compactMap { output -> Double? in
             if case .signal(.smallBreath(let peak, _)) = output { peak } else { nil }
