@@ -24,6 +24,19 @@ public struct ConversationPick: Codable, Sendable, Equatable {
     public let text: String
     public let source: String
     public let via: String
+
+    public init(slot: Int, code: String, text: String, source: String, via: String) {
+        self.slot = slot
+        self.code = code
+        self.text = text
+        self.source = source
+        self.via = via
+    }
+
+    /// `card`, picked `via` breath or tap.
+    public init(_ card: ConversationCard, via: String) {
+        self.init(slot: card.slot, code: card.code, text: card.text, source: card.source, via: via)
+    }
 }
 
 /// The reply server's answer to `POST /hear`, `GET /conversation` and `POST /pick` (breathcode/conversation_server.py).

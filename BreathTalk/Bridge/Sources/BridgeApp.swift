@@ -23,6 +23,9 @@ struct BridgeApp: App {
                 GameView(game: model.game, bridge: model)
                     .tabItem { Label("Game", systemImage: "wind") }
                     .tag("game")
+                ConversationView(model: model.conversation, macConnected: model.macConnected)
+                    .tabItem { Label("Conversation", systemImage: "bubble.left.and.bubble.right") }
+                    .tag("conversation")
             }
                 // The SDK wants its session checked on launch and every return (7.0.0); the Mac logs every change.
                 .onChange(of: scenePhase, initial: true) { _, phase in
