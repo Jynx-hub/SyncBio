@@ -1,113 +1,163 @@
 import SwiftUI
 import BreathLink
 
-/// What the Mac is spelling: the word, the dots and dashes of the letter being breathed, and what's been said.
-struct TalkSection: View {
+/// What the Mac is saying: the word being spelled (or the last thing spoken) in the voice face, with the dots and
+/// dashes of the letter being breathed under it.
+struct SayingCard: View {
     let screen: ScreenState?
-    /// The phrase about to be said has a board card, and the board shows its banner; otherwise (a learned phrase) this
-    /// does.
+    /// The phrase about to be said has a board card, and the board shows its countdown; otherwise (a learned phrase)
+    /// this does.
     let onBoard: Bool
 
     var body: some View {
-        Section("Talk") {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+            SectionLabel("Saying")
             if let screen {
-                HStack(alignment: .center, spacing: 12) {
-                    Text(screen.word.isEmpty ? "–" : screen.word)
-                        .themeType(.title)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    MorseCode(screen.symbols, size: .m)
+                Text(Self.headline(screen))
+                    .themeType(.voiceLarge)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityIdentifier("bridge.saying")
+                HStack(spacing: Theme.Space.s3) {
+                    PhraseCode(code: screen.symbols, tint: Theme.breath)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(Morse.glyphs(screen.symbols))
                         .accessibilityHidden(screen.symbols.isEmpty)
-                    Spacer()
-                    Label(screen.ready ? "Ready" : "Breathing in…", systemImage: screen.ready ? "checkmark.circle" : "wind")
-                        .foregroundStyle(screen.ready ? Theme.textPrimary : Theme.textSecondary)
-                        .themeType(.callout)
+                    Spacer(minLength: Theme.Space.s2)
+                    Text(Self.status(screen))
+                        .themeType(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, Theme.Space.s4)
+                .frame(minHeight: Theme.Size.hitTarget + Theme.Space.s3)
+                .background(Theme.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
+                .accessibilityElement(children: .combine)
+                if !screen.said.isEmpty {
+                    Text("Said: \(screen.said.joined(separator: " · "))")
+                        .themeType(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 if let signal = screen.signal {
-                    WarningLabel(text: signal)
-                }
-                if !screen.said.isEmpty {
-                    LabeledContent("Said", value: screen.said.joined(separator: " · "))
+                    Banner(kind: .caution, title: signal)
                 }
                 if !onBoard, let shortcut = screen.phrase, let speaksIn = screen.speaksIn {
-                    SpeakingSoonBanner(title: screen.phraseText ?? shortcut,
-                                       line: "\(shortcut) → “\(screen.phraseText ?? shortcut)” in \(speaksIn) s",
-                                       caption: PhraseBoardSection.caption(screen),
-                                       seconds: speaksIn, from: speaksIn)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                }
-                if let spoken = screen.spoken {
-                    LabeledContent("Spoke", value: "“\(spoken)”")
+                    let text = screen.phraseText ?? shortcut
+                    VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                        Text(text)
+                            .themeType(.voiceMedium)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("\(shortcut) · speaking in \(speaksIn) s · \(PhraseBoard.caption(screen))")
+                            .themeType(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .highlightCard()
+                    .accessibilityElement(children: .combine)
                 }
             } else {
-                Text("Waiting for the Mac…").foregroundStyle(Theme.textSecondary)
+                Text("Waiting for the Mac…")
+                    .themeType(.body)
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityIdentifier("bridge.saying")
             }
         }
-        .listRowBackground(Theme.card)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .themeCard()
+    }
+
+    /// The word being spelled; between words, the last thing spoken.
+    private static func headline(_ screen: ScreenState) -> String {
+        if !screen.word.isEmpty { return screen.word }
+        if let spoken = screen.spoken { return spoken }
+        return "–"
+    }
+
+    private static func status(_ screen: ScreenState) -> String {
+        if !screen.ready { return "Breathing in…" }
+        if screen.word.isEmpty, screen.spoken != nil { return "Spoken just now" }
+        return "Ready"
     }
 }
 
-/// Every phrase shortcut: breathe it, stay still, and the Mac says the phrase. The one about to be said is highlighted,
-/// with the Mac's countdown in a "speaking soon" banner above the grid.
-struct PhraseBoardSection: View {
+/// Every phrase shortcut: breathe it, stay still, and the Mac says the phrase. The one about to be said turns glow,
+/// with the Mac's countdown on its card.
+struct PhraseBoard: View {
     let board: [BoardPhrase]
     let emergency: String
     let screen: ScreenState?
-    let countdownFrom: Int?
 
     var body: some View {
-        Section {
-            VStack(spacing: 10) {
-                if let screen, let active = board.first(where: { $0.shortcut == screen.phrase }),
-                   let speaksIn = screen.speaksIn {
-                    SpeakingSoonBanner(title: active.text, line: nil, caption: Self.caption(screen),
-                                       seconds: speaksIn, from: max(countdownFrom ?? speaksIn, speaksIn))
-                }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)], spacing: 8) {
-                    ForEach(board, id: \.shortcut) { phrase in
-                        card(phrase, active: screen?.phrase == phrase.shortcut)
-                    }
-                }
-                if !emergency.isEmpty {
-                    sosRow
-                }
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionLabel("Phrases")
+                Spacer(minLength: Theme.Space.s2)
+                Text("Breathe a letter, then rest")
+                    .themeType(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
             }
-            .padding(.vertical, 4)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-        } header: {
-            Text("Phrase board")
-        } footer: {
-            Text("Breathe a shortcut with nothing said yet, then stay still: the Mac says the phrase. Breathe again before the countdown says to and you keep spelling instead.")
+            ForEach(board, id: \.shortcut) { phrase in
+                card(phrase)
+            }
+            if !emergency.isEmpty {
+                sosRow
+                    .padding(.top, Theme.Space.s1)
+            }
         }
     }
 
-    private func card(_ phrase: BoardPhrase, active: Bool) -> some View {
-        PhraseCard(text: phrase.text, code: phrase.code, letter: phrase.shortcut, selected: active)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(phrase.shortcut), \(phrase.text)")
-            .accessibilityValue("\(Morse.glyphs(phrase.code)) · \(phrase.breaths) breath\(phrase.breaths == 1 ? "" : "s")"
-                                + (active ? ", about to be said" : ""))
+    private func card(_ phrase: BoardPhrase) -> some View {
+        let active = screen?.phrase == phrase.shortcut
+        let speaksIn = active ? screen?.speaksIn : nil
+        let counting = speaksIn != nil
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.phraseCard, style: .continuous)
+        return VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(phrase.text)
+                    .themeType(.voiceMedium)
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: Theme.Space.s2)
+                Text(phrase.shortcut)
+                    .font(Theme.Font.code)
+                    .foregroundStyle(counting ? Theme.glow : Theme.textSecondary)
+            }
+            HStack(spacing: Theme.Space.s3) {
+                PhraseCode(code: phrase.code, tint: counting ? Theme.glow : Theme.breath)
+                Spacer(minLength: Theme.Space.s2)
+                if let speaksIn, let screen {
+                    Text("Speaking in \(speaksIn) s · \(Self.caption(screen))")
+                        .themeType(.footnote)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
+        .padding(.horizontal, Theme.Space.s4)
+        .padding(.vertical, Theme.Space.s3)
+        .frame(maxWidth: .infinity, minHeight: Theme.Size.phraseCard, alignment: .leading)
+        .background(counting ? Theme.glowTint : active ? Theme.breathTint : Theme.card, in: shape)
+        .overlay(shape.strokeBorder(counting ? Theme.glow : active ? Theme.breath : Theme.strokeSubtle,
+                                    lineWidth: active ? Theme.Stroke.selected : Theme.Stroke.hairline))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(phrase.shortcut), \(phrase.text)")
+        .accessibilityValue("\(Morse.glyphs(phrase.code)) · \(phrase.breaths) breath\(phrase.breaths == 1 ? "" : "s")"
+                            + (active ? ", about to be said" : "")
+                            + (speaksIn.map { ", in \($0) seconds" } ?? ""))
     }
 
     private var sosRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            HStack(spacing: Theme.Space.s2) {
                 Text("SOS").themeType(.subheadStrong)
-                HStack(spacing: 3) {
-                    ForEach(Array("...---...".enumerated()), id: \.offset) { _, symbol in
-                        Capsule().frame(width: symbol == "." ? 8 : 20, height: 8)
-                    }
-                }
+                PhraseCode(code: "...---...", tint: Theme.danger)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 14)
-            .padding(.vertical, 8)
+            .padding(.leading, Theme.Space.s3)
+            .padding(.trailing, Theme.Space.s4)
+            .padding(.vertical, Theme.Space.s2)
             .background(Theme.dangerSoft, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.danger, lineWidth: Theme.Stroke.hairline))
             Text("“\(emergency)”, twice · 9 breaths in one run")
@@ -121,45 +171,27 @@ struct PhraseBoardSection: View {
     }
 
     static func caption(_ screen: ScreenState) -> String {
-        guard let within = screen.breatheWithin, within > 0 else { return "Stay still to say it" }
-        return "Stay still to say it · breathe within \(within) s to keep spelling"
+        guard let within = screen.breatheWithin, within > 0 else { return "stay still to say it" }
+        return "breathe within \(within) s to cancel"
     }
 }
 
-/// The phrase about to be said: a soft blue banner with the Mac's countdown in a small ring.
-private struct SpeakingSoonBanner: View {
-    let title: String
-    /// The shortcut line for a phrase that isn't on the board.
-    let line: String?
-    let caption: String
-    let seconds: Int
-    let from: Int
+/// A "." / "-" code as dots and capsules in one tint: breath on the board, glow on the phrase being counted down.
+private struct PhraseCode: View {
+    let code: String
+    let tint: Color
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.highlightCard, style: .continuous)
-        HStack(spacing: 14) {
-            RingTimer(value: "\(seconds)", fraction: from > 0 ? Double(seconds) / Double(from) : 0, size: .s)
-                .animation(.linear(duration: 1), value: seconds)
-                .accessibilityLabel("\(seconds) seconds")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .themeType(.headline)
-                    .foregroundStyle(Theme.textPrimary)
-                if let line {
-                    Text(line)
-                        .themeType(.subheadStrong)
-                        .foregroundStyle(Theme.textPrimary)
+        HStack(spacing: Theme.Space.s1) {
+            ForEach(Array(code.enumerated()), id: \.offset) { _, char in
+                if char == "." || char == "-" {
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: char == "." ? Theme.Space.s3 - 2 : Theme.Space.s5 + 2, height: Theme.Space.s3 - 2)
                 }
-                Text(caption)
-                    .themeType(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(14)
-        .background(Theme.accentSoft, in: shape)
-        .overlay(shape.strokeBorder(Theme.accent, lineWidth: Theme.Stroke.hairline))
-        .accessibilityElement(children: .combine)
+        .accessibilityHidden(true)
     }
 }
 
