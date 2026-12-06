@@ -59,6 +59,10 @@ public struct SyntheticPhysiology: Sendable {
         public var streams: Set<HeartSignal> = [.bbi]
         /// How much the simulated band smooths its `hr` stream.
         public var hrSmoothingSeconds = 2.0
+        /// Breathing's marks on the simulated PPG (`SyntheticPPG.Config.pulsePerLitre`, `baselinePerLitre`); 0 leaves
+        /// it as before.
+        public var ppgPulsePerLitre = 0.0
+        public var ppgBaselinePerLitre = 0.0
 
         public init() {}
     }
@@ -128,5 +132,16 @@ public struct SyntheticPhysiology: Sendable {
         let x = (t - breath.start) / breath.inhale
         if x < 1 { return volumeAtStart + (breath.depth - volumeAtStart) * max(0, x) }
         return breath.depth * exp(-(t - breath.start - breath.inhale) / config.exhaleTau)
+    }
+}
+
+extension SyntheticPhysiology.Config {
+    /// Streams raw PPG too, with breathing's marks on it, for the fused signal (`--signal fused`): a 3 L deliberate
+    /// breath shrinks pulses 18% (a 0.5 L normal one 3%) and lifts the baseline 0.45 pulse heights. Assumed values in
+    /// the range the literature reports, not measured on the band.
+    public mutating func addBreathingPPG() {
+        streams.insert(.ppg)
+        ppgPulsePerLitre = -0.06
+        ppgBaselinePerLitre = 0.15
     }
 }

@@ -182,5 +182,60 @@ import Testing
         #expect(!plain.events.contains { (95...112).contains($0.start) })
         #expect(fused.events.contains { (95...112).contains($0.start) })
     }
+
+    // MARK: Simulation
+
+    @Test func syntheticPPGModulationIsOffByDefault() {
+        let truth = beats(bpm: 70, seconds: 60)
+        var zero = SyntheticPPG.Config()
+        zero.pulsePerLitre = 0
+        zero.baselinePerLitre = 0
+        #expect(SyntheticPPG.samples(truth) == SyntheticPPG.samples(truth, config: zero))
+
+        // Lungs 3 L up from 20 to 40 s: pulses shrink.
+        var config = SyntheticPPG.Config()
+        config.pulsePerLitre = -0.06
+        var generator = SyntheticPPG(config: config)
+        var detector = PPGBeatDetector()
+        var full: [Double] = [], rest: [Double] = []
+        for sample in truth {
+            generator.lungVolume = (20..<40).contains(sample.time) ? 3 : 0
+            for case .ppg(let t, let v) in generator.push(sample) {
+                for beat in detector.push(time: t, value: v) where beat.time > 10 {
+                    if (22..<39).contains(beat.time) { full.append(beat.amplitude) } else if !(19..<42).contains(beat.time) { rest.append(beat.amplitude) }
+                }
+            }
+        }
+        let ratio = RobustStats.median(full)! / RobustStats.median(rest)!
+        #expect(ratio < 0.9)
+        #expect(ratio > 0.7)
+    }
+
+    private func fusedSim(_ script: String, seed: UInt64, missed: Double = 0, fused: Bool) throws -> [String] {
+        var physiology = SyntheticPhysiology.Config()
+        physiology.missedBeatRate = missed
+        physiology.addBreathingPPG()
+        var config = BreathTalkEngine.Config()
+        if fused { config.fusion = RespiratoryFusion.Config() }
+        let events = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config).allEvents()
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        return events.flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
+    }
+
+    @Test(arguments: 1...3)
+    func fusedSimDecodesHIAndYES(seed: UInt64) throws {
+        #expect(try fusedSim("HI", seed: UInt64(seed), fused: true) == ["hi"])
+        #expect(try fusedSim("YES", seed: UInt64(seed), fused: true) == ["yes"])
+    }
+
+    @Test func fusedSimSurvivesDroppedBeats() throws {
+        var plain = 0, fused = 0
+        for seed in 1...5 as ClosedRange<UInt64> {
+            if try fusedSim("HELP", seed: seed, missed: 0.1, fused: false) == ["help"] { plain += 1 }
+            if try fusedSim("HELP", seed: seed, missed: 0.1, fused: true) == ["help"] { fused += 1 }
+        }
+        print("fused sim, 10% missed beats: plain \(plain)/5, fused \(fused)/5")
+        #expect(fused >= plain)
+    }
 }
 

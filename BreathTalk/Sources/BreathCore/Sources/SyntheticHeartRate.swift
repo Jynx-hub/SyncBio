@@ -60,11 +60,18 @@ public struct SyntheticPPG: Sendable {
         public var noise = 0.03
         /// Pulses point down instead of up.
         public var inverted = false
+        /// Breathing's other marks on the PPG, per litre of `lungVolume`: pulse size changes by this fraction, and the
+        /// baseline moves by this many pulse heights. Both 0 by default. Signs and sizes are assumptions in the range
+        /// reported for respiratory-induced amplitude and intensity variation, not measured on this band.
+        public var pulsePerLitre = 0.0
+        public var baselinePerLitre = 0.0
 
         public init() {}
     }
 
     public let config: Config
+    /// Litres above resting lung volume now, set by whoever drives the breathing (`BreathSimulation`).
+    public var lungVolume = 0.0
     private var beats: [Double] = []
     private var nextIndex: Int?
     private var rng: SeededRandom
@@ -108,7 +115,9 @@ public struct SyntheticPPG: Sendable {
             pulse += bump(beat + config.systolicDelay, config.systolicWidth)
                 + config.dicroticRatio * bump(beat + config.dicroticDelay, config.dicroticWidth)
         }
-        let wave = pulse + config.wander * sin(2 * .pi * 0.25 * t) + config.noise * rng.gaussian()
+        if config.pulsePerLitre != 0 { pulse *= 1 + config.pulsePerLitre * lungVolume }
+        let breathing = config.baselinePerLitre != 0 ? config.baselinePerLitre * lungVolume : 0
+        let wave = pulse + breathing + config.wander * sin(2 * .pi * 0.25 * t) + config.noise * rng.gaussian()
         return (config.inverted ? -wave : wave) * config.amplitude
     }
 }
