@@ -27,3 +27,4 @@ breathcode/.local/
 *.m4a
 *.caf
 .claude/settings.local.json
+BreathTalk/Bridge/e2e-results/

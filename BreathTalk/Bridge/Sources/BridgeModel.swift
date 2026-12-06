@@ -125,8 +125,17 @@ final class BridgeModel {
     func becameActive() {
         if !started {
             started = true
+            #if DEBUG
+            // The simulated band stands in for the SDK, whose published state would otherwise land a beat later
+            // and report it disconnected.
+            if FakeBand.Options.fromLaunch() == nil { subscribe() }
+            #else
             subscribe()
+            #endif
             connectToMac()
+            #if DEBUG
+            startFakeBandIfRequested()
+            #endif
         }
         Task { await refreshSession() }
     }
@@ -298,6 +307,13 @@ final class BridgeModel {
     // MARK: Streaming
 
     func startStreaming() {
+        #if DEBUG
+        if let fakeBand {
+            streaming = true
+            fakeBand.start()
+            return
+        }
+        #endif
         guard recording == nil else { return }
         streaming = true
         backgroundedWhileStreaming = nil
@@ -339,8 +355,36 @@ final class BridgeModel {
 
     /// Cancelling the recording task stops the band's stream without finishing (and uploading) a workout.
     func stopStreaming() {
+        #if DEBUG
+        if let fakeBand {
+            fakeBand.stop()
+            streaming = false
+            return
+        }
+        #endif
         recording?.cancel()
     }
+
+    #if DEBUG
+    @ObservationIgnored private var fakeBand: FakeBand?
+
+    /// Tests on the simulator (no Bluetooth): `-fakeBand YES` stands a simulated band and wearer in for the SDK. The
+    /// band reads as signed in, paired, worn and streaming, and its streams feed the Game and Conversation tabs exactly
+    /// where the SDK's do. See FakeBand.
+    private func startFakeBandIfRequested() {
+        guard fakeBand == nil, let options = FakeBand.Options.fromLaunch() else { return }
+        let band = FakeBand(options: options, game: game, conversation: conversation)
+        fakeBand = band
+        signedIn = true
+        haveDevice = true
+        connected = true
+        worn = true
+        deviceName = "Simulated band"
+        battery = 80
+        note("Simulated band (seed \(options.seed), noise \(options.noise))")
+        startStreaming()
+    }
+    #endif
 
     private func recordingEnded() {
         event("recording.end")

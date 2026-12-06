@@ -83,3 +83,30 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
+
+  # End-to-end UI test: one patient session with a simulated band (FakeBand.swift, Debug only) and the reply server on
+  # this Mac. scripts/e2e.sh runs it many times with different seeds, noise and targets.
+  BridgeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: BreathTalkBridge
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: BreathTalkBridge
+
+schemes:
+  BreathTalkBridge:
+    build:
+      targets:
+        BreathTalkBridge: all
+        BridgeUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - BridgeUITests
