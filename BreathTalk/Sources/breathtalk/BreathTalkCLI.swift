@@ -419,6 +419,7 @@ struct BreathTalkCLI {
     static func engineConfig(_ options: inout Options, timed: Bool = false) throws -> BreathTalkEngine.Config {
         var config = timed ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
         try applyGame(&options, to: &config)
+        try applySignal(&options, to: &config)
         let feature = try options.string("feature").map { name in
             guard let feature = SymbolClassifier.Feature(rawValue: name) else { throw CLIError("--feature is inhale, climb, rise or width") }
             guard !timed else { throw CLIError("--feature is for heart-rate input; spacebar breaths are timed directly") }

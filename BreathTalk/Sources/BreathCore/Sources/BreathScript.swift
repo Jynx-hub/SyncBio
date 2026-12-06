@@ -250,7 +250,7 @@ public final class BreathSimulation {
             case .decoded: lettersSeen += 1
             // In the wave game a code ends with a pick, or with the ball sent back to the start.
             case .game(.picked), .game(.reset): lettersSeen += 1
-            case .game, .effect, .signalChanged: break
+            case .game, .effect, .signalChanged, .signal: break
             }
         }
     }

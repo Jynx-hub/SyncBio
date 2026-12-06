@@ -244,7 +244,14 @@ function renderChips() {
 function renderBanners() {
   const q = S.quality, link = S.link;
   const bad = $("bad");
-  if (q.bad && meta.source !== "keys") {
+  const sig = S.signal;
+  const pct = x => x != null ? Math.round(x * 100) + "%" : "–";
+  if (sig && sig.state === "holding" && meta.source !== "keys") {
+    // The signal checks hold breaths back: say why, and what was dropped.
+    bad.replaceChildren(t("Weak signal, adjust the band"),
+      el("small", null, "beat coverage " + pct(sig.coverage) + " over 10 s · " + sig.heldBreaths + " breath" + (sig.heldBreaths === 1 ? "" : "s") + " held back"));
+    bad.classList.add("show");
+  } else if (q.bad && meta.source !== "keys") {
     let why = "";
     if (q.beatAgeSeconds != null && q.beatAgeSeconds > 5) why = "no heartbeats for " + Math.round(q.beatAgeSeconds) + " s";
     else if (q.snrDb != null) why = "SNR " + fmt(q.snrDb) + " dB";
@@ -262,8 +269,13 @@ function renderBanners() {
   } else waiting.classList.remove("show");
 
   const settle = $("settle");
-  if (S.settling) {
-    $("settleText").textContent = "Settling: breathe normally " + Math.floor(S.settleProgress * S.settleSeconds) + " / " + Math.round(S.settleSeconds) + " s";
+  if (S.settling && sig && sig.state === "waitingForSteadyBeats") {
+    $("settleText").textContent = "Adjust the band: waiting for steady beats (coverage " + pct(sig.coverage) + " over 10 s)";
+    $("settleBar").style.width = "0%";
+    settle.classList.add("show");
+  } else if (S.settling) {
+    $("settleText").textContent = "Settling: breathe normally " + Math.floor(S.settleProgress * S.settleSeconds) + " / " + Math.round(S.settleSeconds) + " s"
+      + (sig && sig.settleRestarts ? " · noisy, warming up again (" + sig.settleRestarts + ")" : "");
     $("settleBar").style.width = (100 * S.settleProgress).toFixed(1) + "%";
     settle.classList.add("show");
   } else settle.classList.remove("show");
@@ -330,7 +342,8 @@ function ballPoint(ball, g, pattern) {
 function renderGame() {
   const g = S.game;
   let status = S.pending ? "breathing in…" : "ready";
-  if (S.settling) status = "settling: the words wait until breaths can be found";
+  if (S.signal && S.signal.state === "holding") status = "weak signal: the words wait until the signal is back";
+  else if (S.settling) status = "settling: the words wait until breaths can be found";
   else if (g.stepRemaining != null) status += " · next breath within " + Math.ceil(g.stepRemaining) + " s, or the ball goes back";
   else if (g.refreshRemaining != null) status += " · new words in " + Math.ceil(g.refreshRemaining) + " s";
   $("gameStatus").textContent = status;

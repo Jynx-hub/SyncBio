@@ -84,6 +84,8 @@ public final class LiveViewModel {
         case .signalChanged(let signal):
             record(t, "signal", "source → \(signal.rawValue)")
             return LiveViewMessage("signal", ViewSignal(t: t, source: signal.rawValue))
+        case .signal(let notice):
+            return note(notice.text, engine: engine)
         }
     }
 
@@ -149,7 +151,20 @@ public final class LiveViewModel {
             suggestions: composer.suggestions.map { ViewSuggestion(text: $0.text, isPhrase: $0.isPhrase, breathsSaved: $0.breathsSaved) },
             selected: composer.selected, phrase: phrase,
             game: engine.config.mode == .game ? Self.game(engine) : nil,
-            link: link)
+            link: link, signal: Self.signal(engine))
+    }
+
+    /// The signal checks: waiting for steady beats, reading or holding, and the beat coverage behind it.
+    static func signal(_ engine: BreathTalkEngine) -> ViewSignalState {
+        let pipeline = engine.pipeline
+        let watch = pipeline.watch
+        let state = watch.isHolding ? "holding" : watch.isWaitingForSteadyBeats ? "waitingForSteadyBeats" : "reading"
+        let end = engine.now - watch.config.deliveryLag
+        let coverage = pipeline.coverage.firstTime == nil ? nil
+            : pipeline.coverage.coverage(from: end - watch.config.steadySeconds, to: end)
+        let gap = pipeline.coverage.lastTime.map { max(0, engine.now - $0) }
+        return ViewSignalState(state: state, coverage: coverage.map(round), beatGapSeconds: gap.map(round),
+                               heldBreaths: pipeline.heldBreaths, settleRestarts: pipeline.detector.settleRestarts)
     }
 
     private static func game(_ engine: BreathTalkEngine) -> ViewGame {

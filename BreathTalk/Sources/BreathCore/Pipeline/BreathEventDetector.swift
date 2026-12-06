@@ -40,6 +40,19 @@ public struct BreathEventDetector: Sendable {
         /// after all, and a lasting rise drops out as it does without `reportAtPeak`. Synthetic breaths confirm 1.5 s
         /// after their peak (median), 3 s at the 99th percentile.
         public var peakConfirmSeconds = 6.0
+        /// Cap on the high threshold (bpm), nil for none. A noisy settle (a loose band, a jump) once froze σ at 4–7 bpm,
+        /// so the threshold sat at 10–17 bpm while real breaths swing 3–8 bpm and none counted.
+        public var maxThresholdBpm: Double? = 6.0
+        /// A settle that measures σ above this (bpm) is thrown away and run again (nil: never), up to `maxSettleRestarts`
+        /// times; after that its σ stands and `maxThresholdBpm` protects the threshold.
+        public var maxSettleSigma: Double? = 4.5
+        public var maxSettleRestarts = 2
+        /// The heart-rate grid jumping this far (seconds; the resampler bridges gaps up to 5 s, and a change of source
+        /// starts it over) pauses the settle for `settleGapPauseSeconds`, so the jump and the filter's swing after it
+        /// stay out of the σ window. The settle doesn't run longer for it: on the band of 2026-12-05 beats stopped for
+        /// 6–12 s every 20 s or so, and making the time up never let it finish.
+        public var settleGapSeconds = 2.0
+        public var settleGapPauseSeconds = 5.0
 
         public init() {}
     }
@@ -53,12 +66,19 @@ public struct BreathEventDetector: Sendable {
     public let config: Config
     public private(set) var sigma: Double?
     public private(set) var trace: [TracePoint] = []
+    /// Settles run again because σ came out over `maxSettleSigma`, the σ last thrown away, and settle pauses for a gap
+    /// in the grid.
+    public private(set) var settleRestarts = 0
+    public private(set) var lastRejectedSigma: Double?
+    public private(set) var settleGapPauses = 0
     private var baseline: RunningQuantile
     private var lowPass: Biquad
     private var primed = false
     private var firstTime: Double?
     private var lastTime: Double?
     private var settleValues: [Double] = []
+    /// The end of the pause after the last gap (`settleGapSeconds`).
+    private var settlePauseUntil = -Double.infinity
     private var candidate: [TracePoint] = []
     /// Raw heart rate behind `candidate`, held back from the baseline unless the candidate turns out not to be a breath.
     private var candidateBPM: [Double] = []
@@ -83,9 +103,25 @@ public struct BreathEventDetector: Sendable {
         sigma = config.fixedSigma.map { max($0, config.minSigma) }
     }
 
-    /// High threshold in bpm, once the noise level is known.
+    /// High threshold in bpm, once the noise level is known: `thresholdSigmas` σ, no lower than `minThresholdBpm`, no
+    /// higher than `maxThresholdBpm`.
     public var thresholdHigh: Double? {
+        uncappedThresholdHigh.map { high in config.maxThresholdBpm.map { min(high, max($0, config.minThresholdBpm)) } ?? high }
+    }
+
+    /// The high threshold without `maxThresholdBpm`: what "much bigger than a breath that counts" is measured against,
+    /// so the cap can't make a deep breath easier.
+    public var uncappedThresholdHigh: Double? {
         sigma.map { max(config.thresholdSigmas * $0, config.minThresholdBpm) }
+    }
+
+    /// Starts the settle over from `time`, which may be in the past: what it measured so far is dropped. Nothing once
+    /// the noise level is set.
+    public mutating func restartSettle(at time: Double) {
+        guard sigma == nil else { return }
+        firstTime = time
+        settleValues = []
+        settlePauseUntil = -.infinity
     }
 
     public var thresholdLow: Double? { thresholdHigh.map { $0 * config.lowRatio } }
@@ -114,6 +150,7 @@ public struct BreathEventDetector: Sendable {
     /// Feeds one grid sample of heart rate (bpm). Returns breaths that just finished, or with `reportAtPeak`, breaths
     /// whose peak was just confirmed.
     public mutating func push(time: Double, bpm: Double) -> [BreathEvent] {
+        let previous = lastTime
         if firstTime == nil { firstTime = time }
         lastTime = time
         // The baseline learns only between breaths. Back-to-back deliberate breaths keep heart rate up for more than
@@ -131,7 +168,7 @@ public struct BreathEventDetector: Sendable {
         if let drop = trace.firstIndex(where: { $0.time >= keepAfter }), drop > 0 { trace.removeFirst(drop) }
 
         guard let high = thresholdHigh else {
-            settle(point)
+            settle(point, previous: previous)
             return []
         }
         let low = high * config.lowRatio
@@ -203,12 +240,24 @@ public struct BreathEventDetector: Sendable {
         return event(Array(candidate[segmentStart...]), high: high).map { [$0] } ?? []
     }
 
-    private mutating func settle(_ point: TracePoint) {
+    private mutating func settle(_ point: TracePoint, previous: Double?) {
+        if let previous, point.time - previous > config.settleGapSeconds {
+            settleGapPauses += 1
+            settlePauseUntil = point.time + config.settleGapPauseSeconds
+        }
         guard let first = firstTime else { return }
-        if point.time - first >= config.settleSkipSeconds { settleValues.append(point.value) }
+        if point.time - first >= config.settleSkipSeconds, point.time >= settlePauseUntil { settleValues.append(point.value) }
         if point.time - first >= config.settleSeconds, settleValues.count >= 20 {
-            sigma = RobustStats.robustSigma(settleValues).map { max($0, config.minSigma) }
+            let measured = RobustStats.robustSigma(settleValues).map { max($0, config.minSigma) }
             settleValues = []
+            if let measured, let limit = config.maxSettleSigma, measured > limit, settleRestarts < config.maxSettleRestarts {
+                // Too noisy to trust: measure again. The baseline is already full, so no second skip.
+                settleRestarts += 1
+                lastRejectedSigma = measured
+                firstTime = point.time - config.settleSkipSeconds
+                return
+            }
+            sigma = measured
         }
     }
 

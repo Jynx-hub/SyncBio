@@ -149,6 +149,21 @@ public struct LiveViewState: Codable, Sendable, Equatable {
 
     public var game: ViewGame?
     public var link: LinkStatus?
+    /// The signal checks (`SignalWatch`); nil from older engines.
+    public var signal: ViewSignalState? = nil
+}
+
+/// Whether breaths can be trusted right now.
+public struct ViewSignalState: Codable, Sendable, Equatable {
+    /// waitingForSteadyBeats (the settle waits: adjust the band), reading, or holding (weak signal: breaths dropped).
+    public var state: String
+    /// Share of the last 10 s covered by beats, 0…1.
+    public var coverage: Double?
+    /// Seconds since the newest beat.
+    public var beatGapSeconds: Double?
+    public var heldBreaths: Int
+    /// Settles run again because the noise came out too high.
+    public var settleRestarts: Int
 }
 
 public struct ViewFrame: Codable, Sendable, Equatable {

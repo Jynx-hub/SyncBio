@@ -9,6 +9,8 @@ public enum EngineOutput: Sendable, Equatable {
     case effect(Effect)
     /// The detector switched to a different heart-rate source.
     case signalChanged(HeartSignal)
+    /// The signal checks changed their mind: steady beats, a noisy settle, a weak signal (`SignalWatch`).
+    case signal(SignalNotice)
 }
 
 /// The whole speaking model: samples or breaths in, dots and dashes, letters, words and speech out.
@@ -54,6 +56,8 @@ public final class BreathTalkEngine {
         /// The game's ball runs this many seconds ahead of the shown trace while heart rate climbs (its rise rate
         /// times this), so it lifts as a breath starts instead of once the rise gets high. 0 draws the level alone.
         public var ballLeadSeconds = BreathTalkEngine.ballLead
+        /// The start gate and the weak-signal hold.
+        public var watch = SignalWatch.Config()
 
         public init() {}
 
@@ -96,7 +100,7 @@ public final class BreathTalkEngine {
         var detector = config.detector
         let usesWidth = config.heartRateClassifier.feature == .width || config.perSecondHRClassifier.feature == .width
         if config.mode == .game, !usesWidth { detector.reportAtPeak = true }
-        return BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal)
+        return BreathPipeline(detector: detector, cleaner: config.cleaner, signal: config.signal, watch: config.watch)
     }
 
     public var isPending: Bool { pipeline.isPending || inhaleStartedAt != nil }
@@ -147,6 +151,9 @@ public final class BreathTalkEngine {
     /// True while the detector is still measuring the resting noise level, so no breath can be found yet.
     public var isSettling: Bool { pipeline.sawSamples && pipeline.detector.sigma == nil }
 
+    /// True while the signal is too weak to read: breaths are held back until beats come steadily again.
+    public var isHolding: Bool { pipeline.watch.isHolding }
+
     /// Where the wave game's ball is: the breaths counted in this word, and the breath forming now.
     public var ball: WaveGame.Ball {
         let detector = pipeline.detector
@@ -173,7 +180,7 @@ public final class BreathTalkEngine {
         guard config.mode == .game, !game.started else { return nil }
         if let held = inhaleStartedAt { return min(1, (now - held) / config.deepBreathHold) }
         guard pipeline.sawSamples else { return 0 }
-        guard !isSettling, let threshold = pipeline.detector.thresholdHigh else { return nil }
+        guard !isSettling, let threshold = pipeline.detector.uncappedThresholdHigh else { return nil }
         return min(1, max(0, (traceShown ?? 0) / (config.deepBreathFactor * threshold)))
     }
 
@@ -245,6 +252,8 @@ public final class BreathTalkEngine {
                 game.timing = active == .hr ? config.perSecondHRGameTiming : config.gameTiming
                 out.append(.signalChanged(active))
             }
+            pipeline.observe(now: now)
+            out += pipeline.takeNotices().map(EngineOutput.signal)
             if wasSettling, pipeline.detector.sigma != nil { out.append(.effect(.cueStart)) }
             for breath in breaths { out += accept(breath) }
         case .breath(let breath):
@@ -257,6 +266,10 @@ public final class BreathTalkEngine {
             inhaleStartedAt = active ? time : nil
         case .tick(let time):
             now = max(now, time)
+            if pipeline.sawSamples {
+                pipeline.observe(now: now)
+                out += pipeline.takeNotices().map(EngineOutput.signal)
+            }
         }
         out += advance()
         return out
@@ -281,7 +294,8 @@ public final class BreathTalkEngine {
     /// never is, however high its rise: short ones reached 3.9× on the band.
     private func isDeep(_ breath: BreathEvent, _ symbol: Symbol) -> Bool {
         if breath.origin == .direct { return breath.end - breath.start >= config.deepBreathHold }
-        guard symbol.kind == .dash, let sigma = pipeline.detector.sigma, let threshold = pipeline.detector.thresholdHigh else { return false }
+        // Uncapped: the threshold cap makes breaths easier to count, not the start.
+        guard symbol.kind == .dash, let sigma = pipeline.detector.sigma, let threshold = pipeline.detector.uncappedThresholdHigh else { return false }
         return breath.peak * sigma >= config.deepBreathFactor * threshold
     }
 
@@ -303,8 +317,8 @@ public final class BreathTalkEngine {
             }
             return out
         case .game:
-            // The new words shouldn't page past while the detector can't find breaths yet.
-            if isSettling {
+            // The new words shouldn't page past while the detector can't find breaths yet, or the signal is too weak.
+            if isSettling || isHolding {
                 game.hold(now: now)
                 return []
             }

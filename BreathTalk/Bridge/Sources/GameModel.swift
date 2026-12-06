@@ -58,6 +58,8 @@ final class GameModel {
     private(set) var heartRate: Double?
     /// How much to trust the last breath, 0…1 (`BreathConfidence`), on the band.
     private(set) var lastConfidence: Double?
+    /// "Weak signal: adjust the band" while breaths are held back, or while settling waits for steady beats.
+    private(set) var signalWarning: String?
     /// Seconds held so far, while the hold button is down.
     private(set) var held: Double?
     private(set) var bandSamples = 0
@@ -340,6 +342,8 @@ final class GameModel {
                 if let text = Self.describe(event, replyRound: engine.game.replyMenu != nil, started: engine.game.started,
                                             settling: engine.isSettling) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
+            case .signal(let notice):
+                if notice != .heldBreath { message = notice.text.prefix(1).uppercased() + notice.text.dropFirst() }
             case .symbol(_, let breath):
                 if breath.origin == .detected { lastConfidence = breath.confidence }
             case .decoded: break
@@ -366,6 +370,7 @@ final class GameModel {
         waitingForStart = !game.started
         startDepth = engine.startDepth
         settling = engine.isSettling
+        signalWarning = engine.signalWarning
         ball = engine.ball
         said = engine.composer.sentence
         score = game.score

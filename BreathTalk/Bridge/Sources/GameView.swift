@@ -41,6 +41,11 @@ struct GameView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Word Waves").font(.title2.bold())
                 if game.isReplyRound { replyTag }
+                if let warning = game.signalWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.red)
+                }
                 Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -340,6 +345,7 @@ private struct StartGuide: View {
 
     private func headline(depth: Double, forming: Bool, missed: Bool, paced: (inhaling: Bool, scale: Double)) -> String {
         if !streaming { return "Start streaming the band below" }
+        if let warning = game.signalWarning { return warning }
         if game.settling { return "The band is settling: breathe normally" }
         if depth >= 1 { return game.input == .hold ? "Deep enough! Let go and breathe out" : "Deep enough! Now breathe all the way out" }
         if forming { return game.input == .hold ? "Keep holding and breathing in…" : "Keep breathing in, slow and deep…" }
