@@ -1,0 +1,136 @@
+import BreathCore
+import Foundation
+import Observation
+
+/// One big-breath calibration run on the band (the Game tab's sheet). It runs its own engine on a copy of the Game tab's
+/// band pipeline, set so no breath ever counts (`CrossOffOptions.applyCalibration`): every detected breath comes back
+/// with its peak in the same σ cross-off uses, and the game never starts. Measuring waits until the band has settled
+/// and a baseline and σ exist; the session then walks through normal breathing and three big breaths.
+@MainActor @Observable
+final class CalibrationModel {
+    private(set) var phase: BigBreathCalibrationSession.Phase = .settling
+    /// The largest peak of each big breath so far (nil: none detected).
+    private(set) var bigPeaks: [Double?] = []
+    /// What the ring shows: the settle countdown, or the current step's.
+    private(set) var countdown: GameModel.Countdown?
+    private(set) var warning: String?
+    /// Measuring has begun (the band was settled with a baseline).
+    private(set) var measuring = false
+
+    let timing = BigBreathCalibrationSession.Timing()
+    /// Called once when a run finishes, success or not.
+    @ObservationIgnored var onResult: (BigBreathCalibration.Result) -> Void = { _ in }
+
+    @ObservationIgnored private let engine: BreathTalkEngine
+    @ObservationIgnored private var session: BigBreathCalibrationSession
+    @ObservationIgnored private let now: () -> Double
+    @ObservationIgnored private var reported = false
+
+    /// `config` is the Game tab's band config (detection and profile); `pipeline` its band pipeline, settled or part-way.
+    init(config: BreathTalkEngine.Config, pipeline: BreathPipeline, now: @escaping () -> Double) {
+        var config = config
+        CrossOffOptions.applyCalibration(to: &config)
+        engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()), pipeline: pipeline)
+        session = BigBreathCalibrationSession(timing: timing)
+        self.now = now
+        refresh()
+    }
+
+    /// The band pipeline as calibration left it (it kept settling and tracking), for the game to carry on with.
+    var pipeline: BreathPipeline { engine.pipeline }
+
+    /// The band has finished settling and has a baseline and σ: only then do peaks mean anything.
+    private var bandReady: Bool {
+        let detector = engine.pipeline.detector
+        return !engine.isSettling && detector.sigma != nil && !detector.trace.isEmpty
+    }
+
+    var result: BigBreathCalibration.Result? {
+        if case .done(let result) = phase { result } else { nil }
+    }
+
+    var headline: String {
+        switch phase {
+        case .settling: "The band is settling: breathe normally"
+        case .normal: "Breathe normally"
+        case .big(let index, _):
+            "Big breath \(index + 1) of \(timing.bigCount): in slow and deep, much bigger than normal"
+        case .rest: "Rest: breathe normally"
+        case .done(let result):
+            result.calibrated
+                ? String(format: "Your big-breath level: %.1fσ — saved.", result.minPeak)
+                : String(format: "Couldn't tell normal from big breaths — keeping %.0fσ.", CrossOffOptions.defaultMinPeak)
+        }
+    }
+
+    var hint: String {
+        switch phase {
+        case .settling: "Measuring starts once the band has settled."
+        case .normal: "Breathe as you usually do, nice and relaxed."
+        case .big: "Then breathe all the way out."
+        case .rest(let next, _): "Big breath \(next + 1) of \(timing.bigCount) is next."
+        case .done(let result):
+            result.calibrated ? "Breaths this big or bigger count as B." : "Try again with bigger, slower breaths."
+        }
+    }
+
+    /// Why a run failed, as a sentence ("Only 1 big breath detected (need 2)."); nil otherwise.
+    var failureReason: String? {
+        guard let text = result?.failure?.text else { return nil }
+        return text.prefix(1).uppercased() + text.dropFirst() + "."
+    }
+
+    /// A band event from the Game tab (main queue).
+    func band(_ event: SourceEvent) {
+        update(engine.handle(event))
+    }
+
+    /// Ticks the engine and the session's timers while the sheet is up.
+    func run() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+            update(engine.handle(.tick(now())))
+        }
+    }
+
+    /// Starts the steps over on the same band (it stays settled).
+    func retry() {
+        session = BigBreathCalibrationSession(timing: timing)
+        reported = false
+        update([])
+    }
+
+    private func update(_ outputs: [EngineOutput]) {
+        session.update(now: now(), settling: !bandReady, outputs: outputs, formingPeak: engine.crossOffFormingPeak)
+        refresh()
+        if let result, !reported {
+            reported = true
+            onResult(result)
+        }
+    }
+
+    private func refresh() {
+        phase = session.phase
+        bigPeaks = session.bigPeaksSoFar
+        warning = engine.signalWarning
+        switch phase {
+        case .settling:
+            measuring = false
+            let detector = engine.pipeline.detector
+            let total = detector.effectiveSettleSeconds
+            countdown = engine.isSettling
+                ? GameModel.Countdown(label: "settling", seconds: total * (1 - detector.settleProgress), total: total) : nil
+        case .normal(let remaining):
+            measuring = true
+            countdown = GameModel.Countdown(label: "normal", seconds: remaining, total: timing.normalSeconds)
+        case .big(_, let remaining):
+            measuring = true
+            countdown = GameModel.Countdown(label: "big", seconds: remaining, total: timing.bigWindowSeconds)
+        case .rest(_, let remaining):
+            measuring = true
+            countdown = GameModel.Countdown(label: "rest", seconds: remaining, total: timing.restSeconds)
+        case .done:
+            countdown = nil
+        }
+    }
+}
