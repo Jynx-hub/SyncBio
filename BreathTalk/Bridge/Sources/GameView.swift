@@ -30,6 +30,7 @@ struct GameView: View {
             if game.challenge { scoreRow }
             controls
             if game.waitingForStart { goButton }
+            if game.waitingForStart && game.isCrossOff && game.input == .band { calibrateButton }
             inputArea
         }
         .padding()
@@ -37,6 +38,12 @@ struct GameView: View {
         .environment(\.colorScheme, .dark)
         .task { await game.run() }
         .onDisappear { game.cancelPress() }
+        .sheet(isPresented: Binding(get: { game.calibration != nil }, set: { if !$0 { game.endCalibration() } })) {
+            if let calibration = game.calibration {
+                CalibrationView(model: calibration, streaming: bridge.streaming) { game.endCalibration() }
+                    .interactiveDismissDisabled()
+            }
+        }
     }
 
     /// Cross-off's options and beats, or the wave lines.
@@ -215,10 +222,17 @@ struct GameView: View {
                 if game.isCrossOff {
                     Toggle("Inhale / exhale (experimental)", isOn: $game.inhaleExhale)
                     if game.input == .band {
-                        Picker("Big breath at", selection: $game.minPeak) {
-                            Text("5σ (more breaths)").tag(5.0)
-                            Text("6σ (default)").tag(6.0)
-                            Text("7σ (stricter)").tag(7.0)
+                        Picker("Big breath at", selection: $game.minPeakChoice) {
+                            if let calibrated = game.calibratedMinPeak {
+                                Text(String(format: "Calibrated (%.1fσ)", calibrated)).tag(GameModel.MinPeakChoice.calibrated)
+                            }
+                            Text("5σ (more breaths)").tag(GameModel.MinPeakChoice.manual(5))
+                            Text("6σ (default)").tag(GameModel.MinPeakChoice.manual(6))
+                            Text("7σ (stricter)").tag(GameModel.MinPeakChoice.manual(7))
+                        }
+                        Button("Calibrate big breath…") { game.beginCalibration() }
+                        if game.calibratedMinPeak != nil {
+                            Button("Forget calibration", role: .destructive) { game.forgetCalibration() }
                         }
                     }
                 }
@@ -233,6 +247,16 @@ struct GameView: View {
         }
     }
 
+
+    /// Opens the big-breath calibration sheet (cross-off on the band, before the start).
+    private var calibrateButton: some View {
+        Button { game.beginCalibration() } label: {
+            Text(game.calibratedMinPeak.map { String(format: "Recalibrate (%.1fσ)", $0) } ?? "Calibrate big breath")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 52)
+        }
+        .buttonStyle(.bordered)
+    }
 
     /// Starts the game (or the reply round on screen) without a deep breath. The band keeps settling behind it.
     private var goButton: some View {

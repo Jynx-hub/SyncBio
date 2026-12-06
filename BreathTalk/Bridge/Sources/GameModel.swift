@@ -52,11 +52,31 @@ final class GameModel {
     var inhaleExhale = false {
         didSet { if inhaleExhale != oldValue { restart() } }
     }
-    /// Cross-off on the band: only a breath whose peak reaches this many σ counts (as B, or as the start). 5, 6
-    /// (default) or 7. The Game tab's menu can change it; the engine is remade, the settled pipeline is kept.
-    var minPeak: Double = CrossOffOptions.defaultMinPeak {
-        didSet { if minPeak != oldValue { restart() } }
+    /// "Big breath at": the phone's calibration, or a fixed 5, 6 or 7σ.
+    enum MinPeakChoice: Hashable {
+        case calibrated
+        case manual(Double)
     }
+    /// The Game tab's menu picks it and it's remembered; the engine is remade, the settled pipeline is kept. Defaults to
+    /// the calibration when one is saved, else 6σ.
+    var minPeakChoice = GameModel.savedChoice() {
+        didSet {
+            guard minPeakChoice != oldValue else { return }
+            switch minPeakChoice {
+            case .calibrated: PhoneCalibration.choice = (true, nil)
+            case .manual(let value): PhoneCalibration.choice = (false, value)
+            }
+            // A calibration run restarts the game when its sheet closes.
+            if calibration == nil { restart() }
+        }
+    }
+    /// The phone's saved big-breath calibration (σ), nil when uncalibrated.
+    private(set) var calibratedMinPeak = PhoneCalibration.minPeak
+    /// Cross-off on the band: only a breath whose peak reaches this many σ counts (as B, or as the start). The
+    /// Conversation tab reads it too, so both use the same value.
+    var minPeak: Double { Self.effectiveMinPeak(minPeakChoice, calibrated: calibratedMinPeak) }
+    /// The big-breath calibration on screen (its sheet), nil otherwise. While it runs, band samples go to it, not the game.
+    private(set) var calibration: CalibrationModel?
     /// The Conversation tab's reply cards, offered first in cross-off rounds (set by the Bridge; read only).
     @ObservationIgnored var suggestedReplies: () -> [String] = { [] }
     /// Buzzes the band when a word is picked (set by the Bridge, which holds the band).
@@ -165,7 +185,8 @@ final class GameModel {
     init() {
         started = clock.now
         engine = Self.makeEngine(input: .band, challenge: false, eightWords: false, select: .crossoff, inhaleExhale: false,
-                                 minPeak: CrossOffOptions.defaultMinPeak, store: store)
+                                 minPeak: Self.effectiveMinPeak(Self.savedChoice(), calibrated: PhoneCalibration.minPeak),
+                                 store: store)
         // Band is the default: show the settle/start guidance before the first tick (same wording as restart()).
         message = startPrompt(input: .band, settling: engine.pipeline.detector.sigma == nil)
 
@@ -209,6 +230,58 @@ final class GameModel {
         return BreathTalkEngine(config: config, composer: Composer(store: vocabulary), pipeline: pipeline)
     }
 
+    private static func effectiveMinPeak(_ choice: MinPeakChoice, calibrated: Double?) -> Double {
+        switch choice {
+        case .calibrated: calibrated ?? CrossOffOptions.defaultMinPeak
+        case .manual(let value): value
+        }
+    }
+
+    /// The remembered "Big breath at" choice; calibrated only while a calibration is saved. Without one: calibrated if
+    /// saved, else 6σ.
+    private static func savedChoice() -> MinPeakChoice {
+        let hasCalibration = PhoneCalibration.minPeak != nil
+        switch PhoneCalibration.choice {
+        case (true, _)? where hasCalibration: return .calibrated
+        case (false, let value?)?: return .manual(value)
+        default: return hasCalibration ? .calibrated : .manual(CrossOffOptions.defaultMinPeak)
+        }
+    }
+
+    // MARK: Big-breath calibration
+
+    /// Opens the calibration sheet on the band: the game stops taking band samples, and calibration carries on with the
+    /// band's pipeline as it stands (settled or part-way), so a settled band doesn't settle again.
+    func beginCalibration() {
+        guard calibration == nil else { return }
+        input = .band
+        if engineInput == .band { bandPipeline = engine.pipeline }
+        let model = CalibrationModel(config: Self.config(input: .band), pipeline: bandPipeline) { [weak self] in self?.now ?? 0 }
+        model.onResult = { [weak self] result in
+            guard let self, result.calibrated else { return }
+            PhoneCalibration.save(result.minPeak)
+            calibratedMinPeak = result.minPeak
+            minPeakChoice = .calibrated
+        }
+        calibration = model
+    }
+
+    /// Closes the sheet (Done or Cancel; a good result was already saved) and restarts the game on the band pipeline as
+    /// calibration left it, with the new effective minimum peak.
+    func endCalibration() {
+        guard let calibration else { return }
+        bandPipeline = calibration.pipeline
+        self.calibration = nil
+        restart(keepingBand: false)
+    }
+
+    /// Deletes the saved calibration; a calibrated choice falls back to 6σ.
+    func forgetCalibration() {
+        PhoneCalibration.forget()
+        calibratedMinPeak = nil
+        if minPeakChoice == .calibrated { minPeakChoice = .manual(CrossOffOptions.defaultMinPeak) }
+    }
+
     /// Deletes the phone's saved profile and starts the band's settle over from scratch.
     func forgetProfile() {
         PhoneProfile.forget()
@@ -249,17 +322,21 @@ final class GameModel {
     func run() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
-            handle(.tick(now))
+            // The game is parked while calibration has the band (the sheet ticks its own engine).
+            if calibration == nil { handle(.tick(now)) }
         }
     }
 
-    /// A band sample (main queue), the same message the Bridge forwards to the Mac. Off the band input it only warms
+    /// A band sample (main queue), the same message the Bridge forwards to the Mac. While calibrating it goes to
+    /// the calibration instead of the game. Off the band input it only warms
     /// up the band's pipeline.
     func band(_ message: BridgeMessage) {
         bandSamples += 1
         lastBandSample = now
         for event in session.receive(message, at: now) {
-            if engineInput == .band {
+            if let calibration {
+                calibration.band(event)
+            } else if engineInput == .band {
                 handle(event)
             } else if case .sample(let sample) = event {
                 _ = bandPipeline.ingest(sample)

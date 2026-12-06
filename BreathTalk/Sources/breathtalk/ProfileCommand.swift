@@ -33,13 +33,18 @@ final class ProfileRun {
         readOnlyReason = saveByDefault ? "--no-save-profile" : "this run only reads it; add --save-profile to update"
     }
 
-    /// Applies the profile to `config` and says what it set. `keepCutoff` when --cutoff was given.
-    func apply(to config: inout BreathTalkEngine.Config, keepCutoff: Bool) -> String {
+    /// Applies the profile to `config` and says what it set. `keepCutoff` when --cutoff was given, `keepMinPeak` when
+    /// --min-peak was.
+    func apply(to config: inout BreathTalkEngine.Config, keepCutoff: Bool, keepMinPeak: Bool = false) -> String {
         let kind = UserProfile.kind(for: config.signal)
         learner = ProfileLearner(feature: kind == .hr ? config.perSecondHRClassifier.feature : config.heartRateClassifier.feature)
         guard let existing else { return "profile \(name): new, so the usual \(Int(config.detector.settleSeconds)) s settle" }
+        // Before the entry guard: a profile made only by calibration has no σ entry.
+        let bigBreath = existing.applyCrossOffMinPeak(to: &config, explicit: keepMinPeak)
+            .map { String(format: ", big breath ≥ %.1fσ (calibrated)", $0) } ?? ""
         guard let applied = existing.apply(to: &config, keepCutoff: keepCutoff) else {
             return "profile \(name): nothing saved for \(kind.rawValue) yet, so the usual \(Int(config.detector.settleSeconds)) s settle"
+                + bigBreath
         }
         self.applied = applied
         var parts = [String(format: "profile %@: σ %.1f bpm", name as NSString, applied.sigma)]
@@ -48,7 +53,7 @@ final class ProfileRun {
         var then = "breaths count after \(Int(config.detector.settleSkipSeconds)) s"
         if let cap = applied.thresholdCap { then += String(format: ", threshold ≤ %.1f bpm", cap) }
         if let cutoff = applied.cutoff { then += String(format: ", dot/dash cutoff %.2f s", cutoff) }
-        return parts[0] + " → " + then
+        return parts[0] + " → " + then + bigBreath
     }
 
     /// Notes the source σ is being measured on, until the settle ends.
@@ -168,7 +173,8 @@ enum ProfileCommand {
                 let entries = ProfileKind.allCases.compactMap { kind in
                     profile.entries[kind].map { "\(kind.rawValue) \(describe($0)), \($0.runs) run\($0.runs == 1 ? "" : "s")" }
                 }
-                print("  \(name)  " + (entries.isEmpty ? "empty" : entries.joined(separator: " · ")))
+                let calibrated = profile.crossOffMinPeak.map { [calibrationLine($0)] } ?? []
+                print("  \(name)  " + (entries.isEmpty && calibrated.isEmpty ? "empty" : (entries + calibrated).joined(separator: " · ")))
             }
         case "show":
             guard let name = rest.first else { throw CLIError("profile show needs a name") }
@@ -213,7 +219,12 @@ enum ProfileCommand {
             if let width = e.widthMedian { line += String(format: "\n    median width %.1f s", width) }
             lines.append(line)
         }
+        if let minPeak = profile.crossOffMinPeak { lines.append("  " + calibrationLine(minPeak)) }
         return lines.joined(separator: "\n")
+    }
+
+    static func calibrationLine(_ minPeak: Double) -> String {
+        String(format: "cross-off big breath ≥ %.1fσ (calibrated)", minPeak)
     }
 
     /// Replays a recording silently through a default Morse engine (no prior) and saves the profile from its warm-up.
