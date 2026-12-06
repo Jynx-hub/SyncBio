@@ -26,3 +26,4 @@ breathcode/.local/
 *.wav
 *.m4a
 *.caf
+.claude/settings.local.json
