@@ -94,8 +94,10 @@ public actor ReplyRelay {
             }
         }
         answers += 1
+        let flags = (uncertain ? " unsure" : "") + (signalOK ? "" : " weak-signal")
         switch result {
         case .success(let reply):
+            note("reply breath \(symbol)\(flags) → \(reply.event)")
             forward(reply)
         case .failure:
             // Counted or not, the breath is gone: end the round rather than guess. The server's menu is closed too, so
@@ -111,6 +113,7 @@ public actor ReplyRelay {
             if lastSent?.menu_id != id {
                 // Only an untouched menu: the phone can't join a pattern part-way.
                 guard ContextSession(state: state) != nil else { return }
+                note("reply menu sent to the phone (\(state.responses?.count ?? 0) replies): one deep breath starts it")
                 forward(state)
             } else if let last = lastSent, last.phase != state.phase || last.pattern != state.pattern {
                 forward(state)
