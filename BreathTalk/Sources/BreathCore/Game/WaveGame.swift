@@ -182,6 +182,10 @@ public struct WaveGame: Sendable {
     /// breathing while the game waits can't pick a word. Every reply menu, and the game after any 45 s quiet spell,
     /// waits for its own start, so a breath already on its way when they appear can't pick one either.
     public internal(set) var started = false
+    /// Go (or a start breath) arrived while the band was still settling. Beats stay cleared until
+    /// `startDeferredCrossOffBeats`, so the timer doesn't score holds before a baseline exists and
+    /// isn't frozen by `hold`.
+    public internal(set) var crossOffBeatsDeferred = false
     /// Every word option for the current context, best first; pages are slices of it.
     var options: [VocabEntry] = []
     /// When this page appeared, or the ball last went back; the page timer counts from here.
@@ -297,6 +301,23 @@ public struct WaveGame: Sendable {
         roundStartedAt = now
         resetCursor(now: now)
         return [.started]
+    }
+
+    /// Parks the cross-off beat clock until the detector has a baseline. `started` stays true so Go isn't lost.
+    public mutating func deferCrossOffBeats() {
+        guard config.select == .crossoff, started else { return }
+        crossOffBeatsDeferred = true
+        beats = nil
+    }
+
+    /// Opens beat 0 from `now` once settle has ended after a deferred start.
+    public mutating func startDeferredCrossOffBeats(now: Double) {
+        guard crossOffBeatsDeferred, started, config.select == .crossoff else { return }
+        crossOffBeatsDeferred = false
+        lastActivity = max(lastActivity, now)
+        dealtAt = now
+        roundStartedAt = now
+        resetBeats(now: now)
     }
 
     /// Advances the timers. While a breath may be forming (`pending`), nothing fires. Before the start nothing runs:

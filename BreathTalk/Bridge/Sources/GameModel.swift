@@ -489,8 +489,9 @@ final class GameModel {
         let detector = engine.pipeline.detector
         fromLastTime = (engineInput == .band ? engine.pipeline : bandPipeline).detector.config.prior != nil
         if !profileJudged { profileJudged = PhoneProfile.update(from: engineInput == .band ? engine.pipeline : bandPipeline) }
-        // Once Go starts the game, the band keeps settling in the background: the ring shows the game's own timers.
-        if engine.isSettling && !game.started {
+        // While the band is still settling, the ring stays on the settle countdown, even after Go: beats
+        // are parked until a baseline exists, so they don't all score as holds.
+        if engine.isSettling {
             let total = detector.effectiveSettleSeconds
             countdown = Countdown(label: fromLastTime ? "from last time" : "settling", seconds: total * (1 - detector.settleProgress), total: total)
         } else if let left = game.beatRemaining(now: engine.now) {
