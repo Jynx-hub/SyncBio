@@ -3,7 +3,8 @@ import BreathCore
 
 /// The big-breath calibration sheet: one headline, a ring counting down each step, a circle to breathe along with (in
 /// for 4 s, out for 6 s), and ticks for Settle → Normal → Big 1 → Big 2 → Big 3. A good result is saved as soon as it's
-/// found; the sheet then offers Done or Recalibrate. A failed run keeps 6σ and offers Retry or Cancel.
+/// found; the sheet then offers Done or Recalibrate. A failed run that still found a level between normal and big
+/// breaths offers Use anyway (saves it), Retry or Cancel; one with no such level keeps 6σ and offers Retry or Cancel.
 struct CalibrationView: View {
     var model: CalibrationModel
     /// The band is streaming; without it the sheet only says where to start it.
@@ -188,10 +189,11 @@ struct CalibrationView: View {
     // MARK: Result
 
     private func outcome(_ result: BigBreathCalibration.Result) -> some View {
-        VStack(spacing: 16) {
-            Image(systemName: result.calibrated ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+        let saved = result.calibrated || model.acceptedSuggestion != nil
+        return VStack(spacing: 16) {
+            Image(systemName: saved ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .font(.system(size: 64))
-                .foregroundStyle(result.calibrated ? Self.tint : .orange)
+                .foregroundStyle(saved ? Self.tint : .orange)
             Text(model.headline)
                 .font(.system(size: 26, weight: .bold))
                 .multilineTextAlignment(.center)
@@ -214,9 +216,13 @@ struct CalibrationView: View {
     private var buttons: some View {
         if let result = model.result, streaming {
             VStack(spacing: 12) {
-                if result.calibrated {
+                if result.calibrated || model.acceptedSuggestion != nil {
                     wide("Done", prominent: true, action: close)
                     wide("Recalibrate", prominent: false) { model.retry() }
+                } else if result.suggested != nil {
+                    wide("Use anyway", prominent: true) { model.useAnyway() }
+                    wide("Retry", prominent: false) { model.retry() }
+                    wide("Cancel", prominent: false, action: close)
                 } else {
                     wide("Retry", prominent: true) { model.retry() }
                     wide("Cancel", prominent: false, action: close)

@@ -60,7 +60,7 @@ struct CalibrationTabView: View {
 
     private var levelTitle: String {
         if let peak = game.calibratedMinPeak {
-            String(format: "Calibrated %.1fσ", peak)
+            String(format: "Calibrated %.1fσ — saved", peak)
         } else {
             String(format: "Default %.0fσ", CrossOffOptions.defaultMinPeak)
         }
