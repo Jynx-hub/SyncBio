@@ -7,6 +7,7 @@
 **Plan:** `~/.claude/plans/delegated-doodling-scroll.md` (approved) · KroweOS task `5f918e39-8a89-4e15-adf4-f8b74021686f`
 
 ## Steven's decisions (do not re-ask)
+- **2026-12-06 12:11 CST, Steven:** after batch 2 is reported and pushed, fix the background-tab bug (the Game tab acts on band input and speaks while Conversation is on screen; only the on-screen tab should act). Add a test, free E2E runs only, commit, push, THEN DONE.
 - **User:** patient who can't speak but can use their hands. **Breath-first** input (band + cross-off), tap as fallback.
 - **Scope:** keep all 4 tabs (Bridge, Game, Calibrate, Conversation); polish only.
 - **Design:** new Claude Design project from Figma DS `BrYNMssD1Aq2T2ki6pXoRX` → SwiftUI. New DS look (warm paper, breath/glow, Atkinson + Literata).
@@ -46,8 +47,14 @@
 5. Report: add a "Batch 2 (after the σ fix)" section to `docs/ui-polish/e2e-report.md` (table + any failures root-caused), keep batch 1 as history, update the Result line and the "Findings" bullets (the calibration lockout is now fixed).
 6. Re-verify: `cd BreathTalk && swift test` and `bash Bridge/Typecheck/typecheck.sh`.
 7. Commit the report and this file, then push `origin demo`. Slack Steven the pass rate (KroweOS jarvis command in ~/CLAUDE.md).
-8. **Only if batch 2 ≥ 45/50:** append a line containing only `DONE` at the very end of this file (after the auto-snapshot block is fine), commit and push. If it's under 45, do NOT write DONE: root-cause it free and ask Steven before any more spend.
-9. Tell Steven: the Claude Design MCP sunsets 2026-12-14; the Game tab acts on the band in the background during Conversation (finding, not changed); "Sitting still says Water" (finding).
+7b. **NEW (Steven, 2026-12-06 ~12:10): fix the background-Game bug, AFTER the batch 2 report is committed + pushed. Do NOT touch the app while batch 2 runs.**
+   - Bug: while the Conversation tab is up, the Game tab keeps reading the same band in the background and speaks reply texts aloud. **Only the tab on screen may act on band input**: pause or ignore the off-screen tab's detection and speech.
+   - Add a test for it (BreathCore / model-level, in `BreathTalk/Tests`).
+   - Verify: `cd BreathTalk && swift test`, `bash Bridge/Typecheck/typecheck.sh`, the iOS simulator build (DEBUG, so FakeBand compiles), and **a few FREE E2E runs only** (rules-only server, `env -u OPENAI_API_KEY`, no `--live-ai`, `E2E_SKIP_SERVER=1`; see Gotchas). **No new paid batch.**
+   - Commit, push to origin/demo, update the report's "Findings" (background Game: fixed) and this file.
+   - Run 9 (batch 2) was a hold read as a breath (B·H → B·B): root-cause it free too (suspect: the σ-scaled level is computed once at arm time from a σ that may still be settling).
+8. **Only if batch 2 ≥ 45/50 AND step 7b is done, committed and pushed:** append a line containing only `DONE` at the very end of this file (after the auto-snapshot block is fine), commit and push. If it's under 45, do NOT write DONE: root-cause it free and ask Steven before any more spend.
+9. Tell Steven: the Claude Design MCP sunsets 2026-12-14; "Sitting still says Water" (finding). The background-Game finding is fixed by step 7b.
 
 ## Files touched (all under `BreathTalk/Bridge/` unless noted)
 - `Sources/Theme.swift`: DS tokens (old names aliased), fonts, StatusRow/BreathPrompt/Banner/SignalBadge, button styles.
@@ -84,7 +91,7 @@
 
 ## Product findings for Steven
 - **Calibration lockout (FIXED by the σ fix once committed):** a level saved from one pipeline could sit above every in-use breath on another, so breath picking never started.
-- **Game tab acts in the background:** during a Conversation round the Game tab keeps reading the band and says reply texts. Not changed.
+- **Game tab acts in the background:** during a Conversation round the Game tab keeps reading the band and says reply texts. **Steven: fix it (step 7b), after batch 2.**
 - **Sitting still says "Water":** quiet breathing reads H·H, which is the 4th word on the Game board. By design (Help is kept off all-hold). Not changed.
 - **Back-to-back B beats are hardest:** the second breath comes with HR still up; at high noise it can peak just under threshold.
 
