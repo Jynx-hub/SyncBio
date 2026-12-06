@@ -99,6 +99,8 @@ public final class BreathTalkEngine {
     public private(set) var inhaleStartedAt: Double?
     /// Cross-off: suggested replies (the phone's Conversation cards) to offer before the fixed list, read at each deal.
     public var suggestedOptions: [String] = []
+    /// Cross-off: offer only `suggestedOptions`, not the fixed list after them (reply cards: nothing but the replies).
+    public var suggestedOnly = false
 
     /// `pipeline` carries on one already running (made by `makePipeline` with the same config), so a new game on the
     /// same band doesn't settle again.

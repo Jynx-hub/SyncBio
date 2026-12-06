@@ -36,7 +36,9 @@ public enum CrossOffOptions {
 
     /// Suggestions first, then the fixed list, duplicates (ignoring case and spaces) and blanks removed. Pages of the
     /// game are slices of it, so the first `choiceCount` show first.
-    public static func make(suggested: [String]) -> [VocabEntry] {
+    /// `fallback` is the fixed list by default; the Conversation tab's breath/hold picking passes `[]`, so only the
+    /// cards are options.
+    public static func make(suggested: [String], fallback: [String] = CrossOffOptions.fallback) -> [VocabEntry] {
         var seen = Set<String>()
         var out: [VocabEntry] = []
         for text in suggested + fallback {

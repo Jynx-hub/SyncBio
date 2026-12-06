@@ -76,5 +76,8 @@ extension BreathTalkEngine {
     }
 
     /// Cross-off's options: suggested replies, then the fixed list.
-    func crossOffOptions() -> [VocabEntry] { CrossOffOptions.make(suggested: suggestedOptions) }
+    /// With `suggestedOnly` (the Conversation tab's reply cards) the fixed list is left out.
+    func crossOffOptions() -> [VocabEntry] {
+        CrossOffOptions.make(suggested: suggestedOptions, fallback: suggestedOnly ? [] : CrossOffOptions.fallback)
+    }
 }
