@@ -54,12 +54,16 @@ enum DemoCommands {
                               : "listening on port \(port), advertised over Bonjour as \(BridgeServer.serviceType)")
         let tag = options.flag("no-tag") ? nil : "demo · space starts"
 
+        // Space or Enter begins a waiting demo; after that, Enter is Go (`GoKey`), as in live.
+        let go = GoMailbox()
+        let waits = config.waitForStart
         LiveCommands.readKeys({ byte in
-            if byte == UInt8(ascii: " ") || byte == 10 || byte == 13 { source.begin() }
-            return byte != UInt8(ascii: "q") && byte != 4
+            let key = TerminalKey(byte: byte)
+            if key == .go, !waits || source.hasBegun { go.press() } else if key == .space || key == .go { source.begin() }
+            return key != .quit
         }, then: { source.stop() })
         try await BreathTalkCLI.play(source, config: engine, options: &options, saveByDefault: false, tag: tag,
-                                     speakByDefault: true)
+                                     speakByDefault: true, go: go)
         Terminal.restore()
     }
 

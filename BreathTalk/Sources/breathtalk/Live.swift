@@ -76,9 +76,14 @@ enum LiveCommands {
         return intro
     }
 
-    /// Reads `q` from the keyboard and calls `quit`. Only for an interactive terminal.
-    static func quitOnQ(_ quit: @escaping @Sendable () -> Void) {
-        readKeys({ $0 != UInt8(ascii: "q") && $0 != 4 }, then: quit)
+    /// Reads `q` from the keyboard and calls `quit`; with `go`, Enter presses Go (`GoKey`). Only for an interactive
+    /// terminal.
+    static func quitOnQ(go: GoMailbox? = nil, _ quit: @escaping @Sendable () -> Void) {
+        readKeys({ byte in
+            let key = TerminalKey(byte: byte)
+            if key == .go { go?.press() }
+            return key != .quit
+        }, then: quit)
     }
 
     /// Hands each key to `onKey` until it returns false (or input ends), then calls `then`. Only for an interactive

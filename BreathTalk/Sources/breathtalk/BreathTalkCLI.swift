@@ -45,6 +45,8 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   --select M       How a word is picked: code (default) breathes its line; scan lights the words one at a time
                    and one breath of any length picks the lit one (detection only, no short/long)
   --dwell S        scan: seconds each word stays lit (default 5 on beats, 6 on --signal hr, 2.5 on keys)
+  Enter            One deep breath starts the game; Enter (Return) does the same without one, like the phone's Go
+                   (live, keys, demo; prints "started (Go)")
   In sim scripts, [..] [-.] breathes short·short, then long·short; {PICK 3} picks the third word either way
   (scan: waits for it to light, then one breath); {BREATHE} is one short breath now.
 
@@ -151,11 +153,12 @@ struct BreathTalkCLI {
             try await play(source, config: config, options: &options, saveByDefault: false)
         case "keys":
             let controls = options.flag("hybrid") ? HybridControlMailbox() : nil
-            let source = KeyboardSource(toggle: options.flag("toggle"), hybrid: controls)
+            let go = GoMailbox()
+            let source = KeyboardSource(toggle: options.flag("toggle"), hybrid: controls, go: go)
             guard Terminal.isInteractive else { throw CLIError("keys needs an interactive terminal") }
             let config = try engineConfig(&options, timed: true)
             let hybrid = controls.map { HybridController(controls: $0, clock: { source.currentTime }) }
-            try await play(source, config: config, options: &options, saveByDefault: true, hybrid: hybrid)
+            try await play(source, config: config, options: &options, saveByDefault: true, hybrid: hybrid, go: go)
         case "replay":
             guard let path = options.positional.first else { throw CLIError("replay needs a CSV file or a recorded session") }
             let url = URL(fileURLWithPath: path)
@@ -183,11 +186,12 @@ struct BreathTalkCLI {
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
             let relay = options.flag("no-replies") ? nil : LiveCommands.replyRelay(for: source)
-            LiveCommands.quitOnQ { source.stop() }
+            let go = GoMailbox()
+            LiveCommands.quitOnQ(go: go) { source.stop() }
             try await play(source, config: config, options: &options, saveByDefault: true,
                            buzz: source.buzz, cueStart: source.cueStart,
                            publish: { source.show(ScreenState(engine: $0, lastSpoken: $1),
-                                                  board: BoardPhrase.board(for: $0.composer.vocabulary)) })
+                                                  board: BoardPhrase.board(for: $0.composer.vocabulary)) }, go: go)
             await relay?.stop()
             Terminal.restore()
             if let url = source.recordingURL { print("session recorded to \(url.path) (breathtalk replay it)") }
@@ -273,7 +277,7 @@ struct BreathTalkCLI {
                      saveByDefault: Bool, buzz: (() -> Void)? = nil, cueStart: (() -> Void)? = nil,
                      publish: ((BreathTalkEngine, String?) -> Void)? = nil,
                      tag: String? = nil, speakByDefault: Bool = false,
-                     hybrid: HybridController? = nil) async throws -> BreathTalkEngine {
+                     hybrid: HybridController? = nil, go: GoMailbox? = nil) async throws -> BreathTalkEngine {
         if hybrid != nil && config.mode != .morse {
             throw CLIError("--hybrid and --game are separate modes; run either one")
         }
@@ -322,7 +326,7 @@ struct BreathTalkCLI {
             server = started
         }
         _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, cueStart: cueStart,
-                         publish: publish, hybrid: hybrid).run(source)
+                         publish: publish, hybrid: hybrid, go: go).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }
