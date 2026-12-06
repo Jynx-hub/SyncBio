@@ -110,7 +110,7 @@ Commands are resolved at the letter gap, so they don't collide with `?`/AR.
 | `..--` | ACCEPT the highlighted suggestion |
 | `---.` | NEXT suggestion |
 | `.-.-` | SPEAK |
-| `----` | DELETE (pending symbols, then the last letter, then the last word) |
+| `----` | UNDO (built: the last letter, then the last word; a 9 s hold on the spacebar or the phone's hold button also undoes, and there it also clears the symbols being breathed) |
 | `........` | CLEAR ALL |
 | `...---...` / S·O·S | EMERGENCY: speak "I need help now" twice and buzz the band |
 
