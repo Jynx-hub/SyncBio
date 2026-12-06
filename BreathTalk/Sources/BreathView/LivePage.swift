@@ -77,6 +77,8 @@ main.game { grid-template-columns: 1fr; }
 
 #gamePanel { display: flex; flex-direction: column; gap: 0.8vh; }
 #gameStatus { font-size: 1.5vw; }
+#go { align-self: flex-start; font: inherit; font-size: 1.6vw; font-weight: 800; padding: 0.8vh 2.4vw; border-radius: 0.7vw;
+  border: 2px solid var(--good); background: color-mix(in srgb, var(--good) 22%, var(--bg)); color: var(--text); cursor: pointer; }
 #gameTarget { font-size: 1.5vw; color: var(--fair); }
 .row { display: grid; grid-template-columns: 2vw 44vw 1fr 12vw; align-items: center; gap: 1.5vw; }
 .row svg { width: 100%; height: 7vh; }
@@ -129,6 +131,7 @@ main.game { grid-template-columns: 1fr; }
   <section class="panel" id="suggestRow"></section>
   <section class="panel" id="gamePanel" style="display:none">
     <div id="gameStatus"></div>
+    <button id="go" type="button" style="display:none">Go</button>
     <div id="gameTarget"></div>
     <div id="rows"></div>
     <div id="gameSaid"></div>
@@ -343,6 +346,7 @@ function renderGame() {
   else if (g.stepRemaining != null) status += " · next breath within " + Math.ceil(g.stepRemaining) + " s, or the ball goes back";
   else if (g.refreshRemaining != null) status += " · new words in " + Math.ceil(g.refreshRemaining) + " s";
   $("gameStatus").textContent = status;
+  $("go").style.display = g.started === false ? "" : "none";
   if (g.challenge) {
     const target = g.target != null && g.choices[g.target] ? "breathe “" + g.choices[g.target].text + "”" : "–";
     const s = g.score;
@@ -496,7 +500,11 @@ function draw() {
   }
 }
 
+// Go: starts the game without a deep breath, as Enter does in the terminal.
+function go() { fetch("/go", { method: "POST" }).catch(() => {}); }
+$("go").addEventListener("click", go);
 document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && S && S.game && S.game.started === false) { e.preventDefault(); go(); }
   if (e.key === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
 });
 connect();

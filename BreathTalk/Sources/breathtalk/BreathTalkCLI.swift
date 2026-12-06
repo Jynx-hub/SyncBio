@@ -53,6 +53,7 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
 LIVE SCREEN (--web with sim, keys, replay, live, demo)
   A big page for a projector on http://localhost:7470 (this Mac only): the wave, each breath marked dot or dash,
   the Morse symbols, the word and sentence, suggestions, signal quality and the phone and band. f goes full screen.
+  In the wave game it shows a Go button (or press Enter on the page) until the game starts.
   --web            Serve the live screen while the run plays
   --web-port N     Its port (default 7470; if that's taken, any free port, and the URL is printed)
   --no-wait        sim, keys, replay: start right away instead of waiting for the page to open, and quit when the
@@ -309,8 +310,11 @@ struct BreathTalkCLI {
             display = panel
         }
         var server: WebServer?
+        // The page's Go button presses the same Go as Enter (wave game only).
+        let go = go ?? (web != nil && config.mode == .game ? GoMailbox() : nil)
         if let web {
             let started = WebServer(page: LivePage.html)
+            if config.mode == .game, let go { started.onGo = { go.press() } }
             let port = try await started.start(port: web.port)
             let url = "http://localhost:\(port)"
             let link = source as? LinkStatusReporting

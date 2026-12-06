@@ -171,6 +171,35 @@ import BreathLink
         #expect(WebRoute.route(method: "GET", path: "/state", host: "evil.example:7470") == .forbidden)
         #expect(WebRoute.route(method: "GET", path: "/state", host: nil) == .forbidden)
     }
+
+    @Test func goIsAPostFromThisMacOnly() {
+        #expect(WebRoute.route(method: "POST", path: "/go", host: "localhost:7470") == .go, "curl sends no Origin")
+        #expect(WebRoute.route(method: "POST", path: "/go", host: "localhost:7470", origin: "http://localhost:7470") == .go)
+        #expect(WebRoute.route(method: "POST", path: "/go", host: "127.0.0.1:7470", origin: "http://127.0.0.1:7470") == .go)
+        #expect(WebRoute.route(method: "POST", path: "/go", host: "[::1]:7470", origin: "http://[::1]:7470") == .go)
+        #expect(WebRoute.route(method: "GET", path: "/go", host: "localhost:7470") == .methodNotAllowed)
+        // Another site's page posting a form to localhost carries its own Origin.
+        #expect(WebRoute.route(method: "POST", path: "/go", host: "localhost:7470", origin: "https://evil.example") == .forbidden)
+        #expect(WebRoute.route(method: "POST", path: "/go", host: "localhost:7470", origin: "null") == .forbidden)
+        #expect(WebRoute.route(method: "POST", path: "/go", host: "evil.example") == .forbidden)
+
+        let post = Data("POST /go HTTP/1.1\r\nHost: localhost:7470\r\nOrigin: http://localhost:7470\r\nContent-Length: 0\r\n\r\n".utf8)
+        #expect(HTTPRequest.parse(post) == .request(method: "POST", path: "/go", host: "localhost:7470"))
+        #expect(HTTPRequest.header("origin", in: post) == "http://localhost:7470")
+        #expect(HTTPRequest.header("referer", in: post) == nil)
+    }
+
+    @Test func theGameViewSaysWhetherItStarted() {
+        var config = BreathTalkEngine.Config.directInput
+        config.mode = .game
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        let model = LiveViewModel(label: "keys", source: .keys, speed: 1)
+        #expect(model.state(engine).game?.started == false)
+        _ = engine.start()
+        #expect(model.state(engine).game?.started == true)
+        #expect(LivePage.html.contains("fetch(\"/go\", { method: \"POST\" })"))
+    }
 }
 
 /// The server itself, on 127.0.0.1 with a free port.
@@ -229,6 +258,28 @@ import BreathLink
         #expect(try await second.value == ["snapshot"])
         let (state, _) = try await URLSession.shared.data(from: url.appending(path: "state"))
         #expect(try JSONDecoder().decode(ViewText.self, from: state).text == "second")
+    }
+
+    @Test func postGoCallsTheGoButtonAndIsMissingWithoutOne() async throws {
+        let (server, url) = try await startServer()
+        defer { server.stop() }
+        var request = URLRequest(url: url.appending(path: "go"))
+        request.httpMethod = "POST"
+        let (_, missing) = try await URLSession.shared.data(for: request)
+        #expect((missing as? HTTPURLResponse)?.statusCode == 404, "no Go outside the wave game")
+
+        let pressed = GoMailbox()
+        let withGo = WebServer(page: "")
+        withGo.onGo = { pressed.press() }
+        defer { withGo.stop() }
+        let port = try await withGo.start(port: 0)
+        request.url = URL(string: "http://127.0.0.1:\(port)/go")!
+        let (_, ok) = try await URLSession.shared.data(for: request)
+        #expect((ok as? HTTPURLResponse)?.statusCode == 200)
+        #expect(pressed.take())
+        let (_, get) = try await URLSession.shared.data(from: request.url!)
+        #expect((get as? HTTPURLResponse)?.statusCode == 405)
+        #expect(!pressed.take())
     }
 
     @Test func aTakenPortFallsBackToAFreeOne() async throws {
