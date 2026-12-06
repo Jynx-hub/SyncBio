@@ -18,3 +18,7 @@ BreathTalk/Bridge/Config/Signing.local.xcconfig
 # Local worktrees (each is its own checkout)
 .claude/worktrees/
 .claude/runs/
+
+# Conversation tab: the local log of picked replies (conversation text), never in git
+breathcode/.local/
+*conversation_log*.json
