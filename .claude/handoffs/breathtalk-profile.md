@@ -23,7 +23,7 @@ A run can start from a person's saved noise level (σ), breath size and dot/dash
 - **CLI:**
   - `Sources/breathtalk/ProfileCommand.swift`: `ProfileRun`, `ProfileTap` and `breathtalk profile list|show|reset|learn`.
   - Hooks: about 5 lines in `BreathTalkCLI.play()` plus one dispatch line, about 7 lines in `Accuracy.swift`, and 2 flags in `Options.swift`.
-- **Bridge:** `Bridge/Sources/PhoneProfile.swift` (the profile "phone"; it only refreshes σ) and about 4 lines in `GameModel.swift`. Countdowns use `effectiveSettleSeconds` in `Display.swift`, `LiveViewModel.swift` and `GameModel.swift`.
+- **Bridge:** `Bridge/Sources/PhoneProfile.swift` (the profile "phone"; it only refreshes σ; opt-in via the `UserDefaults` bool `usePhoneProfile`, off by default) and `GameModel.useProfile` / `forgetProfile()` / `fromLastTime`, plus a toggle, a "Forget last time" button and the "settling (from last time)" headline in `GameView.swift`. Countdowns use `effectiveSettleSeconds` in `Display.swift`, `LiveViewModel.swift` and `GameModel.swift`.
 
 ## Decisions (changed from the plan, from the recordings)
 - **The clean warm-up is σ ≤ 3.0 bpm and coverage ≥ 50%, not the plan's 4.0 and 70%.**
@@ -35,7 +35,8 @@ A run can start from a person's saved noise level (σ), breath size and dot/dash
   - With a profile, the "noise level set" line prints the prior σ at about 10 s.
   - The metric's per-session `sigma` column therefore shows the prior on profile runs.
 - **The phone saves σ only,** not breath size or timing.
-- **The Bridge ring keeps the label "settling"** (the plan's "(from last time)" was skipped). Only its length changes.
+- **The phone's profile is opt-in, off by default** (review blocker: it changed the demo app's default). The menu toggle **Band starts from last time** turns it on; changing it, or **Forget last time**, starts the band's settle over on a fresh pipeline. With it off, the Bridge behaves as on dev: nothing is read or written, the ring says "settling" for the full 30 s.
+- **With a profile in use** the headline reads "The band is settling (from last time)" and the ring's label is "from last time".
 
 ## Replay counts (read-only; the profile comes from a different recording than the one replayed)
 | Recording | No profile | Profile from 19:54 (σ 1.5, breath 7.5) | Profile from 21:33 (σ 2.0, no size) |

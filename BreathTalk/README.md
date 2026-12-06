@@ -109,6 +109,7 @@ swift run breathtalk profile                            # list; also: profile sh
   - `sim`, `replay`, `demo` and `accuracy sim` only read the profile, unless you pass `--save-profile`.
 - **Where profiles live:** `~/Library/Application Support/BreathTalk/profiles/<name>.json`, outside the repo. `--profile-dir` changes it.
 - **Without `--profile`, nothing changes.**
+- **The phone (Bridge Game tab) is off by default.** Turn on **Band starts from last time** in the game's menu and the band starts from the phone's own profile, "phone", and saves σ after a clean warm-up; the screen then says "settling (from last time)". **Forget last time** in the same menu deletes it. While the toggle is off, the phone neither reads nor writes a profile.
 
 ## Live screen (`--web`)
 
