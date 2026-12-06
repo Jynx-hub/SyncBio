@@ -50,5 +50,25 @@ class ServerTests(unittest.TestCase):
             self.post('/menu',{'responses':['Juice']})
         self.assertEqual(err.exception.code,409)
 
+    def test_offline_suggest_serves_rule_cards_best_first(self):
+        menu=self.post('/suggest',{'transcript':'Would you like water or juice?'})
+        self.assertEqual(menu['source'],'offline')
+        self.assertEqual([r['code'] for r in menu['responses']],['..','.-','-.','--'])
+        self.assertEqual([r['text'] for r in menu['responses']][:2],['Water, please.','Juice, please.'])
+        with urlopen(self.url+'/state',timeout=2) as response:
+            state=json.load(response)
+        self.assertEqual(state['transcript'],'Would you like water or juice?')
+        self.assertEqual(state['menu_id'],menu['menu_id'])
+
+    def test_offline_suggest_needs_a_transcript(self):
+        with self.assertRaises(HTTPError) as err:
+            self.post('/suggest',{'transcript':'  '})
+        self.assertEqual(err.exception.code,400)
+
+    def test_offline_listen_is_disabled(self):
+        with self.assertRaises(HTTPError) as err:
+            self.post('/listen',{})
+        self.assertEqual(err.exception.code,503)
+
 if __name__=='__main__':
     unittest.main()

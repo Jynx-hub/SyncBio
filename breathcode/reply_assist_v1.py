@@ -2,22 +2,10 @@
 Keyboard symbols simulate the detector; they are NOT actual breath input.
 """
 import argparse
-import re
 import uuid
 from breath_language import ResponseSelector
+from offline_replies import offline_replies  # re-exported for existing imports
 from ryan_adapter import RyanAdapter, DEFAULT_SCRIPT
-
-
-def offline_replies(question):
-    """Small explicit demo vocabulary, not a clinical or general language model."""
-    q = question.strip().casefold().rstrip('?.!')
-    if re.search(r'\bwater\s+or\s+juice\b', q):
-        return ['Water, please.', 'Juice, please.', 'Neither, thank you.', 'Something else.']
-    if re.search(r'\b(how are you|how do you feel|how are you feeling)\b', q):
-        return ['I feel good.', 'I am uncomfortable.', 'I am tired.', 'I want to explain.']
-    if re.match(r'^(are|is|do|did|does|can|could|would|will|have|has)\b', q):
-        return ['Yes.', 'No.', 'I am not sure.', 'Please repeat.']
-    return ['I need water.', 'I need assistance.', 'Please repeat.', 'I want to explain.']
 
 
 def demo_select(responses):

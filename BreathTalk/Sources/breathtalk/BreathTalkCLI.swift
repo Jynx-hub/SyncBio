@@ -23,6 +23,8 @@ USAGE
                               the breath (live's link options; --speak says the cues)
   breathtalk pace-report <file>  Score a recorded pace run again (--csv FILE writes every signal, for plotting)
   breathtalk profile [list|show N|reset N|learn N <file>]  Saved per-person profiles (see PROFILES)
+  breathtalk word-cost         Breaths and picks per word on sample sentences, ranking before vs after context
+                              (--passes N, default 2; local only)
 
 ACCURACY (accuracy [live|keys|sim|baseline|summary])
   live (default) --name N  The band through the Bridge app; 5–6 minutes (--count 16 for under 5)
@@ -41,7 +43,11 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   --game           Play the wave game instead of Morse
   --choices N      4 words a round (2 breaths each, default) or 8 (3 breaths each)
   --challenge      One word per round is the target; keeps score (never saves the vocabulary)
-  In sim scripts, [..] [-.] breathes short·short, then long·short.
+  --select M       How a word is picked: code (default) breathes its line; scan lights the words one at a time
+                   and one breath of any length picks the lit one (detection only, no short/long)
+  --dwell S        scan: seconds each word stays lit (default 5 on beats, 6 on --signal hr, 2.5 on keys)
+  In sim scripts, [..] [-.] breathes short·short, then long·short; {PICK 3} picks the third word either way
+  (scan: waits for it to light, then one breath); {BREATHE} is one short breath now.
 
 LIVE SCREEN (--web with sim, keys, replay, live, demo)
   A big page for a projector on http://localhost:7470 (this Mac only): the wave, each breath marked dot or dash,
@@ -64,7 +70,7 @@ PROFILES (--profile with live, sim, replay, demo, accuracy; --game too)
 
 SCRIPTS (sim, sweep)
   Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {SOS} send those codes,
-  {PAUSE 12} breathes normally for 12 s, [.-..] sends a raw code.
+  {PAUSE 12} breathes normally for 12 s, [.-..] sends a raw code; --game also takes {PICK n} and {BREATHE}.
   Examples: "HI"   "W"   "WA{ACCEPT}"   "I NEED{SPEAK}"
 
 OPTIONS
@@ -269,6 +275,8 @@ struct BreathTalkCLI {
             let csv = options.string("csv")
             try options.checkAllUsed()
             try PaceCommand.report(path: path, csv: csv)
+        case "word-cost":
+            try WordCostCommand.run(&options)
         default:
             throw CLIError("unknown command \"\(command)\"; run breathtalk help")
         }
@@ -479,6 +487,19 @@ struct BreathTalkCLI {
         if let choices {
             guard choices == 4 || choices == 8 else { throw CLIError("--choices is 4 (2 breaths a word) or 8 (3 breaths)") }
             config.game.breathsPerWord = choices == 8 ? 3 : 2
+        }
+        if let name = options.string("select") {
+            guard let select = SelectMode(rawValue: name) else { throw CLIError("--select is code or scan") }
+            if select == .scan, config.mode != .game {
+                throw CLIError("--select scan picks from the wave game's rounds (--game); Morse spelling keeps short and long breaths")
+            }
+            config.game.select = select
+        }
+        if let dwell = try options.double("dwell") {
+            guard config.game.select == .scan else { throw CLIError("--dwell goes with --game --select scan") }
+            guard dwell.isFinite, dwell >= 1 else { throw CLIError("--dwell is 1 second or more") }
+            config.gameTiming.scanDwell = dwell
+            config.perSecondHRGameTiming.scanDwell = dwell
         }
         if challenge {
             config.game.challenge = true

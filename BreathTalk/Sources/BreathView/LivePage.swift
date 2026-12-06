@@ -84,6 +84,10 @@ main.game { grid-template-columns: 1fr; }
 .row .pat { font-size: 1vw; color: var(--dim); }
 .row.out { opacity: 0.25; }
 .row .mark { font-size: 2vw; color: var(--fair); }
+.row.lit { background: rgba(255, 200, 60, 0.14); border-radius: 1vw; box-shadow: inset 0 -0.5vh 0 0 rgba(255, 200, 60, 0.15); }
+.row.lit .word { color: var(--fair); }
+#scanBar { height: 0.8vh; background: rgba(255, 255, 255, 0.08); border-radius: 0.4vh; overflow: hidden; }
+#scanBar div { height: 100%; background: var(--fair); }
 #gameSaid { font-size: 2.2vw; color: #cfd8e3; }
 
 #ticker { font-size: 1vw; color: var(--dim); line-height: 1.45; height: 7.4em; overflow: hidden; font-family: ui-monospace, Menlo, monospace; }
@@ -331,6 +335,11 @@ function renderGame() {
   const g = S.game;
   let status = S.pending ? "breathing in…" : "ready";
   if (S.settling) status = "settling: the words wait until breaths can be found";
+  else if (g.lit != null) {
+    const label = g.confirm ? g.confirm[g.lit] : g.choices[g.lit] ? g.choices[g.lit].text : "";
+    status = S.pending ? "holding while your breath shows…"
+      : "breathe now to pick “" + label + "”" + (g.litRemaining != null ? " · next in " + Math.ceil(g.litRemaining) + " s" : "");
+  }
   else if (g.stepRemaining != null) status += " · next breath within " + Math.ceil(g.stepRemaining) + " s, or the ball goes back";
   else if (g.refreshRemaining != null) status += " · new words in " + Math.ceil(g.refreshRemaining) + " s";
   $("gameStatus").textContent = status;
@@ -343,13 +352,28 @@ function renderGame() {
   } else $("gameTarget").textContent = "";
 
   const rows = $("rows"); rows.replaceChildren();
+  if (g.lit != null && g.dwell) {
+    const bar = el("div", "", ""); bar.id = "scanBar";
+    const fill = el("div", "", ""); fill.style.width = Math.round(100 * (1 - (g.litRemaining ?? 0) / g.dwell)) + "%";
+    bar.append(fill); rows.append(bar);
+  }
+  if (g.confirm && g.lit != null) {
+    // Scan mode, the ball reached a reply: Say it or Back.
+    g.confirm.forEach((label, i) => {
+      const row = el("div", "row" + (i === g.lit ? " lit" : " out"));
+      row.append(el("span", "mark", i === g.lit ? "▶" : ""), el("span", "", ""), el("span", "word", label), el("span", "pat", ""));
+      rows.append(row);
+    });
+    $("gameSaid").textContent = S.sentence.length ? "said: " + S.sentence.join(" · ") : "";
+    return;
+  }
   if (!g.choices.length) rows.append(el("div", "dim", "dealing words…"));
   const geoms = g.choices.map(c => lineGeometry(c.pattern));
   const width = Math.max(1, ...geoms.map(x => x.width));
   g.choices.forEach((c, i) => {
     const live = g.remaining.includes(i);
-    const row = el("div", "row" + (live ? "" : " out"));
-    row.append(el("span", "mark", i === g.target ? "▸" : ""));
+    const row = el("div", "row" + (live ? "" : " out") + (i === g.lit ? " lit" : ""));
+    row.append(el("span", "mark", i === g.lit ? "▶" : i === g.target ? "▸" : ""));
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 " + width + " 62"); svg.setAttribute("preserveAspectRatio", "xMinYMid meet");
     const path = document.createElementNS(svg.namespaceURI, "path");

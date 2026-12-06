@@ -42,6 +42,11 @@ final class GameModel {
             restartBand()
         }
     }
+    /// Scan (the default): the words light up in turn and one breath of any length picks the lit one, so only
+    /// detection has to work on the band. Pattern: breathe the word's line of short and long breaths.
+    var select: SelectMode = .scan {
+        didSet { if select != oldValue { restart() } }
+    }
     /// Buzzes the band when a word is picked (set by the Bridge, which holds the band).
     @ObservationIgnored var buzzBand: () -> Void = {}
     /// Lights and pulses the band once it has settled, to say "start" (set by the Bridge).
@@ -90,6 +95,12 @@ final class GameModel {
     private(set) var startedByBreath = false
     /// When a breath last came while waiting, not deep enough to start.
     private(set) var missedStartAt: Date?
+    /// Scan mode, once started: the lit word (or 0 = Say it, 1 = Back while confirming a reply), and how far through
+    /// its dwell it is (0…1).
+    private(set) var lit: Int?
+    private(set) var litFraction: Double?
+    /// Scan mode: the ball reached a reply, and Say it / Back are lit in turn instead of the cards.
+    private(set) var confirmScan = false
 
     @ObservationIgnored private var engine: BreathTalkEngine
     /// The input the engine was made for.
@@ -112,6 +123,9 @@ final class GameModel {
     @ObservationIgnored private var context: ContextSession?
     /// The breath last sent to the reply server, until its answer comes back.
     @ObservationIgnored private var sentBreath: (symbol: String, reliable: Bool)?
+    /// Reply breaths waiting for the server's answer to the one before (a scan pick sends a card's whole code at once,
+    /// and the server takes one breath at a time).
+    @ObservationIgnored private var replyQueue: [Symbol] = []
     @ObservationIgnored private var lastBandSample: Double?
     /// Set while Go's own start is applied, so the screen says "Started" instead of praising a breath.
     @ObservationIgnored private var goPressed = false
@@ -120,7 +134,7 @@ final class GameModel {
 
     init() {
         started = clock.now
-        engine = Self.makeEngine(input: .hold, challenge: false, eightWords: false, store: store)
+        engine = Self.makeEngine(input: .hold, challenge: false, eightWords: false, select: .scan, store: store)
         #if os(iOS)
         speech.delegate = speechSession
         #endif
@@ -141,11 +155,12 @@ final class GameModel {
         return config
     }
 
-    private static func makeEngine(input: Input, challenge: Bool, eightWords: Bool, store: JSONVocabularyStore,
-                                   pipeline: BreathPipeline? = nil) -> BreathTalkEngine {
+    private static func makeEngine(input: Input, challenge: Bool, eightWords: Bool, select: SelectMode,
+                                   store: JSONVocabularyStore, pipeline: BreathPipeline? = nil) -> BreathTalkEngine {
         var config = config(input: input)
         config.game = WaveGame.Config(breathsPerWord: eightWords ? 3 : 2, challenge: challenge,
                                       seed: UInt64(Date().timeIntervalSince1970))
+        config.game.select = select
         let vocabulary: VocabularyStore = challenge ? InMemoryVocabularyStore(store.load()) : store
         return BreathTalkEngine(config: config, composer: Composer(store: vocabulary), pipeline: pipeline)
     }
@@ -172,8 +187,9 @@ final class GameModel {
         waitingReply = nil
         context = nil
         sentBreath = nil
+        replyQueue = []
         if keepingBand && engineInput == .band { bandPipeline = engine.pipeline }
-        engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, store: store,
+        engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, select: select, store: store,
                                  pipeline: input == .band ? bandPipeline : nil)
         engineInput = input
         heldSince = nil
@@ -261,9 +277,12 @@ final class GameModel {
                 }
             case .pending:
                 guard Self.restartEvents.contains(state.event) else { break }
+                replyQueue = []
                 apply(engine.resolveReply(.restart))
                 message = Self.restartMessage(state.event)
             }
+            // The next breath of a scan pick, once the server has answered the one before.
+            if sentBreath == nil, !replyQueue.isEmpty, engine.game.replyMenu == id { sendReplyBreath(replyQueue.removeFirst()) }
         } else if engine.game.replyMenu == nil, ContextSession(state: state) != nil {
             waitingReply = state
             handle(.tick(now))
@@ -301,6 +320,7 @@ final class GameModel {
     private func endReplies(_ outputs: [EngineOutput]) {
         context = nil
         sentBreath = nil
+        replyQueue = []
         apply(outputs)
     }
 
@@ -350,7 +370,7 @@ final class GameModel {
                     roundSerial += 1
                     eliminatedAt = [:]
                 case .step(let symbol, _) where engine.game.replyMenu != nil:
-                    sendReplyBreath(symbol)
+                    if sentBreath == nil { sendReplyBreath(symbol) } else { replyQueue.append(symbol) }
                 case .replyBreath(let symbol):
                     // One answer to the preview: later breaths wait for it.
                     if sentBreath == nil { sendReplyBreath(symbol) }
@@ -363,8 +383,10 @@ final class GameModel {
                 default:
                     break
                 }
-                if let text = Self.describe(event, replyRound: engine.game.replyMenu != nil, started: engine.game.started,
-                                            settling: engine.isSettling) { message = text }
+                if let text = (select == .scan ? Self.describeScan(event, replyRound: engine.game.replyMenu != nil,
+                                                                   settling: engine.isSettling) : nil)
+                    ?? Self.describe(event, replyRound: engine.game.replyMenu != nil, started: engine.game.started,
+                                     settling: engine.isSettling) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
             case .symbol, .decoded: break
             }
@@ -396,6 +418,9 @@ final class GameModel {
         heartRate = engine.pipeline.heartRate
         held = heldSince.map { now - $0 }
         relaxing = engine.isRelaxing
+        lit = game.scanLit
+        litFraction = game.scanFraction(now: engine.now)
+        confirmScan = game.isConfirmScan
         let detector = engine.pipeline.detector
         fromLastTime = (engineInput == .band ? engine.pipeline : bandPipeline).detector.config.prior != nil
         if !profileJudged { profileJudged = PhoneProfile.update(from: engineInput == .band ? engine.pipeline : bandPipeline) }
@@ -403,6 +428,8 @@ final class GameModel {
         if engine.isSettling && !game.started {
             let total = detector.effectiveSettleSeconds
             countdown = Countdown(label: fromLastTime ? "from last time" : "settling", seconds: total * (1 - detector.settleProgress), total: total)
+        } else if let left = game.scanStepRemaining(now: engine.now) {
+            countdown = Countdown(label: engine.isPending ? "holding" : "next", seconds: left, total: game.timing.scanDwell)
         } else if let left = game.stepRemaining(now: engine.now) {
             countdown = Countdown(label: "next breath", seconds: left, total: game.timing.stepTimeout)
         } else if let left = game.refreshRemaining(now: engine.now) {
@@ -438,6 +465,22 @@ final class GameModel {
             return "Not started: press Go, or take one long deep breath"
         case .stopped:
             return "No breaths for a while: press Go, or one long deep breath, to start"
+        }
+    }
+
+    /// Scan mode's wording, where it differs from breathing lines.
+    private static func describeScan(_ event: GameEvent, replyRound: Bool, settling: Bool) -> String? {
+        switch event {
+        case .started where !settling:
+            return replyRound ? "Started: breathe once when your reply lights up" : "Started: breathe once when your word lights up"
+        case .round(_, let page, _) where page > 0:
+            return "New words: breathe once when yours lights up"
+        case .step:
+            return "Picked by breath"
+        case .preview(let choice):
+            return "“\(choice.text)”: breathe on Say it, or on Back"
+        default:
+            return nil
         }
     }
 
