@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import runpy
 from breath_language import encode_responses
+from offline_replies import rank_offered
 from semantic_diversity import SemanticReplyOptimizer
 
 DEFAULT_SCRIPT = Path(__file__).resolve().parent.parent / 'speech_to_text_prediction'
@@ -46,7 +47,8 @@ class RyanAdapter:
             relevant = [x for x in replies if x.strip().casefold().rstrip('.!?').strip() not in ('yes', 'no')]
             if relevant:
                 replies = relevant
-        return [card.text for card in encode_responses(replies)]
+        # Offered options lead in the order asked, so the first gets the quickest code.
+        return [card.text for card in encode_responses(rank_offered(replies, transcript))]
 
     def confirmed(self, text):
         # Never add previews, rejects, or unconfirmed AI suggestions to history.

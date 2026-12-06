@@ -90,5 +90,44 @@ class RyanIntegrationTests(unittest.TestCase):
         with urlopen(self.url+'/state', timeout=2) as response:
             self.assertEqual(json.load(response)['phase'],'inactive')
 
+    def test_ai_menu_reports_its_source(self):
+        menu = self.post('/suggest', {'transcript': 'Water or juice?'})
+        self.assertEqual(menu['source'], 'ai')
+
+    def test_offered_options_take_the_quickest_codes(self):
+        self.ryan.namespace['predict_responses'] = lambda: ['Yes.', 'No.', 'Neither.', 'Juice, please.', 'Water, please.']
+        menu = self.post('/suggest', {'transcript': 'Would you like water or juice?'})
+        self.assertEqual([(x['code'], x['text']) for x in menu['responses'][:2]], [('..', 'Water, please.'), ('.-', 'Juice, please.')])
+
+
+class OptimizerOrderTests(unittest.TestCase):
+    """Mocked OpenAI client: no network. The optimizer returns at most four, most relevant first."""
+    def test_best_first_and_capped(self):
+        import json as _json
+        from types import SimpleNamespace as NS
+        from semantic_diversity import SemanticReplyOptimizer
+        candidates = [
+            {'text': 'Later, thanks.', 'intent': 'later', 'polarity': 'neutral', 'relevance': .6, 'generality': .5, 'grounded': True},
+            {'text': 'Juice, please.', 'intent': 'juice', 'polarity': 'positive', 'relevance': .95, 'generality': .9, 'grounded': True},
+            {'text': 'Water, please.', 'intent': 'water', 'polarity': 'positive', 'relevance': .9, 'generality': .9, 'grounded': True},
+            {'text': 'Neither.', 'intent': 'neither', 'polarity': 'negative', 'relevance': .7, 'generality': .8, 'grounded': True},
+            {'text': 'Something warm.', 'intent': 'warm', 'polarity': 'neutral', 'relevance': .55, 'generality': .4, 'grounded': True},
+        ]
+        class Client:
+            def with_options(self, **_):
+                return self
+            @property
+            def chat(self):
+                content = _json.dumps({'question_type': 'alternatives', 'candidates': candidates})
+                return NS(completions=NS(create=lambda **_: NS(choices=[NS(message=NS(content=content))])))
+            @property
+            def embeddings(self):
+                def create(input, **_):
+                    return NS(data=[NS(index=i, embedding=[1.0 if j == i else 0.0 for j in range(len(input))]) for i in range(len(input))])
+                return NS(create=create)
+        replies = SemanticReplyOptimizer(Client()).suggest(['Other speaker: Water or juice?'])
+        self.assertLessEqual(len(replies), 4)
+        self.assertEqual(replies[0], 'Juice, please.')
+
 if __name__ == '__main__':
     unittest.main()
