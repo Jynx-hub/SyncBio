@@ -19,11 +19,18 @@ extension BreathTalkEngine {
         return sigma / config.crossOffSigmaCap
     }
 
+    /// How far the forming breath has risen so far, in the same σ as the minimum peak (held to `crossOffSigmaCap`).
+    /// Nil with no candidate forming, before σ is known, and on timed input. Display only (calibration reads it).
+    public var crossOffFormingPeak: Double? {
+        guard inhaleStartedAt == nil, let sigma = pipeline.detector.sigma, let rise = pipeline.detector.pendingPeakBpm else { return nil }
+        return rise / sigma * crossOffPeakScale
+    }
+
     /// The forming breath has risen far enough to pass the minimum peak (so it can count). True with no minimum.
     var crossOffFormingIsBig: Bool {
         guard let min = config.crossOffMinPeak, inhaleStartedAt == nil else { return true }
-        guard let sigma = pipeline.detector.sigma, let rise = pipeline.detector.pendingPeakBpm else { return false }
-        return rise / sigma * crossOffPeakScale >= min
+        guard let peak = crossOffFormingPeak else { return false }
+        return peak >= min
     }
 
     /// EXPERIMENTAL inhale/exhale: the shown trace in breath thresholds, at the time it shows (`traceDelay` back).

@@ -31,6 +31,15 @@ public enum CrossOffOptions {
         config.crossOffMinPeak = minPeak
     }
 
+    /// Big-breath calibration: cross-off with a minimum peak no breath reaches, so every detected breath comes back as
+    /// `.smallBreath` with its measured peak and the game never starts. No undo, so a big breath is never taken as one.
+    public static func applyCalibration(to config: inout BreathTalkEngine.Config) {
+        config.mode = .game
+        config.game.select = .crossoff
+        config.crossOffMinPeak = BigBreathCalibration.measuringMinPeak
+        config.undo = nil
+    }
+
     /// The fixed list. Help is kept off the all-hold code (4th of 4), so sitting still never calls for help.
     public static let fallback = ["Yes", "No", "Help", "Water", "Thank you", "Pain", "Bathroom", "I love you"]
 
