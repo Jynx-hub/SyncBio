@@ -97,12 +97,14 @@ final class ProfileRun {
 final class ProfileTap: Display {
     private let inner: Display
     private let run: ProfileRun
+    private let engine: BreathTalkEngine
     private let startLine: String
     private var refined = false
 
-    init(_ inner: Display, run: ProfileRun, startLine: String) {
+    init(_ inner: Display, run: ProfileRun, engine: BreathTalkEngine, startLine: String) {
         self.inner = inner
         self.run = run
+        self.engine = engine
         self.startLine = startLine
     }
 
@@ -113,7 +115,8 @@ final class ProfileTap: Display {
 
     func start(label: String) {
         inner.start(label: label)
-        print(startLine)
+        // A note, so the panel shows it too.
+        inner.note(startLine, engine: engine)
     }
 
     func show(_ output: EngineOutput, engine: BreathTalkEngine) {

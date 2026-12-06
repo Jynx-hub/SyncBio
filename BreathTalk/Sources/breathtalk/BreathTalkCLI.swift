@@ -330,7 +330,7 @@ struct BreathTalkCLI {
             display = TeeDisplay(display, page, engine: engine, startNotes: ["live screen: \(url)"])
             server = started
         }
-        if let profile, let profileLine { display = ProfileTap(display, run: profile, startLine: profileLine) }
+        if let profile, let profileLine { display = ProfileTap(display, run: profile, engine: engine, startLine: profileLine) }
         _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, cueStart: cueStart,
                          publish: publish, hybrid: hybrid).run(source)
         if let error = engine.composer.saveError {
