@@ -278,6 +278,20 @@ public enum SessionLog {
         }
     }
 
+    /// The note `breathtalk pace` writes for each cue, its detail the cue's `PaceCue.text`.
+    public static let paceNote = "pace"
+    /// Written when the cues run out.
+    public static let paceEndNote = "pace.end"
+
+    /// The cues of a `breathtalk pace` run, when each was shown.
+    public static func paceTimeline(_ records: [Record]) -> PaceTimeline {
+        PaceTimeline(records.compactMap { record in
+            guard case .note(let text) = record.message, let note = EventNote(text), note.name == paceNote,
+                  let cue = note.detail.flatMap(PaceCue.init(text:)) else { return nil }
+            return PaceTimeline.Entry(time: record.at, cue: cue)
+        })
+    }
+
     static func line(_ message: BridgeMessage, at arrival: Double) -> Data {
         var data = (try? JSONEncoder().encode(Line(at: (arrival * 1000).rounded() / 1000, m: Wire(message)))) ?? Data()
         data.append(0x0A)
@@ -341,6 +355,10 @@ public enum SessionLog {
                 } else if event?.name == "link.disconnected" {
                     linked = false
                     notices.append(LinkNotice.disconnected(event?.detail ?? "?").text)
+                } else if event?.name == SessionLog.paceNote {
+                    notices.append("cue: " + (event?.detail.flatMap(PaceCue.init(text:))?.prompt ?? "?"))
+                } else if event?.name == SessionLog.paceEndNote {
+                    notices.append("pace run over")
                 } else {
                     notices.append(LinkNotice.phone(text).text)
                 }

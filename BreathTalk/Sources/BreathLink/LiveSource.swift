@@ -140,6 +140,11 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         if let newScreen { sendToPhone(.screen(newScreen)) }
     }
 
+    /// Writes a note of the Mac's own into the session recording (a `pace` cue), on the live clock.
+    public func mark(_ note: EventNote) {
+        lock.withLock { recorder?.record(.note(note.text), at: now) }
+    }
+
     /// Adds a line to the notices (the panel's log), for things the caller wants shown once the panel is up.
     public func announce(_ text: String) {
         note(text)

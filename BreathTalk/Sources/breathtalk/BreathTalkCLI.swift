@@ -19,6 +19,9 @@ USAGE
   breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
   breathtalk board            Phrase shortcuts, commands, the Morse table and the wave game
   breathtalk accuracy         Accuracy test: 20 prompted dots, dashes and short letters, scored and saved
+  breathtalk pace             Breathe to cues on the live band for ~4 min, then score which band signal follows
+                              the breath (live's link options; --speak says the cues)
+  breathtalk pace-report <file>  Score a recorded pace run again (--csv FILE writes every signal, for plotting)
 
 ACCURACY (accuracy [live|keys|sim|baseline|summary])
   live (default) --name N  The band through the Bridge app; 5–6 minutes (--count 16 for under 5)
@@ -237,6 +240,13 @@ struct BreathTalkCLI {
             printBoard()
         case "accuracy":
             try await AccuracyCommand.run(&options)
+        case "pace":
+            try await PaceCommand.live(&options)
+        case "pace-report":
+            guard let path = options.positional.first else { throw CLIError("pace-report needs a recorded pace run (.ndjson)") }
+            let csv = options.string("csv")
+            try options.checkAllUsed()
+            try PaceCommand.report(path: path, csv: csv)
         default:
             throw CLIError("unknown command \"\(command)\"; run breathtalk help")
         }
