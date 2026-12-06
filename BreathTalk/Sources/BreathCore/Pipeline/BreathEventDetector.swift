@@ -144,7 +144,8 @@ public struct BreathEventDetector: Sendable {
     public var settleProgress: Double {
         if sigma != nil { return 1 }
         guard let first = firstTime, let last = lastTime else { return 0 }
-        return min(1, (last - first) / config.settleSeconds)
+        // A restart can start the settle a moment ahead of the newest grid point (it's set on the engine's clock).
+        return min(1, max(0, last - first) / config.settleSeconds)
     }
 
     /// Feeds one grid sample of heart rate (bpm). Returns breaths that just finished, or with `reportAtPeak`, breaths
