@@ -49,6 +49,8 @@ enum AccuracyCommand {
         let timed = mode == "keys"
         var config = try BreathTalkCLI.engineConfig(&options, timed: timed)
         config.mode = .morse
+        let profile = try ProfileRun(&options, saveByDefault: mode == "live", timed: timed)
+        let profileLine = profile?.apply(to: &config, keepCutoff: options.string("cutoff") != nil)
         var sessionConfig = AccuracySession.Config()
         sessionConfig.waitForSettle = !timed
 
@@ -94,6 +96,7 @@ enum AccuracyCommand {
         if let live { LiveCommands.quitOnQ { live.stop() } }
 
         display.start(title: "\(person) · \(mode) · deck seed \(deckSeed)")
+        if let profileLine { print(profileLine) }
         let runner = AccuracyRunner(session: session, display: display, speaker: speaker, buzz: live?.buzz)
         let recording = await runner.run(source, recording: { live?.recordingURL })
         live?.stop()
@@ -117,6 +120,10 @@ enum AccuracyCommand {
                                     noise: physiology?.noise, missed: physiology?.missedBeatRate, recording: recording?.path,
                                     trials: session.trials)
         if !report.trials.isEmpty { print(headline(report)) }
+        if let profile {
+            profile.recordTrials(session.trials, sigma: engine.pipeline.detector.sigma)
+            print(profile.finish(engine.pipeline))
+        }
         if let recording { print("session recorded to \(recording.path) (breathtalk replay it)") }
         guard mode != "sim" else {
             print("(sim runs aren't saved; breathtalk accuracy baseline saves the simulator sweep)")

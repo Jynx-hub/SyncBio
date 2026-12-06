@@ -231,7 +231,7 @@ final class PanelDisplay: Display {
                 lines.append(String(format: "signal  %@%@%@ · heart rate %@ · noise σ %.1f bpm", color, quality.rawValue, reset, hr, sigma))
             } else {
                 lines.append(String(format: "signal  %@settling: breathe normally %.0f/%.0f s%@ · heart rate %@", yellow,
-                                    detector.settleProgress * detector.config.settleSeconds, detector.config.settleSeconds, reset, hr))
+                                    detector.settleProgress * detector.effectiveSettleSeconds, detector.effectiveSettleSeconds, reset, hr))
             }
             lines.append("trace   " + Self.sparkline(detector, width: 60, colors: (red, yellow, dim, reset)))
         } else {

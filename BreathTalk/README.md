@@ -107,6 +107,27 @@ Demo day: [`docs/project/demo-runbook.md`](../docs/project/demo-runbook.md) cove
 
 No iPhone yet? Run `swift run breathtalk live --local` in one terminal and `swift run breathtalk fake-bridge "HI" --host 127.0.0.1` in another. The fake bridge streams generated beats in real time through the same client code the phone uses, and reads this Mac's link code by itself.
 
+## Profiles (`--profile NAME`)
+
+A run normally needs 30 quiet seconds at the start: the detector measures your resting noise level (σ) once, from 10 to 30 s in, and never changes it again. If the band is loose or you fidget in that window, σ gets stuck high, and the breath threshold ends up above your real breaths. A profile saves your σ, your typical breath size and your dot/dash timing from an earlier clean warm-up, so the next run starts from them:
+
+```bash
+swift run breathtalk live --profile steven              # read and update steven's profile
+swift run breathtalk profile learn steven sessions/live-….ndjson   # build one from a good recording
+swift run breathtalk profile                            # list; also: profile show steven, profile reset steven
+```
+
+- **Breaths count after 10 s** instead of 30. The settle keeps measuring, then refines σ to within 0.5–1.5× the saved value.
+- **Caps keep a bad profile from hurting a run.** A saved σ is used up to 3 bpm. The threshold is capped at 0.6× your breath size, kept within 4–8 bpm.
+- **A profile only saves after a clean warm-up.** That means a measured σ of 3 bpm or less, and at least 50% of samples present over the stretch it was measured on. Otherwise the run prints the reason, for example `profile steven not saved: warm-up too noisy (σ 6.1 > 3.0 bpm)`. Each update is blended half and half with what was already saved.
+- **Only labelled `accuracy` trials move the dot/dash cutoff.** They need at least 3 dots and 3 dashes, well apart, and the cutoff can shift at most 25%.
+- **Which runs save:**
+  - `live` and `accuracy live` save by default (`--no-save-profile` stops that).
+  - `sim`, `replay`, `demo` and `accuracy sim` only read the profile, unless you pass `--save-profile`.
+- **Where profiles live:** `~/Library/Application Support/BreathTalk/profiles/<name>.json`, outside the repo. `--profile-dir` changes it.
+- **Without `--profile`, nothing changes.**
+- **The phone (Bridge Game tab) is off by default.** Turn on **Band starts from last time** in the game's menu and the band starts from the phone's own profile, "phone", and saves σ after a clean warm-up; the screen then says "settling (from last time)". **Forget last time** in the same menu deletes it. While the toggle is off, the phone neither reads nor writes a profile.
+
 ## Live screen (`--web`)
 
 Add `--web` to `sim`, `keys`, `replay` or `live` for a big page on a projector at **http://localhost:7470**. It shows the scrolling wave with the breath threshold, each breath shaded and marked • or — (hatched when unsure), the Morse symbols with a countdown, the word, sentence, suggestions and phrase countdown (or the wave game's lines and ball), a 0–100 signal score with a red bad-signal banner, and the phone and band status. Press `f` for full screen.
