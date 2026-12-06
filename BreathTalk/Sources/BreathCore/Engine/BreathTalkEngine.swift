@@ -51,6 +51,9 @@ public final class BreathTalkEngine {
         public var deepBreathFactor = 3.0
         /// The same for a timed breath (hold button, spacebar): held at least this long, in seconds.
         public var deepBreathHold = 4.0
+        /// The game's ball runs this many seconds ahead of the shown trace while heart rate climbs (its rise rate
+        /// times this), so it lifts as a breath starts instead of once the rise gets high. 0 draws the level alone.
+        public var ballLeadSeconds = BreathTalkEngine.ballLead
 
         public init() {}
 
@@ -153,12 +156,25 @@ public final class BreathTalkEngine {
         }
         // Signed, so the ball sinks under the lane as heart rate falls on the exhale instead of parking on it.
         let threshold = detector.thresholdHigh ?? detector.config.minThresholdBpm
-        let height = Self.ballHeight((traceShown ?? 0) / threshold)
+        let lead = config.ballLeadSeconds * max(0, traceSlope ?? 0)
+        let height = Self.ballHeight(((traceShown ?? 0) + lead) / threshold)
         // The breath forming runs on the shown trace's clock too, so the ball slides along the hill as it starts to rise,
         // not `traceDelay` before.
         let shownNow = now - Self.traceDelay
         let forming = detector.pendingSince.flatMap { shownNow >= $0 ? shownNow - $0 : nil }
         return WaveGame.Ball(segment: game.breaths.count, forming: forming, height: height)
+    }
+
+    /// While the game waits for its start: how far the breath now is toward a deep one (0…1), for the start guide. Held
+    /// time against `deepBreathHold` on timed input; on the band, the shown trace against `deepBreathFactor` thresholds
+    /// (the band also needs the breath to be long, so a full bar is "deep enough", not yet "started"). 0 with no breath
+    /// and no samples; nil once started, and on the band until it settles.
+    public var startDepth: Double? {
+        guard config.mode == .game, !game.started else { return nil }
+        if let held = inhaleStartedAt { return min(1, (now - held) / config.deepBreathHold) }
+        guard pipeline.sawSamples else { return 0 }
+        guard !isSettling, let threshold = pipeline.detector.thresholdHigh else { return nil }
+        return min(1, max(0, (traceShown ?? 0) / (config.deepBreathFactor * threshold)))
     }
 
     /// How far the ball's height reaches, in breath thresholds: up past one for a deep breath, down for the exhale.
@@ -183,6 +199,29 @@ public final class BreathTalkEngine {
         let a = trace[i], b = trace[i + 1]
         return a.value + (b.value - a.value) * (time - a.time) / (b.time - a.time)
     }
+
+    /// How fast the shown trace climbs or falls, in bpm per second: a least-squares line through its points over the
+    /// `slopeWindow` before the shown time, the shown point included. Only points that have arrived, nothing past the
+    /// newest. Nil with too few points to fit.
+    private var traceSlope: Double? {
+        let trace = pipeline.detector.trace
+        let end = now - Self.traceDelay
+        guard let shown = traceShown else { return nil }
+        var points = trace.filter { $0.time > end - Self.slopeWindow && $0.time < end }.map { ($0.time, $0.value) }
+        if let last = trace.last, last.time >= end { points.append((end, shown)) }
+        guard points.count >= 3 else { return nil }
+        let meanT = points.map(\.0).reduce(0, +) / Double(points.count)
+        let meanV = points.map(\.1).reduce(0, +) / Double(points.count)
+        let spread = points.map { ($0.0 - meanT) * ($0.0 - meanT) }.reduce(0, +)
+        guard spread > 0 else { return nil }
+        return points.map { ($0.0 - meanT) * ($0.1 - meanV) }.reduce(0, +) / spread
+    }
+
+    /// The ball's lead while heart rate climbs (`Config.ballLeadSeconds`). TUNE: set from the replay below.
+    public static let ballLead = 0.0
+
+    /// The span `traceSlope` fits over.
+    private static let slopeWindow = 1.0
 
     /// On the band recordings of 2026-12-05 the newest beat was already 1–1.5 s old (median) when it landed. A little
     /// further back, points have nearly always arrived: there the 99th-percentile step between 50 ms ticks fell 6–15×

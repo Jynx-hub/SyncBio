@@ -1,16 +1,17 @@
 # Handoff: Word Waves start gate (deep breath or Go) + background band settling
 
-**Status:** Phase 2b of 3 complete (ball motion added) · **Last updated:** 2026-12-05
-**Repo / branch:** `/Users/stevenortega/SyncBio-worktrees/dev` (a worktree of SyncBio) · `dev`, 3 commits ahead of `origin/dev`, **not pushed**. Phase 2 is **uncommitted** in the working tree.
-**Next up:** Phase 3: rebuild the Bridge app on the iPhone and check that the words stay put without Go; check that one long, deep breath still starts the game
+**Status:** Phase 3 in progress (device build OK, waiting on the phone) · **Last updated:** 2026-12-05
+**Repo / branch:** `/Users/stevenortega/SyncBio-worktrees/dev` (a worktree of SyncBio) · `dev`, level with `origin/dev`. Phases 1–2b are committed and pushed (`c2ab13b`). Phase 2c (the start guide) is **uncommitted**, and so is the unfinished ball-lead code from `breathtalk-ball-lead.md`.
+**Next up:** Phase 3: Steven runs the phone checklist below on the installed build, then commit 2c and push
 
 ## Phases
 | # | Phase | Status |
 |---|-------|--------|
 | 1 | Start gate + Go button + background settling, committed | ✅ done |
-| 2 | Fix "words change on their own every ~30 s" (false deep-breath starts) | ✅ done (uncommitted) |
-| 2b | Ball goes up on the inhale, down on the exhale (band) | ✅ done (uncommitted) |
-| 3 | Rebuild on the phone, confirm, commit, push `dev` | 🔜 next |
+| 2 | Fix "words change on their own every ~30 s" (false deep-breath starts) | ✅ done (`c2ab13b`) |
+| 2b | Ball goes up on the inhale, down on the exhale (band) | ✅ done (`c2ab13b`) |
+| 2c | Start guide screen | ✅ done (uncommitted) |
+| 3 | Rebuild on the phone, confirm, commit, push `dev` | 🟡 in progress |
 
 ## The problem
 Steven: the game "keeps auto starting, not looking for a start command like a big exhale". He wanted a Go button too, and the band's settling ("initializing") should always keep running in the background.
@@ -78,3 +79,34 @@ Commits on `dev`:
 - Push `dev`? (Not done; he only asked to commit.)
 - Is 3× plus long right on the real band? If a real deep breath doesn't start it, lower `deepBreathFactor` to ~2.8. Ordinary long breaths reached 2.8× on tonight's recording, so going lower brings the false starts back.
 - Want a Go key in `breathtalk live --game` too (e.g. Enter)?
+
+## Phase 2c: start guide screen (2026-12-05, uncommitted)
+**Ask:** Steven wants a screen that guides the start breath and shows when you did it.
+**Done:**
+- **Engine:** `BreathTalkEngine.startDepth` (0…1, or nil). On hold input it's held time ÷ `deepBreathHold`. On the band it's the shown trace ÷ (`deepBreathFactor` × threshold). It's nil once started, and while the band settles.
+- **Model:** `GameModel` gets `startDepth`, `settling`, `startedAt`, `startedByBreath` (false when Go did it), `missedStartAt` (set by `.notStarted`), and `startHoldSeconds`.
+- **Screen:** `GameView.StartGuide` overlays the word card while `waitingForStart`:
+  - A paced circle: 4 s in, 6 s out, until a breath begins. Then it follows the breath, and a ring fills with `startDepth` (orange, turning green at full).
+  - Prompts: "Breathe in slowly…", then "Keep breathing in…", then "Deep enough! Now breathe out". After a breath that wasn't deep enough: "Almost: make it longer and deeper".
+  - A 3-step row (Breathe in deep, Breathe out, Start), plus "Or press Go".
+  - On start, a green check with "You did it!" ("Started" for Go) shows for 2.5 s, then fades.
+  - The canvas's big "Go" settle flash is hidden while the guide is up; the green frame still shows.
+- **Test:** `theStartGuideFillsAsAHeldBreathGetsDeep`.
+**Verified by:** `swift test` (258 pass), typecheck (clean), and a macOS ImageRenderer render of the guide states with a stand-in model. Not yet on the phone.
+**Note:** on the band a full ring means deep enough, but the breath must also classify as long, so the start lands when the breath is reported.
+
+## Phase 3: phone check (2026-12-05, in progress)
+**Done:**
+- `swift test`: 257 of 258 pass. The one failure is `theBallRidesTheTraceBetweenBeats`, and it comes from the **unfinished ball-lead code** (`ballLeadSeconds` / `traceSlope` in `BreathTalkEngine`, from `breathtalk-ball-lead.md`), not from the start guide. With `ballLead = 0` all 258 pass.
+  - **Bug:** when beats pause, `traceSlope` runs out of points (it needs ≥ 3 inside the 1 s `slopeWindow`) and goes nil. The lead drops to 0, so the ball sinks below where it was instead of holding still. That's ball-lead Phase 2 work.
+- Typecheck is clean. `xcodegen generate` + `xcodebuild -destination 'generic/platform=iOS'`: **BUILD SUCCEEDED** (signed). The project file didn't change.
+- **Not installed:** `devicectl` lists "Steven phone" as `unavailable` (not plugged in, or not on the same network).
+**Open:**
+- **Installed and launched on the phone** (`com.syncbio.breathtalk.bridge`, Debug, built with `-scheme BreathTalkBridge`; the first scheme `xcodebuild -list` shows is `BreathCore`, a library, so always name the scheme). **`BreathTalkEngine.ballLead` is set to 0 in the working tree for this build** (it was 1.5). Ball-lead Phase 2 should set it back once the lead holds when beats pause.
+- **Phone checklist (band):**
+  1. Settle, don't press Go, breathe normally for 2+ min. The words must not change, and the guide ring should rarely fill.
+  2. One long, deep breath: the ring goes green, then "You did it!", and the game starts.
+  3. Quiet for 45 s after the start with no pick: the game re-locks and the guide comes back with the same words.
+  4. Press Go: "Started" shows, then the ring switches from settling to the game timer.
+  5. Hold input: hold 4+ s to start, and a short hold shows "Almost…".
+- After it passes: commit 2c (and the ball lead, if kept), then push `dev`.

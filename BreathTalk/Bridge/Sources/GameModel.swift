@@ -69,6 +69,16 @@ final class GameModel {
     private(set) var previewed: Int?
     /// No breath counts until one deep breath or Go: the game, each reply menu, and after any quiet spell.
     private(set) var waitingForStart = true
+    /// While waiting for the start: how deep the breath now is, toward one that starts the game (0…1; nil while the
+    /// band settles).
+    private(set) var startDepth: Double?
+    /// The band is still measuring its resting noise, so no breath can start the game yet.
+    private(set) var settling = false
+    /// When the game (or reply round) last started, and whether a deep breath did it rather than Go.
+    private(set) var startedAt: Date?
+    private(set) var startedByBreath = false
+    /// When a breath last came while waiting, not deep enough to start.
+    private(set) var missedStartAt: Date?
 
     @ObservationIgnored private var engine: BreathTalkEngine
     /// The input the engine was made for.
@@ -92,6 +102,8 @@ final class GameModel {
     /// The breath last sent to the reply server, until its answer comes back.
     @ObservationIgnored private var sentBreath: (symbol: String, reliable: Bool)?
     @ObservationIgnored private var lastBandSample: Double?
+    /// Set while Go's own start is applied, so the screen says "Started" instead of praising a breath.
+    @ObservationIgnored private var goPressed = false
 
     init() {
         started = clock.now
@@ -106,6 +118,8 @@ final class GameModel {
 
     /// Seconds a breath can be held before it counts as long.
     var longFrom: Double { engine.config.timedClassifier.cutoff }
+    /// Seconds a held breath takes to start the game.
+    var startHoldSeconds: Double { engine.config.deepBreathHold }
 
     private static func config(input: Input) -> BreathTalkEngine.Config {
         var config = input == .hold ? BreathTalkEngine.Config.directInput : BreathTalkEngine.Config()
@@ -136,6 +150,8 @@ final class GameModel {
         engineInput = input
         heldSince = nil
         cuedAt = nil
+        startedAt = nil
+        missedStartAt = nil
         message = input == .hold ? "Press Go, or hold one long breath (4 s), to start"
             : engine.pipeline.detector.sigma == nil ? "Band settling in the background: press Go, or one long deep breath once it's done"
             : "Press Go, or take one long deep breath, to start"
@@ -166,6 +182,8 @@ final class GameModel {
 
     /// The Go button: starts the game, or the reply round on screen, without a deep breath.
     func go() {
+        goPressed = true
+        defer { goPressed = false }
         apply(engine.start())
         dealWaitingReply()
     }
@@ -308,6 +326,12 @@ final class GameModel {
                 case .replyBreath(let symbol):
                     // One answer to the preview: later breaths wait for it.
                     if sentBreath == nil { sendReplyBreath(symbol) }
+                case .started:
+                    startedAt = Date()
+                    startedByBreath = !goPressed
+                    missedStartAt = nil
+                case .notStarted:
+                    missedStartAt = Date()
                 default:
                     break
                 }
@@ -336,6 +360,8 @@ final class GameModel {
         replyTo = game.replyTranscript
         previewed = game.previewed
         waitingForStart = !game.started
+        startDepth = engine.startDepth
+        settling = engine.isSettling
         ball = engine.ball
         said = engine.composer.sentence
         score = game.score

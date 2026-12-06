@@ -296,6 +296,20 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(engine.ball.leaning == .dash)
     }
 
+    @Test func theStartGuideFillsAsAHeldBreathGetsDeep() {
+        let engine = BreathTalkEngine(config: gameConfig(.directInput), composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        #expect(engine.startDepth == 0, "waiting, no breath yet")
+        _ = engine.handle(.activity(true, at: 1))
+        _ = engine.handle(.tick(3))
+        #expect(engine.startDepth == 0.5, "2 s of the 4 s hold")
+        _ = engine.handle(.tick(7))
+        #expect(engine.startDepth == 1, "deep enough, held past 4 s")
+        let out = engine.handle(.breath(.direct(start: 1, end: 7)))
+        #expect(out.contains(.game(.started)))
+        #expect(engine.startDepth == nil, "nothing to guide once started")
+    }
+
     @Test func theBallRidesTheTraceBetweenBeats() {
         var config = gameConfig()
         config.detector.fixedSigma = 1
