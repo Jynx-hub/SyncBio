@@ -36,7 +36,7 @@ struct CalibrationTabView: View {
                         .themeType(.title)
                         .foregroundStyle(Theme.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text("A few big breaths teach BreathTalk what a deliberate breath looks like for you.")
+                    Text("A few big breaths teach Beak what a deliberate breath looks like for you.")
                         .themeType(.body)
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

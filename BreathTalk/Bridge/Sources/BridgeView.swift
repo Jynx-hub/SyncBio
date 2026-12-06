@@ -50,7 +50,7 @@ struct BridgeView: View {
 
     private var header: some View {
         HStack {
-            Text("BreathTalk")
+            Text("Beak")
                 .themeType(.headline)
                 .foregroundStyle(Theme.wordmark)
                 .accessibilityAddTraits(.isHeader)
@@ -68,7 +68,7 @@ struct BridgeView: View {
                 .foregroundStyle(Theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text("Wear the band, breathe on purpose, and BreathTalk says your words out loud.")
+            Text("Wear the band, breathe on purpose, and Beak says your words out loud.")
                 .themeType(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -97,7 +97,7 @@ struct BridgeView: View {
 
             VStack(alignment: .leading, spacing: Theme.Space.s4) {
                 CheckRow(title: "Mac linked",
-                         subtitle: model.macConnected ? "Linked to the Mac" : "Open BreathTalk on a Mac on the same Wi-Fi",
+                         subtitle: model.macConnected ? "Linked to the Mac" : "Open Beak on a Mac on the same Wi-Fi",
                          state: model.macConnected ? .done : .pending)
                     .accessibilityIdentifier("bridge.check.mac")
                 CheckRow(title: "Band paired",

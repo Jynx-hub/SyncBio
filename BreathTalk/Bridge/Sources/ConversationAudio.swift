@@ -12,7 +12,7 @@ final class ConversationRecorder {
         case denied, unavailable
         var errorDescription: String? {
             switch self {
-            case .denied: "Microphone access is off: Settings › BreathTalk Bridge › Microphone"
+            case .denied: "Microphone access is off: Settings › Beak › Microphone"
             case .unavailable: "The microphone couldn't start"
             }
         }
