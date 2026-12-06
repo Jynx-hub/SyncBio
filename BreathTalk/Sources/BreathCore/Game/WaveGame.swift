@@ -31,6 +31,21 @@ public enum GameEvent: Sendable, Equatable {
     case reset
     /// No word for a long while; the sentence is over.
     case idle
+    /// Reply round: the ball reached a reply. Nothing is said until the reply server confirms it (a short breath),
+    /// and a long breath cancels it.
+    case preview(WaveChoice)
+    /// Reply round: a breath after the preview, the confirm or cancel. The reply server decides which.
+    case replyBreath(Symbol)
+}
+
+/// How the reply server settled a reply round (`WaveGame.resolveReply`).
+public enum ReplyOutcome: Sendable, Equatable {
+    /// Confirmed with a short breath after the preview: say this reply.
+    case confirmed(String)
+    /// Back to the start of the same replies (a long breath cancelled the preview, an unsure breath, a timeout).
+    case restart
+    /// The menu closed (expired, cancelled, the link went): back to vocabulary words, nothing said.
+    case ended
 }
 
 /// The wave game: each round shows a few word choices, each on its own line of short and long breath hills. Every
@@ -129,6 +144,12 @@ public struct WaveGame: Sendable {
     public private(set) var score = Score()
     /// Whether choices have been dealt at least once.
     public private(set) var isDealt = false
+    /// The reply menu on screen, if this round's choices are the reply server's cards instead of vocabulary words.
+    public private(set) var replyMenu: String?
+    /// What the caregiver said, when the reply menu came from it.
+    public private(set) var replyTranscript: String?
+    /// The reply the ball reached, waiting for the server to confirm it.
+    public private(set) var previewed: Int?
     /// Every word option for the current context, best first; pages are slices of it.
     private var options: [VocabEntry] = []
     /// When this page appeared, or the ball last went back; the page timer counts from here.
@@ -162,13 +183,13 @@ public struct WaveGame: Sendable {
 
     /// Seconds until the next page of words appears, or nil while a word is part-way.
     public func refreshRemaining(now: Double) -> Double? {
-        guard breaths.isEmpty, !choices.isEmpty else { return nil }
+        guard replyMenu == nil, breaths.isEmpty, !choices.isEmpty else { return nil }
         return max(0, timing.refreshAfter - (now - max(dealtAt, lastBreath ?? -.infinity)))
     }
 
     /// Seconds until a part-way word goes back to the start, or nil when none is part-way.
     public func stepRemaining(now: Double) -> Double? {
-        guard !breaths.isEmpty, let last = lastBreath else { return nil }
+        guard replyMenu == nil, !breaths.isEmpty, let last = lastBreath else { return nil }
         return max(0, timing.stepTimeout - (now - last))
     }
 
@@ -179,6 +200,7 @@ public struct WaveGame: Sendable {
 
     /// New word options for the current context (start of a sentence, after a word), best first. Shows page 0.
     public mutating func deal(_ options: [VocabEntry], now: Double) -> GameEvent {
+        clearReply()
         self.options = options
         isDealt = true
         roundStartedAt = now
@@ -188,10 +210,19 @@ public struct WaveGame: Sendable {
     public mutating func receive(_ symbol: Symbol, at time: Double) -> [GameEvent] {
         lastActivity = max(lastActivity, time)
         guard !choices.isEmpty else { return [] }
+        if replyMenu != nil, previewed != nil { return [.replyBreath(symbol)] }
         lastBreath = time
         breaths.append(symbol.kind)
         let left = remaining
         var out: [GameEvent] = [.step(symbol, remaining: left)]
+        if replyMenu != nil {
+            // The server holds the pattern too and has the last word; a line with no reply is its reset to mirror.
+            if let index = left.first, choices[index].pattern.count == breaths.count {
+                previewed = index
+                out.append(.preview(choices[index]))
+            }
+            return out
+        }
         if left.isEmpty {
             // A line with no word on it (a small vocabulary): start the word again.
             restart(at: time)
@@ -208,7 +239,8 @@ public struct WaveGame: Sendable {
 
     /// Advances the timers. While a breath may be forming (`pending`), nothing fires.
     public mutating func tick(now: Double, pending: Bool) -> [GameEvent] {
-        guard !pending else { return [] }
+        // A reply round waits on the reply server: it has its own timeouts, and resets through `syncReply`.
+        guard !pending, replyMenu == nil else { return [] }
         if let left = stepRemaining(now: now), left <= 0 {
             restart(at: now)
             return [.reset]
@@ -222,6 +254,64 @@ public struct WaveGame: Sendable {
             return [show(page: page + 1, now: now)]
         }
         return []
+    }
+
+    /// Shows the reply server's cards as this round's lines, each on the server's own code (`..` is two short
+    /// breaths), so the line the ball ends on is the reply the server decodes. Nil (and nothing changes) in challenge
+    /// mode, or if the cards' codes can't be lines: empty, not dots and dashes, uneven lengths, or repeated.
+    public mutating func dealReplies(menuID: String, cards: [ReplyState.Card], transcript: String?,
+                                     now: Double) -> GameEvent? {
+        guard !config.challenge, !menuID.isEmpty, !cards.isEmpty else { return nil }
+        let patterns = cards.map { card in card.code.compactMap { SymbolKind(rawValue: $0) } }
+        guard let length = patterns.first?.count, length > 0,
+              zip(patterns, cards).allSatisfy({ $0.count == length && $0.count == $1.code.count }),
+              Set(cards.map(\.code)).count == cards.count else { return nil }
+        choices = zip(cards, patterns).map { WaveChoice(text: $0.text, isPhrase: true, pattern: $1) }
+        replyMenu = menuID
+        replyTranscript = transcript
+        previewed = nil
+        target = nil
+        breaths = []
+        lastBreath = nil
+        isDealt = true
+        dealtAt = now
+        roundStartedAt = now
+        return .round(choices, page: 0, target: nil)
+    }
+
+    /// Settles the reply round the way the reply server did. Empty if no reply round is up. `.confirmed` reports the
+    /// pick (the engine says it); `.ended` reports nothing, and the engine deals vocabulary words again.
+    public mutating func resolveReply(_ outcome: ReplyOutcome, now: Double) -> [GameEvent] {
+        guard replyMenu != nil else { return [] }
+        lastActivity = max(lastActivity, now)
+        switch outcome {
+        case .confirmed(let text):
+            // Only the reply on screen, and only once the ball reached it.
+            guard let index = previewed, choices[index].text == text else { return [] }
+            let choice = choices[index]
+            let pick = GameEvent.picked(choice, hit: scorePick(index, at: now))
+            clearReply()
+            choices = []
+            pickedSinceIdle = true
+            return [pick]
+        case .restart:
+            guard previewed != nil || !breaths.isEmpty else { return [] }
+            previewed = nil
+            restart(at: now)
+            return [.reset]
+        case .ended:
+            clearReply()
+            choices = []
+            breaths = []
+            lastBreath = nil
+            return []
+        }
+    }
+
+    private mutating func clearReply() {
+        replyMenu = nil
+        replyTranscript = nil
+        previewed = nil
     }
 
     /// Holds every timer at `now` (the detector is still measuring the resting noise level, so no breath can count).

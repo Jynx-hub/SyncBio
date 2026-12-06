@@ -264,4 +264,21 @@ public final class BreathTalkEngine {
     private func deal() -> [EngineOutput] {
         [.game(game.deal(composer.wordChoices(), now: now))]
     }
+
+    /// Shows a reply menu from the reply server as the next round (game mode). Empty, and the round on screen stays,
+    /// while a word is part-way, or if the game can't take the menu (`WaveGame.dealReplies`).
+    public func dealReplies(_ state: ReplyState) -> [EngineOutput] {
+        guard config.mode == .game, game.breaths.isEmpty, game.replyMenu == nil, let id = state.menu_id,
+              let cards = state.responses,
+              let round = game.dealReplies(menuID: id, cards: cards, transcript: state.transcript, now: now) else { return [] }
+        return [.game(round)]
+    }
+
+    /// Settles the reply round as the reply server did: a confirmed reply is said and learned like a picked word; an
+    /// ended menu goes back to vocabulary words.
+    public func resolveReply(_ outcome: ReplyOutcome) -> [EngineOutput] {
+        guard config.mode == .game, game.replyMenu != nil else { return [] }
+        let out = play(game.resolveReply(outcome, now: now))
+        return outcome == .ended ? out + deal() : out
+    }
 }

@@ -56,6 +56,10 @@ enum Describe {
             return "no next breath: the ball went back to the start"
         case .idle:
             return "sentence over (long pause)"
+        case .preview(let choice):
+            return "reply \"\(choice.text)\": short breath says it, long breath cancels"
+        case .replyBreath(let symbol):
+            return "\(symbol.kind == .dot ? "short" : "long") breath → reply server"
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import BreathCore
 
 /// One message between the iPhone bridge (which holds the band) and the Mac (which runs the model).
 ///
@@ -29,6 +30,9 @@ public enum BridgeMessage: Sendable, Equatable {
     case needToken
     /// Something the phone wants shown on the Mac (an SDK error, a pairing failure).
     case note(String)
+    /// A breath in a Word Waves reply round, for the Mac to pass to the reply server (`symbol` is `.` or `-`).
+    /// `eventID` is unique per breath, so a repeat can never count twice.
+    case replySymbol(menuID: String, eventID: String, symbol: String, uncertain: Bool, signalOK: Bool)
 
     // Mac → iPhone
 
@@ -47,6 +51,8 @@ public enum BridgeMessage: Sendable, Equatable {
     case board(phrases: [BoardPhrase], emergency: String)
     /// What the Mac is spelling and any phrase countdown, sent whenever it changes.
     case screen(ScreenState)
+    /// The reply server's state: a new reply menu, its answer to a `replySymbol`, or the menu closing.
+    case reply(ReplyState)
 
     /// A type this build doesn't know. Ignored.
     case unknown(String)
@@ -114,6 +120,12 @@ struct Wire: Codable {
     var seconds: Int?
     var phrases: [BoardPhrase]?
     var screen: ScreenState?
+    var reply: ReplyState?
+    var menuId: String?
+    var eventId: String?
+    var symbol: String?
+    var uncertain: Bool?
+    var signalOk: Bool?
 
     init(type: String) { self.type = type }
 
@@ -174,6 +186,16 @@ struct Wire: Codable {
         case .screen(let screen):
             self.init(type: "screen")
             self.screen = screen
+        case .replySymbol(let menuID, let eventID, let symbol, let uncertain, let signalOK):
+            self.init(type: "replySymbol")
+            menuId = menuID
+            eventId = eventID
+            self.symbol = symbol
+            self.uncertain = uncertain
+            signalOk = signalOK
+        case .reply(let state):
+            self.init(type: "reply")
+            reply = state
         case .unknown(let type):
             self.init(type: type)
         }
@@ -208,6 +230,11 @@ struct Wire: Codable {
             case "refused": return .refused(text ?? "")
             case "board": return .board(phrases: try need(phrases, "phrases"), emergency: text ?? "")
             case "screen": return .screen(try need(screen, "screen"))
+            case "replySymbol":
+                return .replySymbol(menuID: try need(menuId, "menuId"), eventID: try need(eventId, "eventId"),
+                                    symbol: try need(symbol, "symbol"), uncertain: try need(uncertain, "uncertain"),
+                                    signalOK: try need(signalOk, "signalOk"))
+            case "reply": return .reply(try need(reply, "reply"))
             default: return .unknown(type)
             }
         }

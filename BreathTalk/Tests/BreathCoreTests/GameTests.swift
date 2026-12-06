@@ -278,3 +278,111 @@ private func entries(_ texts: [String]) -> [VocabEntry] { texts.map { VocabEntry
         #expect(spoken(source.allEvents(), config: gameConfig(breaths: 3)) == ["Yes", "doctor"])
     }
 }
+
+/// Reply rounds: the reply server's menu dealt as Word Waves lines, settled by the server.
+@Suite struct WaveGameReplyTests {
+    let cards = [ReplyState.Card(code: "..", text: "Water, please."), ReplyState.Card(code: ".-", text: "Juice, please."),
+                 ReplyState.Card(code: "-.", text: "Neither."), ReplyState.Card(code: "--", text: "Later.")]
+    let six = entries(["yes", "no", "water", "pain", "help", "nurse"])
+
+    @Test func theLinesAreTheServersCodes() {
+        var game = WaveGame()
+        _ = game.deal(six, now: 0)
+        let round = game.dealReplies(menuID: "m1", cards: cards.reversed(), transcript: "Water or juice?", now: 1)
+        guard case .round(let choices, 0, nil) = round else { Issue.record("no round"); return }
+        #expect(choices.map(\.text) == ["Later.", "Neither.", "Juice, please.", "Water, please."])
+        #expect(choices.map(\.code) == ["--", "-.", ".-", ".."], "each card keeps its own code, whatever the order")
+        #expect(game.replyMenu == "m1")
+        #expect(game.replyTranscript == "Water or juice?")
+    }
+
+    @Test func cardsThatCantBeLinesAreRefused() {
+        var game = WaveGame()
+        #expect(game.dealReplies(menuID: "m", cards: [], transcript: nil, now: 0) == nil)
+        #expect(game.dealReplies(menuID: "m", cards: [.init(code: "..", text: "a"), .init(code: ".", text: "b")], transcript: nil, now: 0) == nil)
+        #expect(game.dealReplies(menuID: "m", cards: [.init(code: "..", text: "a"), .init(code: "..", text: "b")], transcript: nil, now: 0) == nil)
+        #expect(game.dealReplies(menuID: "m", cards: [.init(code: "ab", text: "a")], transcript: nil, now: 0) == nil)
+        var challenge = WaveGame(config: .init(challenge: true))
+        #expect(challenge.dealReplies(menuID: "m", cards: cards, transcript: nil, now: 0) == nil, "practice never shows replies")
+    }
+
+    @Test func twoBreathsPreviewAndOnlyTheServerConfirms() {
+        var game = WaveGame()
+        _ = game.dealReplies(menuID: "m1", cards: cards, transcript: nil, now: 0)
+        #expect(game.receive(short, at: 5) == [.step(short, remaining: [0, 1])])
+        let juice = WaveChoice(text: "Juice, please.", isPhrase: true, pattern: [.dot, .dash])
+        #expect(game.receive(long, at: 12) == [.step(long, remaining: [1]), .preview(juice)])
+        #expect(game.previewed == 1)
+        #expect(game.receive(short, at: 18) == [.replyBreath(short)], "the confirming breath goes to the server")
+        #expect(game.previewed == 1, "nothing changes until the server answers")
+        #expect(game.resolveReply(.confirmed("Water, please."), now: 19).isEmpty, "never a reply the ball didn't reach")
+        #expect(game.resolveReply(.confirmed("Juice, please."), now: 19) == [.picked(juice, hit: nil)])
+        #expect(game.replyMenu == nil)
+        #expect(game.choices.isEmpty)
+    }
+
+    @Test func aRestartGoesBackToTheSameReplies() {
+        var game = WaveGame()
+        _ = game.dealReplies(menuID: "m1", cards: cards, transcript: nil, now: 0)
+        _ = game.receive(short, at: 5)
+        _ = game.receive(short, at: 10)
+        #expect(game.resolveReply(.restart, now: 15) == [.reset])
+        #expect(game.breaths.isEmpty)
+        #expect(game.previewed == nil)
+        #expect(game.choices.map(\.text) == cards.map(\.text))
+        #expect(game.resolveReply(.restart, now: 16).isEmpty, "nothing to restart")
+    }
+
+    @Test func aReplyRoundWaitsOnTheServerNotTheTimers() {
+        var game = WaveGame(timing: .direct)
+        _ = game.dealReplies(menuID: "m1", cards: cards, transcript: nil, now: 0)
+        #expect(game.tick(now: 100, pending: false).isEmpty, "no paging")
+        _ = game.receive(short, at: 101)
+        #expect(game.tick(now: 200, pending: false).isEmpty, "no step timeout: the server's selection timeout resets")
+        #expect(game.refreshRemaining(now: 200) == nil)
+        #expect(game.stepRemaining(now: 200) == nil)
+        #expect(game.breaths == [.dot])
+    }
+
+    @Test func anEndedMenuGoesBackToWords() {
+        let engine = BreathTalkEngine(config: { var c = BreathTalkEngine.Config.directInput; c.mode = .game; return c }(),
+                                      composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        let words = engine.game.choices.map(\.text)
+        let state = ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1", responses: cards, transcript: "Thirsty?")
+        #expect(engine.dealReplies(state).count == 1)
+        #expect(engine.game.choices.map(\.text) == cards.map(\.text))
+        #expect(engine.dealReplies(state).isEmpty, "one reply round at a time")
+        let out = engine.resolveReply(.ended)
+        #expect(!out.contains { if case .effect(.speak) = $0 { true } else { false } }, "an ended menu says nothing")
+        #expect(engine.game.replyMenu == nil)
+        #expect(engine.game.choices.map(\.text) == words)
+    }
+
+    @Test func aConfirmedReplyIsSaidLikeAPickedWord() {
+        let engine = BreathTalkEngine(config: { var c = BreathTalkEngine.Config.directInput; c.mode = .game; return c }(),
+                                      composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        _ = engine.dealReplies(ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1", responses: cards))
+        var out: [EngineOutput] = []
+        for (start, held) in [(1.0, 1.5), (5.0, 1.5)] {
+            out += engine.handle(.activity(true, at: start))
+            out += engine.handle(.breath(.direct(start: start, end: start + held)))
+        }
+        #expect(out.contains(.game(.preview(WaveChoice(text: "Water, please.", isPhrase: true, pattern: [.dot, .dot])))))
+        #expect(!out.contains { if case .effect(.speak) = $0 { true } else { false } }, "a preview says nothing")
+        let said = engine.resolveReply(.confirmed("Water, please."))
+        #expect(said.contains(.effect(.speak("Water, please."))))
+        #expect(said.contains(.effect(.buzz)))
+        #expect(engine.game.replyMenu == nil && engine.game.choices.count == 4, "the next round is vocabulary words")
+    }
+
+    @Test func aWordPartWayKeepsItsRound() {
+        let engine = BreathTalkEngine(config: { var c = BreathTalkEngine.Config.directInput; c.mode = .game; return c }(),
+                                      composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.activity(true, at: 0))
+        _ = engine.handle(.breath(.direct(start: 0, end: 1.5)))
+        #expect(engine.dealReplies(ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1", responses: cards)).isEmpty)
+        #expect(engine.game.replyMenu == nil)
+    }
+}

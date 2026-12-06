@@ -3,8 +3,12 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public struct ReplyState: Decodable, Sendable {
-    public struct Card: Decodable, Sendable { public let code: String; public let text: String }
+public struct ReplyState: Codable, Sendable, Equatable {
+    public struct Card: Codable, Sendable, Equatable {
+        public let code: String
+        public let text: String
+        public init(code: String, text: String) { self.code = code; self.text = text }
+    }
     public let event: String
     public let phase: String
     public let menu_id: String?
@@ -12,6 +16,22 @@ public struct ReplyState: Decodable, Sendable {
     public let candidate: String?
     public let selected: String?
     public let responses: [Card]?
+    /// What the caregiver said, when the menu came from `/suggest` or `/listen`.
+    public let transcript: String?
+
+    public init(event: String, phase: String, menu_id: String?, pattern: String = "", candidate: String? = nil,
+                selected: String? = nil, responses: [Card]? = nil, transcript: String? = nil) {
+        self.event = event
+        self.phase = phase
+        self.menu_id = menu_id
+        self.pattern = pattern
+        self.candidate = candidate
+        self.selected = selected
+        self.responses = responses
+        self.transcript = transcript
+    }
+    /// The menu is still taking breaths.
+    public var isOpen: Bool { ["ready", "receiving", "confirm"].contains(phase) }
     public var confirmedText: String? {
         event == "confirmed" && phase == "completed" ? selected : nil
     }

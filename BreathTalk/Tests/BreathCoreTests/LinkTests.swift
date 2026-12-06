@@ -26,6 +26,11 @@ import Testing
             .screen(ScreenState()),
             .screen(ScreenState(symbols: ".-", word: "W", said: ["hi"], spoken: "hi", phrase: "W", speaksIn: 9,
                                 breatheWithin: 5, ready: false)),
+            .replySymbol(menuID: "m1", eventID: "e-1", symbol: ".", uncertain: false, signalOK: true),
+            .reply(ReplyState(event: "menu_opened", phase: "ready", menu_id: "m1",
+                              responses: [.init(code: "..", text: "Water, please.")], transcript: "Water or juice?")),
+            .reply(ReplyState(event: "confirmed", phase: "completed", menu_id: "m1", pattern: "..",
+                              candidate: "Water, please.", selected: "Water, please.")),
         ]
         for message in messages {
             let line = message.encodedLine()
