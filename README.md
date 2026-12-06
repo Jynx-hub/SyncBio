@@ -1,8 +1,267 @@
-# SyncBio
+# Beak
 
-Sensor Bio exports for the UT Silicon Hills hackathon dashboard.
+> **A voice in every breath.**
 
-- `docs/user data/2026-12-04/` computed metrics export, Nov 4 to Dec 4, 2026
-- `docs/user data/2026-12-03-previous/` earlier export, Nov 3 to Dec 3, 2026
+Beak is a wearable-assisted communication prototype that turns intentional breathing into spoken language. Built for the Silicon Hills Project × Sensor Bio Hack the Waveform hackathon, it explores a new input method for people with impaired speech who retain voluntary breathing control.
 
-Private repo. Contains health data. Do not make public.
+A Sensor Bio wristband supplies cardiac signals. Beak interprets breath-related changes in heartbeat timing, maps deliberate breaths to communication choices, and speaks the selected message. A contextual language engine offers replies based on what a conversation partner has said, while the user retains control over the final selection.
+
+**The wedge:** a wearable that already measures physiological signals can become an active communication interface, rather than simply a passive monitoring device. Breath selection requires no additional mouthpiece or eye-tracking camera.
+
+> [!IMPORTANT]
+> This is a private research and hackathon repository, not a clinically validated medical device. It contains sensitive health-data exports. Do not make the repository public or distribute its data, recordings, logs or credentials. The product name is Beak; internal directories and executable names still use BreathTalk and BreathCode.
+
+## What Beak does
+
+| Communication mode | How it works | Status |
+|---|---|---|
+| Phrase shortcuts | Deliberate breath patterns select common needs, such as asking for water or help. | Implemented |
+| Word Waves | Select words from visual paths; pattern mode uses two breaths for four choices. Scan mode highlights options in sequence and accepts a deliberate breath. | Implemented |
+| Contextual replies | Record or type a partner's question, receive up to four replies, select a code and confirm before speech. | Integrated; full device flow needs verification |
+| Independent free speech | Compose sentences using a word bank, learned vocabulary, dictionary codes and spelling. | Separate `free-speech-language` prototype branch; not integrated into the phone UI |
+| Response UI | Pastel SwiftUI redesign with transcript, response cards, breath previews and accessible controls. | Separate `response-ui` branch; Xcode/device verification pending |
+
+The system is intended for communication, not diagnosis or physiological monitoring. It cannot serve everyone who has lost speech; voluntary breath control and a usable sensor signal are prerequisites.
+
+---
+
+## Quick start
+
+### Offline: no wearable or API key required
+
+On a Mac with Swift 6 and the Xcode Command Line Tools, from the repository root:
+
+```bash
+cd BreathTalk
+swift build
+swift test
+swift run breathtalk sim "HI"
+swift run breathtalk sim "W"
+swift run breathtalk sim --game "[..] [-.]"
+```
+
+The simulator supplies generated heartbeat data to the same detector and decoder. `W` demonstrates the water phrase shortcut. These are synthetic demonstrations, not recordings of a patient or evidence of real-world accuracy.
+
+To try a keyboard-controlled session:
+
+```bash
+swift run breathtalk keys
+swift run breathtalk keys --game
+```
+
+Use `swift run breathtalk help` for supported flags. The CLI prints speech by default; use `--speak` where supported to enable audible output.
+
+### Offline contextual reply protocol
+
+In another terminal, from the repository root, with Python 3.10 or later:
+
+```bash
+cd breathcode
+python3 reply_assist_v1.py
+python3 -m unittest discover -s tests -v
+```
+
+Enter a question, then enter `.` or `-` one symbol at a time. Two symbols preview a reply, and a third short symbol confirms it. A long symbol rejects the preview. This exercise simulates detector events without calling the live AI.
+
+---
+
+## Tech stack and architecture
+
+| Layer | Implementation |
+|---|---|
+| Wearable | Sensor Bio wristband; beat-to-beat intervals, heart rate and raw optical signals where available |
+| Mobile | SwiftUI, iOS 18+, Sensor Bio SDK 7.0.0, XcodeGen |
+| Signal processing | Swift BreathCore; adaptive baseline, signal-quality checks, breath detection, pattern and scan selection |
+| Transport | Bluetooth to iPhone; BreathLink connection to Mac; HTTP reply service over an explicitly configured network interface |
+| Reply generation | OpenAI GPT-5.4 by default in the integrated semantic optimizer; model override via `BREATHTALK_REPLY_MODEL` |
+| Semantic ranking | `text-embedding-3-small`, relevance and diversity ranking, duplicate suppression |
+| Transcription | Configurable OpenAI transcription; `gpt-4o-mini-transcribe` is a documented alternative |
+| Speech | Phone speech synthesis for confirmed conversation replies; CLI speech support |
+| Personalization | Local vocabulary and conversation-pick history; prior replies help rank later suggestions |
+| Testing | Swift Testing, XCTest, Python unittest, synthetic heartbeat simulation and recorded-signal replay |
+
+### Architecture
+
+```mermaid
+flowchart TD
+    B[Sensor Bio wristband] -->|Bluetooth| P[iPhone Bridge]
+    P --> D[BreathCore signal processing]
+    P <-->|BreathLink| M[Mac live session and relay]
+    D --> E[Breath symbols / scan selections]
+    E --> W[Word and phrase modes]
+    E --> R[Contextual reply selection]
+    Q[Partner speech or typed question] --> C[Conversation client]
+    C --> S[Python reply server]
+    S --> F[Immediate rule-based replies]
+    S --> A[Optional cloud transcription and GPT-5.4]
+    A --> O[Semantic diversity optimizer]
+    F --> R
+    O --> R
+    R --> V[Preview and explicit confirmation]
+    V --> T[Phone speech output]
+    V --> H[Confirmed reply history]
+    H --> S
+    W --> T
+```
+
+The wearable does not measure individual breaths directly. The detector estimates deliberate breath events from breath-related changes in cardiac signals. Sensor quality, timing and motion all affect reliability. The system uses available cardiac sources rather than treating the wearable's averaged respiratory rate as an individual-breath event stream.
+
+### Contextual intelligence
+
+Beak's conversation service uses a layered approach:
+
+1. Accept a typed utterance or microphone recording from the conversation partner.
+2. Open a rule-based reply menu while optional AI processing is underway.
+3. Use recent dialogue and relevant past confirmed exchanges to generate candidate replies.
+4. Apply semantic embeddings and relevance/diversity ranking to reduce redundant options and retain meaningful alternatives.
+5. Replace the initial menu only if selection has not begun.
+6. Preview the selected response and require a confirming short breath before speech. A deliberate touch-based Speak action is the fallback.
+7. Record the confirmed selection for future ranking; rejected previews are not treated as the user's preferences.
+
+The integrated optimizer defaults to `gpt-5.4`. The standalone historical script uses a different model and is not the source of truth for the integrated reply model.
+
+### Four reply codes
+
+| Slot | Pattern |
+|---|---|
+| 1 | `..` (short, short) |
+| 2 | `.-` (short, long) |
+| 3 | `-.` (long, short) |
+| 4 | `--` (long, long) |
+
+In contextual reply mode, a further short breath confirms the preview and a long breath rejects it. The displayed words are examples generated for the current exchange, not permanent meanings assigned to these four codes. Word Waves and Morse have their own interaction rules.
+
+---
+
+## Live iPhone and wearable setup
+
+Requirements: a Mac, Xcode 16.3+, iPhone running iOS 18+, permission to pair a Sensor Bio band, and a valid Sensor Bio SDK key. Follow the signing instructions in the [Bridge README](BreathTalk/Bridge/README.md).
+
+```bash
+brew install xcodegen
+cd BreathTalk/Bridge
+cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
+# Edit the local signing configuration for your Apple development team.
+xcodegen generate
+open BreathTalkBridge.xcodeproj
+```
+
+Set `SENSORBIO_SDK_KEY` in the private, gitignored `BreathTalk/.env` file. Do not commit a real key. Build and install the Bridge app on a physical iPhone.
+
+From `BreathTalk/` on the Mac:
+
+```bash
+swift run breathtalk live
+```
+
+In the phone app, allow Bluetooth and local networking, enter the Mac link code, sign in, pair the authorized band and start streaming. Wait for the signal-readiness indicator. The iOS simulator cannot replace real wearable Bluetooth testing.
+
+### Enable contextual AI
+
+From the repository root:
+
+```bash
+cd breathcode
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+# Set OPENAI_API_KEY in a private environment; never commit it.
+python breath_language_server.py --live-ai --phone-host YOUR_MAC_TAILNET_IP
+```
+
+Use your own Mac's authorized tailnet IP, not a teammate's saved address. Set that host and port in the Conversation tab. Keep `breathtalk live` connected for breath-based selections. The reply service is loopback-only by default; do not expose the demo service to the public internet. The explicit phone-host binding is for a trusted demo network.
+
+The Conversation tab supports recording or typed questions. Recording ends after detected silence or a stop tap. A Word Waves reply round can hold the active server menu; close it before testing conversation breath selection. If the server is unavailable, a typed question can receive local rule-based cards and touch-to-speak fallback.
+
+### Configuration
+
+| Setting | Purpose |
+|---|---|
+| `SENSORBIO_SDK_KEY` | Authorized wearable sign-in via Mac-issued token |
+| `OPENAI_API_KEY` | Opt-in cloud transcription and reply generation |
+| `BREATHTALK_REPLY_MODEL` | Override integrated reply model (default `gpt-5.4`) |
+| `--live-ai` | Enable cloud AI on reply server |
+| `--phone-host` | Bind reply service to an explicitly authorized phone-accessible host |
+| `--transcribe-model` | Select supported transcription model |
+
+See the linked implementation READMEs for further flags and exact dependencies. Cloud AI requires informed consent from demonstration participants. Do not use patient audio or real patient information in a hackathon demo.
+
+---
+
+## Reproducing the demonstration
+
+| Beat | Demonstrates |
+|---|---|
+| 1. Connect | Authorized wearable pairing and live heartbeat-signal reception |
+| 2. Express a need | Phrase shortcut or Word Waves turns a deliberate selection into speech |
+| 3. Hold a conversation | Partner asks a question, contextual responses appear, user previews and confirms a reply |
+
+Example: a partner asks whether the user wants water or juice. Beak offers contextual replies, and the user chooses one. The response generator proposes possible utterances, never decides what the person actually wants.
+
+**Fallback:** rehearse with keyboard/hold inputs, then a consented recorded session if available, then generated heartbeat simulation. Clearly label the input source. The [demo runbook](docs/project/demo-runbook.md) and [hybrid demo notes](docs/project/hybrid-mode-demo.md) contain operator instructions.
+
+---
+
+## Validation and evidence
+
+Run the current branch's test suites rather than assuming a count from another commit:
+
+```bash
+(cd BreathTalk && swift test)
+(cd breathcode && python3 -m unittest discover -s tests -v)
+(cd BreathTalk && Bridge/Typecheck/typecheck.sh)
+```
+
+The conversation implementation handoff reports 86 Python tests, 298 Swift Testing cases plus 30 XCTest cases, Bridge typecheck and a successful unsigned iOS build at its original verification point. These are historical reports, not a newly executed test run of the latest branch or the pastel UI.
+
+The detector documentation reports 94% prompted-target accuracy on synthetic beat data and 90% on synthetic per-second heart-rate data at its stated noise and missed-beat settings. Word Waves also has synthetic checks. These numbers are simulation results, not clinical measurements or validated accuracy for intended users.
+
+Live accuracy runs can be collected using the repository's `breathtalk accuracy` workflow; keep the resulting session files private. An end-to-end evaluation should separately measure correct selection, unintended selections, time to spoken response, fatigue and failure recovery. No clinical efficacy or patient outcome is established.
+
+---
+
+## Privacy and safety boundaries
+
+- Keep the repository private: it contains sensitive wearable exports.
+- Keep SDK/API keys, live sessions, recordings, reply logs and local configuration out of public artifacts.
+- Cloud transcription and generation may transmit conversation audio or text to OpenAI; disclose this before recording.
+- The conversation server records confirmed exchanges locally, and the app has an optional phone-copy setting. Review retention and device backups before use with sensitive information.
+- The AI proposes text; speech requires a user selection. A confirmed breath reply follows the preview-confirm protocol.
+- The help phrase is spoken locally. It is not an emergency dispatch or nurse-call integration.
+- The prototype is not a medical device and is not a replacement for established AAC systems or clinical care.
+
+## Known limitations and next steps
+
+- **Signal reliability:** optical readings can degrade with motion, loose fit or missing beats. Breath classification and scan selection have different tradeoffs.
+- **Latency:** cardiac response lags the underlying breath; long phrases and spelling may require substantial effort. Prioritize practical short communication and test fatigue with appropriate oversight.
+- **Live integration:** the conversation handoff identifies physical-device testing, real microphone/transcription, AI replacement and speech output as outstanding checks. Do not infer success from an unsigned build.
+- **AI errors:** generated options may be incomplete or inaccurate. Preserve the user's ability to reject or initiate a different message.
+- **Free speech:** the standalone language prototype needs integration and end-to-end validation before claiming unrestricted phone-based composition.
+- **UI:** the pastel response screen is isolated on `response-ui`, pending a full SwiftUI build and device test.
+- **Clinical suitability:** voluntary breathing control varies by person. Accessibility, comfort and clinical validation require appropriate partners and user research.
+
+## Repository map
+
+```text
+SyncBio/                         # private repository; product name Beak
+├── BreathTalk/
+│   ├── Bridge/                  # SwiftUI iPhone app and wearable integration
+│   ├── Sources/BreathCore/      # detector, language engine, conversation types
+│   ├── Sources/BreathLink/      # phone/Mac messaging and reply relay
+│   ├── Sources/breathtalk/      # CLI, simulation, live and replay workflows
+│   └── Tests/                   # Swift test suites
+├── breathcode/                  # reply server, context, ranking and Python tests
+├── speech_response.py           # historical standalone speech prediction script
+├── docs/project/                # design, pitch, demo and engineering documentation
+└── .claude/handoffs/             # engineering verification and remaining work
+```
+
+Start with [BreathTalk implementation](BreathTalk/README.md), [iPhone setup](BreathTalk/Bridge/README.md), [reply protocol](breathcode/README.md), and [conversation integration handoff](.claude/handoffs/breathtalk-conversation.md).
+
+## Team
+
+**Kamran Merritt · Steven Ortega · Ryan Lane**
+
+Built for the Silicon Hills Project × Sensor Bio Hack the Waveform hackathon, December 2026.
+
+**Beak — A voice in every breath.**
