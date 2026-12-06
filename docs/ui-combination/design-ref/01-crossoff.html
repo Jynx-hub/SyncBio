@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BreathTalk · 01 Cross-off (mid-round) · wireframe</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1600px;height:1000px;background:#fff}
+body{font-family:-apple-system,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden}
+.board-title{position:absolute;left:40px;top:22px;font-size:24px;font-weight:800;letter-spacing:-.2px}
+.board-sub{position:absolute;left:40px;top:56px;font-size:14px;color:#555}
+/* phone */
+.phone{position:absolute;left:40px;top:96px;width:390px;height:844px;box-sizing:content-box;border:3px solid #111;border-radius:50px;overflow:hidden;background:#fff}
+.abs{position:absolute;left:0;right:0}
+.sbar{top:0;height:47px}
+.sbar .time{position:absolute;left:34px;top:15px;font-size:16px;font-weight:700}
+.sbar .notch{position:absolute;left:50%;top:10px;width:122px;height:32px;margin-left:-61px;border-radius:20px;background:#111}
+.sbar .icons{position:absolute;right:30px;top:17px;display:flex;gap:5px}
+.sbar .icons i{display:block;width:18px;height:11px;border:1.5px solid #111;border-radius:3px}
+.tabbar{bottom:0;height:83px;border-top:1px solid #bbb;display:flex;background:#fafafa}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;padding-top:8px;font-size:12px;color:#777;position:relative}
+.tab .ic{width:28px;height:28px;border:2px solid #999;border-radius:7px;margin-bottom:3px}
+.tab.on{color:#111;font-weight:800}
+.tab.on .ic{background:#111;border-color:#111}
+.tab.on::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;background:#111;border-radius:0 0 3px 3px}
+.homebar{position:absolute;bottom:8px;left:50%;width:134px;margin-left:-67px;height:5px;border-radius:3px;background:#111}
+/* header */
+.hdr{top:47px;height:80px;padding:0 20px;display:flex;align-items:center;justify-content:space-between}
+.hdr h1{font-size:34px;font-weight:800;letter-spacing:-.5px}
+.ring{position:relative;width:66px;height:66px}
+.ring svg{position:absolute;inset:0}
+.ring .n{position:absolute;top:12px;width:100%;text-align:center;font-size:22px;font-weight:800;line-height:1}
+.ring .l{position:absolute;top:37px;width:100%;text-align:center;font-size:10px;font-weight:700;color:#333}
+.ctl{top:127px;height:48px;padding:0 20px;display:flex;align-items:center;gap:10px}
+.seg{flex:1;display:flex;height:36px;border:1.5px solid #111;border-radius:9px;overflow:hidden;font-size:15px;font-weight:600}
+.seg div{flex:1;display:flex;align-items:center;justify-content:center}
+.seg .sel{background:#111;color:#fff}
+.menu{width:44px;height:44px;border:1.5px solid #111;border-radius:22px;display:flex;align-items:center;justify-content:center;font-weight:900;letter-spacing:1px}
+.conn{top:177px;height:24px;padding:0 20px;font-size:15px;color:#333;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;background:#111;display:inline-block}
+.dot.half{background:linear-gradient(90deg,#111 50%,#fff 50%);border:1.5px solid #111}
+.dot.hollow{background:#fff;border:2px solid #111}
+.status{top:203px;height:50px;padding:2px 20px 0;font-size:17px;line-height:1.3;color:#111}
+/* card */
+.card{border:1.5px solid #111;border-radius:20px;padding:14px;background:#fff}
+.strip{display:flex;gap:8px;margin-bottom:12px}
+.cell{flex:1;height:64px;border:1.5px solid #888;border-radius:12px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:#fff}
+.cell.judged{background:#e9e9e9;border-color:#888}
+.cell.open{border:3px solid #111}
+.cell.read{border:3px dashed #111;background:#ddd}
+.cell .pulse{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#d6d6d6}
+.cell .big{position:relative;font-size:19px;font-weight:900;line-height:1.1}
+.cell .sm{position:relative;font-size:11px;font-weight:700;color:#444}
+.cell .bar{position:absolute;left:0;bottom:0;height:6px;background:#111}
+.cell .bartrack{position:absolute;left:0;right:0;bottom:0;height:6px;background:#e3e3e3}
+.row{height:56px;border:1.5px solid #111;border-radius:14px;margin-bottom:8px;display:flex;align-items:center;padding:0 12px 0 16px;gap:8px;background:#fff}
+.row .w{font-size:22px;font-weight:650}
+.row .rd{font-size:12px;font-weight:800;letter-spacing:.2px}
+.row .sp{flex:1}
+.chip{width:30px;height:30px;border:1.5px solid #111;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800}
+.chip.f{background:#111;color:#fff}
+.row.x{background:#e4e4e4;border-color:#aaa}
+.row.x .w{color:#9b9b9b;text-decoration:line-through;text-decoration-thickness:2.5px}
+.row.x .chip{border-color:#aaa;color:#9b9b9b}
+.row.x .chip.miss{text-decoration:line-through;text-decoration-thickness:2px}
+.row.lit{border-width:3.5px;background:#f0f0f0}
+.row.only{border-width:3.5px}
+.foot{display:flex;gap:8px;margin-top:6px}
+.btn{flex:1;height:44px;border:1.5px solid #111;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:650}
+.btn.dis{border-style:dashed;border-color:#aaa;color:#aaa}
+.said{border-top:1px solid #ccc;padding:10px 20px}
+.said .lab{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#555;display:flex;align-items:center;gap:6px}
+.said .txt{font-size:20px;font-weight:600;margin-top:4px}
+.said .empty{color:#999;font-style:italic;font-weight:500}
+/* markers + notes */
+.m{position:absolute;width:28px;height:28px;border-radius:50%;background:#111;color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:5}
+.lead{position:absolute;height:0;border-top:2px dashed #111;z-index:4}
+.notes{position:absolute;left:492px;top:96px;width:520px}
+.note{display:flex;gap:10px;margin-bottom:11px;font-size:14px;line-height:1.36}
+.note .n{flex:none;width:24px;height:24px;border-radius:50%;background:#111;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.note b{font-weight:800}
+.q{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:#eee;padding:0 3px;border-radius:3px}
+.side{position:absolute;left:1040px;top:96px;width:530px}
+.side h3{font-size:15px;font-weight:800;margin-bottom:4px}
+.side p{font-size:12.5px;color:#444;line-height:1.35;margin-bottom:6px}
+.inset{border:1.5px dashed #777;border-radius:14px;padding:10px;position:relative;overflow:hidden}
+.scale{transform:scale(.6);transform-origin:top left;width:358px}
+</style>
+</head>
+<body>
+<div class="board-title">01 · Cross-off — mid-round (4 options, 2 beats)</div>
+<div class="board-sub">Game tab · Beat 1 read as B · Help + Water crossed off · Beat 2 open, 3 s left (example) · grayscale wireframe, not visual design</div>
+
+<!-- ============ HERO PHONE ============ -->
+<div class="phone">
+  <div class="abs sbar"><span class="time">9:41</span><span class="notch"></span><span class="icons"><i></i><i></i></span></div>
+
+  <div class="abs hdr">
+    <h1>Cross-off</h1>
+    <div class="ring">
+      <svg width="66" height="66" viewBox="0 0 66 66"><circle cx="33" cy="33" r="29" fill="none" stroke="#ddd" stroke-width="6"/><circle cx="33" cy="33" r="29" fill="none" stroke="#111" stroke-width="6" stroke-dasharray="109.3 182.2" stroke-linecap="round" transform="rotate(-90 33 33)"/></svg>
+      <div class="n">3</div><div class="l">beat 2/2</div>
+    </div>
+  </div>
+
+  <div class="abs ctl">
+    <div class="seg"><div>Hold to breathe</div><div class="sel">Band</div></div>
+    <div class="menu">•••</div>
+  </div>
+
+  <div class="abs conn"><span class="dot"></span>Band connected · reading breaths</div>
+  <div class="abs status">Beat 1: breath · crossed off Help, Water</div>
+
+  <div class="abs" style="top:259px;padding:0 16px">
+    <div class="card">
+      <div class="strip">
+        <div class="cell judged"><div class="big">B</div><div class="sm">breath</div></div>
+        <div class="cell open"><div class="pulse"></div><div class="big">now</div><div class="sm">beat 2</div><div class="bartrack"></div><div class="bar" style="width:40%"></div></div>
+      </div>
+      <div class="row"><span class="w">Yes</span><span class="sp"></span><span class="chip f">B</span><span class="chip">B</span></div>
+      <div class="row"><span class="w">No</span><span class="sp"></span><span class="chip f">B</span><span class="chip">H</span></div>
+      <div class="row x"><span class="w">Help</span><span class="sp"></span><span class="chip miss">H</span><span class="chip">B</span></div>
+      <div class="row x"><span class="w">Water</span><span class="sp"></span><span class="chip miss">H</span><span class="chip">H</span></div>
+      <div class="foot"><div class="btn">Undo beat</div><div class="btn">Reset</div><div class="btn dis">More words</div></div>
+    </div>
+  </div>
+
+  <div class="abs said" style="top:690px"><div class="lab">Said</div><div class="txt empty">Your words show up here</div></div>
+
+  <div class="abs tabbar">
+    <div class="tab"><div class="ic"></div>Bridge</div>
+    <div class="tab on"><div class="ic"></div>Game</div>
+    <div class="tab"><div class="ic"></div>Conversation</div>
+    <div class="homebar"></div>
+  </div>
+</div>
+
+<!-- markers (board coords; phone inner top = 99, left = 43, right edge = 436) -->
+<div class="lead" style="left:410px;top:186px;width:36px"></div><div class="m" style="left:446px;top:172px">1</div>
+<div class="lead" style="left:410px;top:250px;width:36px"></div><div class="m" style="left:446px;top:236px">2</div>
+<div class="lead" style="left:340px;top:288px;width:106px"></div><div class="m" style="left:446px;top:274px">3</div>
+<div class="lead" style="left:380px;top:320px;width:66px"></div><div class="m" style="left:446px;top:306px">4</div>
+<div class="lead" style="left:420px;top:406px;width:26px"></div><div class="m" style="left:446px;top:392px">5</div>
+<div class="lead" style="left:420px;top:484px;width:26px"></div><div class="m" style="left:446px;top:470px">6</div>
+<div class="lead" style="left:420px;top:600px;width:26px"></div><div class="m" style="left:446px;top:586px">7</div>
+<div class="lead" style="left:420px;top:700px;width:26px"></div><div class="m" style="left:446px;top:686px">8</div>
+<div class="lead" style="left:420px;top:808px;width:26px"></div><div class="m" style="left:446px;top:794px">9</div>
+<div class="lead" style="left:420px;top:892px;width:26px"></div><div class="m" style="left:446px;top:878px">10</div>
+
+<!-- ============ ANNOTATIONS ============ -->
+<div class="notes">
+  <div class="note"><span class="n">1</span><div><b>Countdown ring, 66 pt.</b> Arc depletes over the 5 s beat. Center = whole seconds left (<i>example</i> 3), label <span class="q">beat 2/2</span>. Reads <span class="q">holding</span> during the short grace while a breath may still be forming.</div></div>
+  <div class="note"><span class="n">2</span><div><b>Input + settings.</b> Segmented <span class="q">Hold to breathe</span> / <span class="q">Band</span>. ••• menu: Challenge · 8 words a round (3 breaths) · Pick by · Inhale / exhale (experimental) · Band starts from last time · New game.</div></div>
+  <div class="note"><span class="n">3</span><div><b>Connection line</b> replaces any heart-rate readout. Never show HR, breaths/min or traces. Warnings swap in here, e.g. <span class="q">Weak signal: adjust the band</span>.</div></div>
+  <div class="note"><span class="n">4</span><div><b>Status message</b>, one sentence after each beat (real copy). Start: <span class="q">Started: each beat, breathe (B) or hold (H)</span>.</div></div>
+  <div class="note"><span class="n">5</span><div><b>Beat strip.</b> Beat 1 judged <b>B</b> / breath (grey fill). Beat 2 open: thick outline, <b>now</b> / <b>beat 2</b>, pulse swells once per beat (start of swell = "breathe now"), bar fills across the beat. No breath forming yet, so no row glows.</div></div>
+  <div class="note"><span class="n">6</span><div><b>Live rows.</b> Word 22 pt semibold + one chip per beat. Filled chip = that beat already matched. Yes = B·B, No = B·H. Breathe now → Yes; hold → No.</div></div>
+  <div class="note"><span class="n">7</span><div><b>Crossed off</b>: strikethrough <u>and</u> fade (0.4 s), mismatched chip struck. Rows stay in place so the caregiver sees what was ruled out. Help = H·B on purpose: sitting still (H·H) lands on Water, never Help.</div></div>
+  <div class="note"><span class="n">8</span><div><b>Footer, ≥ 44 pt.</b> Undo beat: on once a beat is judged. Reset: on in a normal round. <b>More words: disabled once any beat is entered</b> (dashed). All three are disabled in a reply round.</div></div>
+  <div class="note"><span class="n">9</span><div><b>Said.</b> Empty: <span class="q">Your words show up here</span>. Spoken words join with <span class="q"> · </span>, e.g. Yes · Water.</div></div>
+  <div class="note"><span class="n">10</span><div><b>Tab bar.</b> Bridge / <b>Game</b> / Conversation. Active tab = filled icon + bold label + top bar (never color alone).</div></div>
+</div>
+
+<!-- ============ STATE INSETS ============ -->
+<div class="side">
+  <div style="display:flex;gap:14px;margin-bottom:14px">
+    <div style="flex:1;min-width:0">
+      <h3>A · Reading (moments later)</h3>
+      <p>A breath begins in beat 2. Yes needs B now, so it glows + <b>reading…</b>; cell shows <b>…</b> / <b>reading…</b>. No stays plain.</p>
+      <div class="inset" style="height:262px"><div class="scale">
+        <div class="card">
+          <div class="strip">
+            <div class="cell judged"><div class="big">B</div><div class="sm">breath</div></div>
+            <div class="cell read"><div class="big">…</div><div class="sm">reading…</div></div>
+          </div>
+          <div class="row lit"><span class="w">Yes</span><span class="rd">reading…</span><span class="sp"></span><span class="chip f">B</span><span class="chip">B</span></div>
+          <div class="row"><span class="w">No</span><span class="sp"></span><span class="chip f">B</span><span class="chip">H</span></div>
+          <div class="row x"><span class="w">Help</span><span class="sp"></span><span class="chip miss">H</span><span class="chip">B</span></div>
+          <div class="row x"><span class="w">Water</span><span class="sp"></span><span class="chip miss">H</span><span class="chip">H</span></div>
+        </div>
+      </div></div>
+    </div>
+    <div style="flex:1;min-width:0">
+      <h3>B · Confirm (one left)</h3>
+      <p>Beat 2 read B → only Yes left. Previewed, <u>not</u> spoken yet. Breath = say it, hold = <span class="q">Back to the first beat</span>.</p>
+      <div class="inset" style="height:262px">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;line-height:1.3">"Yes": breathe on the next beat to say it, hold to go back</div>
+        <div class="scale">
+        <div class="card">
+          <div class="strip">
+            <div class="cell judged"><div class="big">B</div><div class="sm">breath</div></div>
+            <div class="cell judged"><div class="big">B</div><div class="sm">breath</div></div>
+          </div>
+          <div class="row only"><span class="w" style="font-weight:800">Yes</span><span class="sp"></span><span class="chip f">B</span><span class="chip f">B</span></div>
+          <div class="row x"><span class="w">No</span><span class="sp"></span><span class="chip">B</span><span class="chip miss">H</span></div>
+          <div class="row x"><span class="w">Help</span><span class="sp"></span><span class="chip miss">H</span><span class="chip">B</span></div>
+          <div class="row x"><span class="w">Water</span><span class="sp"></span><span class="chip miss">H</span><span class="chip">H</span></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <h3>C · 8 words a round (3 beats), compact rows</h3>
+  <p>Adds Thank you, Pain, Bathroom, I love you. Word 16 pt (code), 3 chips, 3 beat cells, ring <span class="q">beat N/3</span>. All-hold H·H·H goes last. Shown at round start, beat 1 open.</p>
+  <div style="display:flex;gap:14px">
+    <div class="inset" style="width:262px;height:318px"><div class="scale" style="transform:scale(.66)">
+      <div class="card" style="padding:10px">
+        <div class="strip" style="margin-bottom:8px">
+          <div class="cell open" style="height:52px"><div class="pulse" style="width:36px;height:36px;margin:-18px 0 0 -18px"></div><div class="big">now</div><div class="sm">beat 1</div><div class="bartrack"></div><div class="bar" style="width:20%"></div></div>
+          <div class="cell" style="height:52px"><div class="big">2</div></div>
+          <div class="cell" style="height:52px"><div class="big">3</div></div>
+        </div>
+        <style>.c8 .row{height:40px;margin-bottom:5px;border-radius:10px}.c8 .w{font-size:16px}.c8 .chip{width:24px;height:24px;font-size:12px}</style>
+        <div class="c8">
+          <div class="row"><span class="w">Yes</span><span class="sp"></span><span class="chip">B</span><span class="chip">B</span><span class="chip">B</span></div>
+          <div class="row"><span class="w">No</span><span class="sp"></span><span class="chip">B</span><span class="chip">B</span><span class="chip">H</span></div>
+          <div class="row"><span class="w">Help</span><span class="sp"></span><span class="chip">B</span><span class="chip">H</span><span class="chip">B</span></div>
+          <div class="row"><span class="w">Water</span><span class="sp"></span><span class="chip">H</span><span class="chip">B</span><span class="chip">B</span></div>
+          <div class="row"><span class="w">Thank you</span><span class="sp"></span><span class="chip">B</span><span class="chip">H</span><span class="chip">H</span></div>
+          <div class="row"><span class="w">Pain</span><span class="sp"></span><span class="chip">H</span><span class="chip">B</span><span class="chip">H</span></div>
+          <div class="row"><span class="w">Bathroom</span><span class="sp"></span><span class="chip">H</span><span class="chip">H</span><span class="chip">B</span></div>
+          <div class="row"><span class="w">I love you</span><span class="sp"></span><span class="chip">H</span><span class="chip">H</span><span class="chip">H</span></div>
+        </div>
+      </div>
+    </div></div>
+    <div style="flex:1;font-size:12.5px;line-height:1.4;color:#222">
+      <p style="font-size:12.5px;color:#222"><b>All-hold lock.</b> If the spoken word is the all-hold one (Water here, I love you in 8-word rounds), status reads:</p>
+      <p class="q" style="display:block;padding:6px;margin-bottom:8px">"Water" · all holds: press Go or one deep breath for the next</p>
+      <p style="font-size:12.5px;color:#222">The game waits with a full-width <b>Go</b> (≥ 52 pt). Sitting still can't keep firing words.</p>
+      <p style="font-size:12.5px;color:#222"><b>Reply round.</b> Capsule <span class="q">Reply to “…”</span> above the card + heavier card border; Undo / Reset / More words disabled.</p>
+      <p style="font-size:12.5px;color:#222"><b>Experimental (off by default).</b> Banner <span class="q">EXPERIMENTAL: inhale / exhale is guessed from heart rate</span>; chips show I / E.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
