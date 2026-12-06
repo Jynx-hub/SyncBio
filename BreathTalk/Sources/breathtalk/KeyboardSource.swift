@@ -2,17 +2,20 @@ import Darwin
 import Foundation
 import BreathCore
 
-/// Hold the spacebar for the length of an inhale: 1–2 s is a dot, 5–6 s a dash. `q` quits.
+/// Hold the spacebar for the length of an inhale: 1–2 s is a dot, 5–6 s a dash. Enter is Go (starts the wave game
+/// without a deep breath, never a breath). `q` quits.
 final class KeyboardSource: SignalSource {
     private let lock = NSLock()
     private var tracker: KeyHoldTracker
     private let started = Date()
 
     private let hybrid: HybridControlMailbox?
+    private let go: GoMailbox?
     var currentTime: Double { now }
 
-    init(toggle: Bool, hybrid: HybridControlMailbox? = nil) {
+    init(toggle: Bool, hybrid: HybridControlMailbox? = nil, go: GoMailbox? = nil) {
         self.hybrid = hybrid
+        self.go = go
         let defaults = UserDefaults.standard
         // Stored in units of 15 ms; unset means the system default.
         let initialDelay = (defaults.object(forKey: "InitialKeyRepeat") as? Double).map { $0 * 0.015 } ?? 0.5
@@ -31,10 +34,15 @@ final class KeyboardSource: SignalSource {
                 var byte: UInt8 = 0
                 while read(STDIN_FILENO, &byte, 1) == 1 {
                     guard let self else { return }
-                    if byte == UInt8(ascii: "q") || byte == 4 { break }
-                    if byte == UInt8(ascii: " ") { self.forward(continuation) { $0.space(at: $1) } }
-                    if byte == UInt8(ascii: "c") { self.hybrid?.request(.arm) }
-                    if byte == UInt8(ascii: "m") { self.hybrid?.request(.resume) }
+                    let key = TerminalKey(byte: byte)
+                    if key == .quit { break }
+                    switch key {
+                    case .space: self.forward(continuation) { $0.space(at: $1) }
+                    case .go: self.go?.press()
+                    case .arm: self.hybrid?.request(.arm)
+                    case .resume: self.hybrid?.request(.resume)
+                    case .quit, .other: break
+                    }
                 }
                 continuation.finish()
             }

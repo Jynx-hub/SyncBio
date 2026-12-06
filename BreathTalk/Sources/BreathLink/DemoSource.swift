@@ -187,6 +187,9 @@ public final class DemoSource: SignalSource, @unchecked Sendable {
         lock.withLock { begun = true }
     }
 
+    /// Whether `begin()` was called.
+    public var hasBegun: Bool { lock.withLock { begun } }
+
     /// Ends the stream (the `q` key).
     public func stop() {
         lock.withLock { continuation }?.finish()

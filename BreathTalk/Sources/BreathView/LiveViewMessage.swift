@@ -124,6 +124,8 @@ public struct ViewGame: Codable, Sendable, Equatable {
     public var litRemaining: Double? = nil
     public var dwell: Double? = nil
     public var confirm: [String]? = nil
+    /// False until one deep breath or Go starts the game (the page shows its Go button until then).
+    public var started: Bool? = nil
 }
 
 /// Everything on screen except the wave points, which travel as deltas.

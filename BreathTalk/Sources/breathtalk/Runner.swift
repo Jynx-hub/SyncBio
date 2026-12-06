@@ -26,11 +26,14 @@ final class Runner {
     /// Shows the engine's state somewhere else, with the last thing spoken (live: the phone's talk screen).
     let publish: ((BreathTalkEngine, String?) -> Void)?
     let hybrid: HybridController?
+    /// Enter in the terminal or Go on the web page: `engine.start()` on the next event (`GoKey`).
+    let go: GoMailbox?
 
     init(engine: BreathTalkEngine, speaker: Speaker, display: Display, buzz: (() -> Void)? = nil,
          cueStart: (() -> Void)? = nil, publish: ((BreathTalkEngine, String?) -> Void)? = nil,
-         hybrid: HybridController? = nil) {
+         hybrid: HybridController? = nil, go: GoMailbox? = nil) {
         self.hybrid = hybrid
+        self.go = go
         self.engine = engine
         self.speaker = speaker
         self.display = display
@@ -47,7 +50,13 @@ final class Runner {
         display.start(label: source.label)
         hybrid?.start(engine: engine, display: display)
         for await event in source.events() {
-            let outputs = engine.handle(event)
+            var outputs = engine.handle(event)
+            var wentGo = false
+            if let go, go.take() {
+                let press = GoKey.press(engine)
+                outputs += press.outputs
+                wentGo = press.started
+            }
             let quiet = catchingUp?.quietUntil.map { engine.now < $0 } ?? false
             for output in outputs {
                 display.show(output, engine: engine)
@@ -69,6 +78,7 @@ final class Runner {
                     break
                 }
             }
+            if wentGo { display.note(GoKey.startedNote, engine: engine) }
             if case .tick = event, !quiet { await hybrid?.tick(engine: engine, display: display) }
             if let reporter {
                 for notice in reporter.takeNotices() { display.note(notice, engine: engine) }

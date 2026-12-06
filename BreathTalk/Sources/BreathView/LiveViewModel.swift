@@ -173,7 +173,7 @@ public final class LiveViewModel {
         let game = engine.game
         let ball = engine.ball
         let score = game.score
-        return ViewGame(
+        var view = ViewGame(
             choices: game.choices.map { ViewChoice(text: $0.text, isPhrase: $0.isPhrase, pattern: $0.pattern.map(kind)) },
             remaining: game.remaining, breaths: game.breaths.map(kind),
             ball: ViewBall(segment: ball.segment, forming: ball.forming, height: ball.height, leaning: ball.leaning.map(kind)),
@@ -182,6 +182,8 @@ public final class LiveViewModel {
                              secondsPerWord: score.secondsPerWord),
             stepRemaining: game.stepRemaining(now: engine.now), refreshRemaining: game.refreshRemaining(now: engine.now))
             .scanning(game, now: engine.now)
+        view.started = game.started
+        return view
     }
 
     private func record(_ t: Double, _ kind: String, _ text: String) {

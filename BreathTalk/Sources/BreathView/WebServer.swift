@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// The first lines of an HTTP request: just enough for the three routes.
+/// The first lines of an HTTP request: just enough for the four routes.
 public enum HTTPRequest {
     public enum Parse: Equatable {
         /// The headers haven't all arrived.
@@ -32,6 +32,17 @@ public enum HTTPRequest {
         }
         return .request(method: String(parts[0]), path: String(parts[1]), host: host)
     }
+
+    /// A header's value from complete request headers (case-insensitive name), or nil.
+    public static func header(_ name: String, in data: Data) -> String? {
+        guard let end = data.range(of: Data("\r\n\r\n".utf8)),
+              let head = String(data: data[data.startIndex..<end.lowerBound], encoding: .utf8) else { return nil }
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            guard let colon = line.firstIndex(of: ":"), line[..<colon].lowercased() == name.lowercased() else { continue }
+            return line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
 }
 
 /// What the server answers.
@@ -42,15 +53,23 @@ public enum WebRoute: Equatable {
     case events
     /// `GET /state`: the current snapshot as JSON.
     case state
+    /// `POST /go`: the Go button (starts the wave game without a deep breath).
+    case go
     case notFound
     case methodNotAllowed
     /// A Host header that isn't this Mac: refused, so a web page that rebinds its own name to 127.0.0.1 can't read
     /// the session.
     case forbidden
 
-    public static func route(method: String, path: String, host: String?) -> WebRoute {
+    public static func route(method: String, path: String, host: String?, origin: String? = nil) -> WebRoute {
         guard let host, isLocal(host) else { return .forbidden }
         let bare = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
+        if bare == "/go" {
+            guard method == "POST" else { return .methodNotAllowed }
+            // Browsers send Origin with a POST: another site's page posting a form here is refused.
+            if let origin, !isLocalOrigin(origin) { return .forbidden }
+            return .go
+        }
         guard ["/", "/events", "/state"].contains(bare) else { return .notFound }
         guard method == "GET" || method == "HEAD" else { return .methodNotAllowed }
         switch bare {
@@ -58,6 +77,12 @@ public enum WebRoute: Equatable {
         case "/events": return .events
         default: return .state
         }
+    }
+
+    /// `http://localhost:7470` and the like; "null" (a sandboxed or file page) is not local.
+    static func isLocalOrigin(_ origin: String) -> Bool {
+        guard let url = URL(string: origin), url.scheme == "http", let host = url.host else { return false }
+        return isLocal(host.contains(":") ? "[\(host)]" : host)
     }
 
     static func isLocal(_ host: String) -> Bool {
@@ -105,6 +130,8 @@ public final class WebServer: @unchecked Sendable {
     public var maxQueued = 64
     public var maxConnections = 16
     public var heartbeatSeconds = 15.0
+    /// Called (on the server's queue) for each `POST /go`. Set before `start`; without it `/go` is 404.
+    public var onGo: (@Sendable () -> Void)?
 
     private let page: Data
     private let queue = DispatchQueue(label: "breathtalk.web-server")
@@ -242,7 +269,9 @@ public final class WebServer: @unchecked Sendable {
             case .malformed:
                 self.respond(id, connection, HTTPResponse.make(400, "Bad Request", type: "text/plain", body: Data("bad request\n".utf8)))
             case .request(let method, let path, let host):
-                self.serve(id, connection, WebRoute.route(method: method, path: path, host: host), head: method == "HEAD")
+                let route = WebRoute.route(method: method, path: path, host: host,
+                                           origin: HTTPRequest.header("origin", in: buffer))
+                self.serve(id, connection, route, head: method == "HEAD")
             }
         }
     }
@@ -265,10 +294,14 @@ public final class WebServer: @unchecked Sendable {
             sawStream = true
             for waiter in waiters { waiter.resume() }
             waiters.removeAll()
+        case .go:
+            guard let onGo else { return serve(id, connection, .notFound, head: head) }
+            onGo()
+            respond(id, connection, HTTPResponse.make(200, "OK", type: "text/plain", body: Data("go\n".utf8)))
         case .notFound:
             respond(id, connection, HTTPResponse.make(404, "Not Found", type: "text/plain", body: Data("not found\n".utf8)))
         case .methodNotAllowed:
-            respond(id, connection, HTTPResponse.make(405, "Method Not Allowed", type: "text/plain", body: Data("GET only\n".utf8)))
+            respond(id, connection, HTTPResponse.make(405, "Method Not Allowed", type: "text/plain", body: Data("GET only (POST for /go)\n".utf8)))
         case .forbidden:
             respond(id, connection, HTTPResponse.make(403, "Forbidden", type: "text/plain", body: Data("open it as http://localhost\n".utf8)))
         }

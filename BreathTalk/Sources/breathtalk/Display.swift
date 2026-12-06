@@ -13,9 +13,10 @@ protocol Display: AnyObject {
 }
 
 enum Describe {
-    /// What to do once the band settles: the wave game waits for one deep breath, Morse starts on the next breath.
+    /// What to do once the band settles: the wave game waits for one deep breath (or Enter, the Go button), Morse
+    /// starts on the next breath.
     static func startHint(_ engine: BreathTalkEngine) -> String {
-        engine.config.mode == .game && !engine.game.started ? "one deep breath starts the game" : "start breathing"
+        engine.config.mode == .game && !engine.game.started ? GoKey.startHint : "start breathing"
     }
 
     static func time(_ t: Double) -> String { String(format: "[%6.1fs]", t) }
@@ -74,9 +75,9 @@ enum Describe {
         case .started:
             return "started: breathe the line you want"
         case .notStarted:
-            return "not started: one deep breath starts"
+            return GoKey.notStarted
         case .stopped:
-            return "no breaths for a while: one deep breath starts again"
+            return GoKey.stopped
         }
     }
 
