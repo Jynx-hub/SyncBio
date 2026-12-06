@@ -61,7 +61,8 @@ public struct BreathEventDetector: Sendable {
     public private(set) var sigma: Double?
     /// The σ this run's own settle measured, before any prior's clamp; nil until the settle ends.
     public private(set) var measuredSigma: Double?
-    /// Share of the settle window's grid samples that arrived (0…1; gaps in the beats leave none), once it ends.
+    /// Share of grid samples that arrived over the stretch the settle measured σ on (0…1; gaps in the beats leave none),
+    /// once it ends. A source switch before that stretch (auto starting on heart rate, then beats) doesn't count.
     public private(set) var settleCoverage: Double?
     public private(set) var trace: [TracePoint] = []
     private var baseline: RunningQuantile
@@ -70,6 +71,7 @@ public struct BreathEventDetector: Sendable {
     private var firstTime: Double?
     private var lastTime: Double?
     private var settleValues: [Double] = []
+    private var settleValuesSince: Double?
     private var candidate: [TracePoint] = []
     /// Raw heart rate behind `candidate`, held back from the baseline unless the candidate turns out not to be a breath.
     private var candidateBPM: [Double] = []
@@ -231,13 +233,14 @@ public struct BreathEventDetector: Sendable {
         let elapsed = point.time - first
         if elapsed >= config.settleSkipSeconds {
             settleValues.append(point.value)
+            if settleValuesSince == nil { settleValuesSince = point.time }
             if sigma == nil, let prior = config.prior { sigma = max(prior, config.minSigma) }
         }
         if elapsed >= config.settleSeconds, settleValues.count >= 20 {
             let measured = RobustStats.robustSigma(settleValues).map { max($0, config.minSigma) }
             if let measured {
                 measuredSigma = measured
-                let expected = (elapsed - config.settleSkipSeconds) * config.sampleRate + 1
+                let expected = (point.time - (settleValuesSince ?? point.time)) * config.sampleRate + 1
                 settleCoverage = min(1, Double(settleValues.count) / expected)
             }
             if let prior = config.prior {
@@ -249,6 +252,7 @@ public struct BreathEventDetector: Sendable {
                 sigma = measured
             }
             settleValues = []
+            settleValuesSince = nil
         }
     }
 

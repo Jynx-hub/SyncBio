@@ -82,6 +82,21 @@ import Testing
         #expect(abs(try #require(result.detector.sigma) - 1.5) < 1e-9)
     }
 
+    @Test func settleCoverageCountsGapsInsideTheMeasuredStretchOnly() throws {
+        func coverage(skipping gap: ClosedRange<Double>) throws -> Double {
+            var detector = BreathEventDetector()
+            var t = 0.0
+            while detector.measuredSigma == nil, t < 120 {
+                if !gap.contains(t) { _ = detector.push(time: t, bpm: 70 + sin(t)) }
+                t = (t * 10 + 1).rounded() / 10
+            }
+            return try #require(detector.settleCoverage)
+        }
+        #expect(try coverage(skipping: 200...201) > 0.99)
+        #expect(try coverage(skipping: 15...25) < 0.6, "half the 10–30 s window missing")
+        #expect(try coverage(skipping: 2...28) > 0.99, "a gap before the stretch σ is measured on")
+    }
+
     @Test func theCapHoldsTheThresholdButNotUnderTheFloor() {
         var config = BreathEventDetector.Config()
         config.fixedSigma = 5
@@ -237,9 +252,9 @@ import Testing
     @Test func aNoisyOrGappyWarmUpIsSkipped() {
         let learner = ProfileLearner(feature: .inhale)
         #expect(learner.outcome(existing: nil, name: "a", measuredSigma: 6.1, coverage: 0.9, kind: .beats)
-                == .skipped("warm-up too noisy (σ 6.1 > 4.0 bpm)"))
-        #expect(learner.outcome(existing: nil, name: "a", measuredSigma: 2, coverage: 0.52, kind: .beats)
-                == .skipped("warm-up had gaps (52% < 70%)"))
+                == .skipped("warm-up too noisy (σ 6.1 > 3.0 bpm)"))
+        #expect(learner.outcome(existing: nil, name: "a", measuredSigma: 2, coverage: 0.42, kind: .beats)
+                == .skipped("warm-up had gaps (42% < 50%)"))
         #expect(learner.outcome(existing: nil, name: "a", measuredSigma: nil, coverage: nil, kind: .beats) == .skipped("never settled"))
         #expect(learner.outcome(existing: nil, name: "a", measuredSigma: 2, coverage: 0.9, kind: nil) == .skipped("no heart-rate source"))
     }

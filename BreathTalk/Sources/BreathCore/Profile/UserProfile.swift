@@ -21,10 +21,12 @@ public enum ProfileCaps {
     public static let thresholdShareOfBreath = 0.6
     /// …held within this range (bpm). Real breath swings on the band were 3–8 bpm.
     public static let thresholdCapRange = 4.0...8.0
-    /// A warm-up is clean when its measured σ is at most this (bpm)…
-    public static let cleanSigma = 4.0
-    /// …and at least this share of its grid samples arrived.
-    public static let cleanCoverage = 0.7
+    /// A warm-up is clean when its measured σ is at most this (bpm), so a saved σ is never clipped by `maxSigma`…
+    /// On the 2026-12-05 band recordings clean settles measured 1.5–2.6 and noisy ones 3.9–6.8.
+    public static let cleanSigma = 3.0
+    /// …and at least this share of grid samples arrived over the stretch it was measured on. Auto flipping between
+    /// beats and heart rate mid-settle left 55% on the cleanest recording (σ 1.5).
+    public static let cleanCoverage = 0.5
     /// Breath size is learned from at least this many breaths.
     public static let minBreaths = 4
     /// A learned dot/dash cutoff needs this many labelled dots and dashes…
