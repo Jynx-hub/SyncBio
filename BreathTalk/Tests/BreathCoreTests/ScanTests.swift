@@ -238,3 +238,39 @@ private func picked(_ events: [GameEvent]) -> String? {
         #expect(said(engine.handle(.breath(.direct(start: 11.8, end: 12.3)))) == [first])
     }
 }
+
+/// `{PICK n}` and `{BREATHE}` in sim scripts.
+@Suite struct ScanScriptTests {
+    private func gameConfig(select: SelectMode) -> BreathTalkEngine.Config {
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        config.game.select = select
+        return config
+    }
+
+    private func spoken(_ script: String, select: SelectMode, seed: UInt64) throws -> [String] {
+        let config = gameConfig(select: select)
+        let source = try ScriptedSource(script: script, seed: seed, engine: config)
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = engine.handle(.tick(0))
+        _ = engine.start()
+        return source.allEvents().flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
+    }
+
+    @Test func pickAndBreatheParse() throws {
+        #expect(try BreathScript.parse("{PICK 3}{breathe}") == [.pick(3), .breathe])
+        #expect(throws: BreathScript.ParseError.unknownCommand("PICK 0")) { try BreathScript.parse("{PICK 0}") }
+        #expect(throws: BreathScript.ParseError.unknownCommand("PICK")) { try BreathScript.parse("{PICK}") }
+        #expect(throws: BreathScript.ParseError.unknownCommand("BREATHE 2")) { try BreathScript.parse("{BREATHE 2}") }
+        #expect(BreathScript.expectedText(try BreathScript.parse("{PICK 2}")) == "")
+    }
+
+    @Test func generatedHeartbeatsPickTheThirdThenTheFirstByScanning() throws {
+        // The same words as breathing their lines: long·short is the third, short·short the first.
+        let expected = try spoken("{PICK 3}{PICK 1}", select: .code, seed: 1)
+        #expect(expected.count == 2)
+        var right = 0
+        for seed: UInt64 in 1...5 where try spoken("{PICK 3}{PICK 1}", select: .scan, seed: seed) == expected { right += 1 }
+        #expect(right >= 4, "\(right) of 5 seeds")
+    }
+}
