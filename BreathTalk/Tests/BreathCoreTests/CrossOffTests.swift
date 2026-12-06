@@ -187,6 +187,18 @@ private func steps(_ events: [GameEvent]) -> [SymbolKind] {
         #expect(unstarted.crossOffReading(formingSince: 0.5) == nil)
     }
 
+    @Test func readingNeverNamesABeatPastTheLastOne() {
+        var game = crossGame()
+        _ = breathe(&game, start: 0.3, end: 2.5)
+        // Window 1 (5-10 s) is over but its verdict waits out the grace; window 2 opens at 10 s, past the 2-beat code.
+        _ = run(&game, from: 0, to: 12.5)
+        #expect(game.crossOff?.judging == 1, "beat 2 still waiting for its verdict")
+        #expect(game.crossOffReadingWindow(formingSince: 12.0) == nil, "no third beat to read")
+        #expect(game.crossOffReading(formingSince: 12.0) == nil)
+        // A breath that began in the still-unjudged window 1 is the second beat: that one is read.
+        #expect(game.crossOffReadingWindow(formingSince: 10.6) == 1)
+    }
+
     @Test func experimentalReadsInhaleExhaleAndRepeatsANeutralBeat() {
         var game = crossGame(inhaleExhale: true)
         // Window 0: nothing clear, so it repeats.
