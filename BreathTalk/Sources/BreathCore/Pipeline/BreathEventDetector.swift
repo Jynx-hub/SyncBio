@@ -107,6 +107,10 @@ public struct BreathEventDetector: Sendable {
     /// pending, but nothing new is forming.
     public var isRelaxing: Bool { !candidate.isEmpty && reportedPeak != nil }
 
+    /// True once the breath forming now went unconfirmed past `peakConfirmSeconds` (`reportAtPeak`): more like a new
+    /// heart rate level than a breath, it can only count when the candidate closes.
+    public var isLate: Bool { !candidate.isEmpty && segmentLate }
+
     /// When the breath that may be forming started (the low threshold crossing, or the dip after a breath that already
     /// counted), while one is.
     public var pendingSince: Double? {
