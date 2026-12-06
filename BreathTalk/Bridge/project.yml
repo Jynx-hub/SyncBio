@@ -1,0 +1,112 @@
+# BreathTalk Bridge: the thin iPhone app that holds the Sensor Bio band and streams its beats to `breathtalk live`
+# on a Mac over Wi-Fi. The SDK only runs on iOS, so this is the one piece that has to be an app.
+#
+#   brew install xcodegen
+#   cd BreathTalk/Bridge && xcodegen generate && open BreathTalkBridge.xcodeproj
+#
+# Signing: copy Config/Signing.local.xcconfig.example to Config/Signing.local.xcconfig and set your team
+# (and a bundle id of your own if this one is taken). It's gitignored, so `xcodegen generate` never loses it.
+
+name: BreathTalkBridge
+options:
+  bundleIdPrefix: com.syncbio
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "18.0"
+
+packages:
+  # The SDK's binary distribution, pinned exactly as its README asks. Its frameworks (~100 MB per slice) download
+  # from the GitHub release on first resolve.
+  SensorBioSDK:
+    url: https://github.com/GetSensr-io/mobile_sensorbio_sdk_ios_binary.git
+    exactVersion: 7.0.0
+  # This repo's Swift package: the wire protocol and the link client (BreathLink), and the breath model (BreathCore)
+  # that runs the Game tab on the phone.
+  BreathTalk:
+    path: ..
+
+settings:
+  base:
+    SWIFT_VERSION: "5"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    # The SDK's FXCBridge headers `#error` without a platform define (same setting as the SDK's ExampleApp).
+    GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) FX_PLATFORM_UNIX=1"
+
+targets:
+  BreathTalkBridge:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      # The design system's fonts (OFL): Atkinson Hyperlegible Next and Mono, and Literata. Registered via UIAppFonts.
+      - path: Resources
+        buildPhase: resources
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    dependencies:
+      - package: SensorBioSDK
+        product: SensorBioSDK
+      - package: BreathTalk
+        product: BreathLink
+      - package: BreathTalk
+        product: BreathCore
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: BreathTalk Bridge
+        NSBluetoothAlwaysUsageDescription: BreathTalk Bridge uses Bluetooth to connect to your Sensor Bio band.
+        NSBluetoothPeripheralUsageDescription: BreathTalk Bridge uses Bluetooth to connect to your Sensor Bio band.
+        NSLocalNetworkUsageDescription: BreathTalk Bridge sends your band's heartbeat timing to BreathTalk on your Mac over Wi-Fi.
+        # The Conversation tab records the person talking to the user.
+        NSMicrophoneUsageDescription: BreathTalk Bridge records the person talking to you so the Mac can suggest replies. Audio is sent to OpenAI on the Mac for transcription.
+        # The Conversation tab talks plain HTTP to the reply server on the Mac (its Tailscale address, 100.x).
+        NSAppTransportSecurity:
+          # Hackathon demo: plain HTTP to the Mac's Tailscale IP (100.x). iOS ignores
+          # NSAllowsArbitraryLoads while NSAllowsLocalNetworking is also set, so only this key.
+          NSAllowsArbitraryLoads: true
+        # Without this, iOS refuses to browse for the Mac.
+        NSBonjourServices:
+          - _breathtalk._tcp
+        # Keeps the band connected while the phone is locked.
+        UIBackgroundModes:
+          - bluetooth-central
+        UIAppFonts:
+          - AtkinsonHyperlegibleNext-wght.ttf
+          - AtkinsonHyperlegibleMono-wght.ttf
+          - Literata-opsz-wght.ttf
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+
+  # End-to-end UI test: one patient session with a simulated band (FakeBand.swift, Debug only) and the reply server on
+  # this Mac. scripts/e2e.sh runs it many times with different seeds, noise and targets.
+  BridgeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: BreathTalkBridge
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: BreathTalkBridge
+
+schemes:
+  BreathTalkBridge:
+    build:
+      targets:
+        BreathTalkBridge: all
+        BridgeUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - BridgeUITests

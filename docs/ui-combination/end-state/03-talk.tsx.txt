@@ -1,0 +1,377 @@
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/410488a4-39b1-48ef-8459-69fcf59330b8";
+const imgIconBattery = `${assetPathPrefix}/f4d4b.svg`;
+const imgIconWifi = `${assetPathPrefix}/65c3a.svg`;
+const imgIconCellular = `${assetPathPrefix}/f0f7f.svg`;
+const imgStatusDot = `${assetPathPrefix}/76206.svg`;
+import { motion } from "motion/react";
+const imgIconBand = `${assetPathPrefix}/347a8.svg`;
+const imgRingTimer = `${assetPathPrefix}/8fe92.svg`;
+const imgRingTimer1 = `${assetPathPrefix}/af296.svg`;
+const imgEllipse = `${assetPathPrefix}/27fcb.svg`;
+const imgThreshold = `${assetPathPrefix}/36f0c.svg`;
+const imgTrace = `${assetPathPrefix}/75f3b.svg`;
+const imgBreathingHalo = `${assetPathPrefix}/094fc.svg`;
+const imgBall = `${assetPathPrefix}/8b34e.svg`;
+const imgIconSpeaker = `${assetPathPrefix}/94cd2.svg`;
+const imgIconDelete = `${assetPathPrefix}/eeeee.svg`;
+const imgIconNext = `${assetPathPrefix}/bdfde.svg`;
+const imgIconTalk = `${assetPathPrefix}/176fd.svg`;
+const imgIconBoard = `${assetPathPrefix}/feda8.svg`;
+const imgIconWaves = `${assetPathPrefix}/157a1.svg`;
+const imgIconReply = `${assetPathPrefix}/31ff7.svg`;
+const imgIconMe = `${assetPathPrefix}/45685.svg`;
+
+function HomeIndicator({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex flex-col h-[34px] items-center justify-end pb-[8px] relative w-[393px]"} data-node-id="3:116" data-name="Home Indicator">
+      <div className="bg-[var(--text\/primary,#24344a)] h-[5px] relative rounded-[3px] shrink-0 w-[139px]" data-node-id="3:117" data-name="Bar" />
+    </div>
+  );
+}
+
+function IconBattery({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[13px] relative w-[27px]"} data-node-id="3:99" data-name="Icon/Battery">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBattery} />
+    </div>
+  );
+}
+
+function IconWifi({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[16px]"} data-node-id="3:94" data-name="Icon/Wifi">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconWifi} />
+    </div>
+  );
+}
+
+function IconCellular({ className }: { className?: string }) {
+  return (
+    <div className={className || "h-[12px] relative w-[18px]"} data-node-id="3:89" data-name="Icon/Cellular">
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconCellular} />
+    </div>
+  );
+}
+
+function StatusBar({ className }: { className?: string }) {
+  return (
+    <div className={className || "content-stretch flex h-[54px] items-center justify-between pl-[44px] pr-[34px] pt-[6px] relative w-[393px]"} data-node-id="3:100" data-name="Status Bar">
+      <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="3:101">
+        9:41
+      </p>
+      <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="3:102" data-name="Glyphs">
+        <IconCellular className="h-[12px] relative shrink-0 w-[18px]" />
+        <IconWifi className="h-[12px] relative shrink-0 w-[16px]" />
+        <IconBattery className="h-[13px] relative shrink-0 w-[27px]" />
+      </div>
+    </div>
+  );
+}
+
+type MorseSymbolProps = {
+  className?: string;
+  kind?: "Dot" | "Dash";
+  size?: "S" | "L";
+};
+
+function MorseSymbol({ className, kind = "Dot", size = "S" }: MorseSymbolProps) {
+  const isDashAndL = kind === "Dash" && size === "L";
+  const isDashAndS = kind === "Dash" && size === "S";
+  const isDotAndL = kind === "Dot" && size === "L";
+  return <div className={className || `relative ${isDashAndL ? String.raw`bg-[var(--breath\/dash,#a44570)] h-[16px] rounded-[8px] w-[44px]` : isDashAndS ? String.raw`bg-[var(--breath\/dash,#a44570)] h-[8px] rounded-[4px] w-[20px]` : isDotAndL ? String.raw`bg-[var(--breath\/dot,#864c86)] rounded-[8px] size-[16px]` : String.raw`bg-[var(--breath\/dot,#864c86)] rounded-[4px] size-[8px]`}`} id={isDashAndL ? "node-3_123" : isDashAndS ? "node-3_121" : isDotAndL ? "node-3_120" : "node-3_118"} />;
+}
+
+type SuggestionChipProps = {
+  className?: string;
+  saves?: string;
+  state?: "Highlighted" | "Default";
+  word?: string;
+};
+
+function SuggestionChip({ className, saves = "saves 6", state = "Highlighted", word = "glasses" }: SuggestionChipProps) {
+  const isDefault = state === "Default";
+  return (
+    <div className={className || `border-solid content-stretch flex gap-[8px] items-center px-[14px] py-[10px] relative rounded-[16px] ${isDefault ? String.raw`bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)]` : String.raw`bg-[var(--accent\/primary-soft,#e2f1ff)] border-[1.5px] border-[var(--accent\/primary,#a6c9ef)]`}`} id={isDefault ? "node-4_31" : "node-4_28"}>
+      <p className="font-['Inter:Semi_Bold'] font-semibold leading-[22px] relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="4:29">
+        {word}
+      </p>
+      {state === "Highlighted" && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--accent\/primary,#a6c9ef)]" data-node-id="4:30">
+          {saves}
+        </p>
+      )}
+      {isDefault && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--status\/good,#286451)]" data-node-id="4:33">
+          {saves}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type SignalBadgeProps = {
+  className?: string;
+  quality?: string;
+  source?: string;
+};
+
+function SignalBadge({ className, quality = "9.4 dB", source = "Heartbeats" }: SignalBadgeProps) {
+  return (
+    <div className={className || "bg-[var(--surface\\/card,white)] border border-[var(--stroke\\/subtle,#dce7f3)] border-solid content-stretch flex gap-[6px] items-center pl-[10px] pr-[12px] py-[6px] relative rounded-[100px]"} data-node-id="3:159" data-name="Signal Badge">
+      <div className="relative shrink-0 size-[8px]" data-node-id="3:160" data-name="Status dot">
+        <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgStatusDot} />
+      </div>
+      <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/primary,#24344a)] whitespace-nowrap" data-node-id="3:161">
+        {source}
+      </p>
+      <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="3:162">
+        {quality}
+      </p>
+    </div>
+  );
+}
+
+export default function Component03Talk() {
+  return (
+    <div className="bg-[var(--bg\/base,#f8fbff)] border border-[var(--stroke\/strong,#b5c9df)] border-solid overflow-clip relative rounded-[44px] size-full" data-node-id="6:240" data-name="03 Talk">
+      <div className="absolute content-stretch flex flex-col gap-[12px] items-start left-[-1px] overflow-clip pt-[8px] px-[20px] top-[53px] w-[393px]" data-node-id="6:241" data-name="Content">
+        <div className="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="6:242" data-name="Header">
+          <SignalBadge className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[6px] items-center pl-[10px] pr-[12px] py-[6px] relative rounded-[100px] shrink-0" />
+          <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="6:247" data-name="Band">
+            <div className="relative shrink-0 size-[18px]" data-node-id="6:248" data-name="Icon/Band">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBand} />
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="6:255">
+              82%
+            </p>
+          </div>
+        </div>
+        <div className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex flex-col gap-[12px] items-start overflow-clip p-[18px] relative rounded-[22px] shrink-0 w-full" data-node-id="6:256" data-name="Composer">
+          <div className="[word-break:break-word] content-stretch flex items-center justify-between not-italic overflow-clip relative shrink-0 w-full whitespace-nowrap" data-node-id="6:257" data-name="Label row">
+            <p className="font-['Inter:Semi_Bold'] font-semibold leading-[14px] relative shrink-0 text-[11px] text-[color:var(--text\/secondary,#465970)] tracking-[0.66px] uppercase" data-node-id="6:258">
+              Your message
+            </p>
+            <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)]" data-node-id="6:259">
+              3 words · 1:42
+            </p>
+          </div>
+          <div className="content-stretch flex gap-[3px] items-center overflow-clip pb-[3px] relative shrink-0 w-full" data-node-id="6:260" data-name="Sentence">
+            <p className="[word-break:break-word] font-['Manrope:SemiBold'] font-semibold leading-[36px] relative shrink-0 text-[30px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.6px] whitespace-nowrap" data-node-id="6:261">
+              I need my gl
+            </p>
+            <div className="bg-[var(--accent\/primary,#a6c9ef)] h-[30px] relative rounded-[2px] shrink-0 w-[3px]" data-node-id="6:262" data-name="Caret" />
+          </div>
+          <div className="bg-[var(--stroke\/subtle,#dce7f3)] h-px relative shrink-0 w-full" data-node-id="6:263" data-name="Divider" />
+          <div className="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="6:264" data-name="Forming letter">
+            <div className="content-stretch flex gap-[12px] items-center overflow-clip relative shrink-0" data-node-id="6:265" data-name="Symbols">
+              <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0" data-node-id="6:266" data-name="Morse .-">
+                <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[8px] shrink-0 size-[16px]" size="L" />
+                <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[16px] relative rounded-[8px] shrink-0 w-[44px]" kind="Dash" size="L" />
+              </div>
+              <p className="[word-break:break-word] font-['Manrope:Bold'] font-bold leading-[30px] relative shrink-0 text-[24px] text-[color:var(--accent\/primary,#a6c9ef)] tracking-[-0.48px] whitespace-nowrap" data-node-id="6:269">
+                → A
+              </p>
+            </div>
+            <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0" data-node-id="6:270" data-name="Letter gap">
+              <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="6:271">
+                letter in
+              </p>
+              <div className="content-stretch flex flex-col items-center justify-center relative shrink-0 size-[48px]" data-node-id="6:272" data-name="Ring Timer">
+                <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgRingTimer} />
+                <div className="absolute bottom-[2.45%] left-1/2 right-0 top-0">
+                  <img alt="" className="block max-w-none size-full" src={imgRingTimer1} />
+                </div>
+                <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[20px] not-italic relative shrink-0 text-[15px] text-[color:var(--text\/primary,#24344a)] text-center tracking-[-0.03px] whitespace-nowrap" data-node-id="I6:272;3:138">
+                  4
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex flex-col gap-[10px] items-start overflow-clip p-[16px] relative rounded-[22px] shrink-0 w-full" data-node-id="6:277" data-name="Breathing">
+          <div className="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="6:278" data-name="Header">
+            <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[14px] not-italic relative shrink-0 text-[11px] text-[color:var(--text\/secondary,#465970)] tracking-[0.66px] uppercase whitespace-nowrap" data-node-id="6:279">
+              Breathing
+            </p>
+            <div className="bg-[var(--accent\/primary-soft,#e2f1ff)] content-stretch flex gap-[6px] items-center overflow-clip pl-[8px] pr-[10px] py-[4px] relative rounded-[100px] shrink-0" data-node-id="6:280" data-name="Ready pill">
+              <div className="relative shrink-0 size-[6px]" data-node-id="6:281" data-name="Ellipse">
+                <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgEllipse} />
+              </div>
+              <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--wave\/sky,#8e4177)] whitespace-nowrap" data-node-id="6:282">
+                Ready · breathe next
+              </p>
+            </div>
+          </div>
+          <div className="h-[104px] relative shrink-0 w-[321px]" data-node-id="6:283" data-name="Breathing trace">
+            <div className="absolute bg-[var(--breath\/dot-soft,#ece4f8)] h-[96px] left-[12px] rounded-[10px] top-[8px] w-[44px]" data-node-id="6:284" data-name="Short breath" />
+            <MorseSymbol className="absolute bg-[var(--breath\/dot,#864c86)] left-[30px] rounded-[4px] size-[8px] top-[16px]" />
+            <div className="absolute bg-[var(--breath\/dash-soft,#f7d9e7)] h-[96px] left-[90px] rounded-[10px] top-[8px] w-[130px]" data-node-id="6:286" data-name="Long breath" />
+            <MorseSymbol className="absolute bg-[var(--breath\/dash,#a44570)] h-[8px] left-[145px] rounded-[4px] top-[16px] w-[20px]" kind="Dash" />
+            <div className="absolute h-0 left-0 top-[54px] w-[321px]" data-node-id="6:288" data-name="Threshold">
+              <div className="absolute inset-[-1px_0_0_0]">
+                <img alt="" className="block max-w-none size-full" src={imgThreshold} />
+              </div>
+            </div>
+            <div className="absolute h-[104px] left-0 top-0 w-[321px]" data-node-id="6:289" data-name="Trace">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgTrace} />
+            </div>
+            <motion.div className="absolute left-[288px] size-[56px] top-[56.76px]" data-node-id="41:735" style={{ "--motion-design-transform": "initial", "--motion-design-transform-inverse": "initial", "--motion-layout-transform": "translate(0px)" } as React.CSSProperties} data-name="Breathing halo">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgBreathingHalo} />
+            </motion.div>
+            <div className="absolute left-[309px] size-[14px] top-[77.76px]" data-node-id="6:291" data-name="Ball">
+              <div className="absolute inset-[-64.29%]">
+                <img alt="" className="block max-w-none size-full" src={imgBall} />
+              </div>
+            </div>
+          </div>
+          <div className="content-stretch flex gap-[14px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:292" data-name="Legend">
+            <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="6:293" data-name="short · 1–2 s deep">
+              <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="6:294" data-name="Morse .">
+                <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[4px] shrink-0 size-[8px]" />
+              </div>
+              <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="6:296">
+                short · 1–2 s deep
+              </p>
+            </div>
+            <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="6:297" data-name="long · 5–6 s slow">
+              <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="6:298" data-name="Morse -">
+                <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              </div>
+              <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="6:300">
+                long · 5–6 s slow
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="content-stretch flex flex-col gap-[8px] items-start overflow-clip relative shrink-0 w-full" data-node-id="6:301" data-name="Suggestions">
+          <div className="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="6:302" data-name="Header">
+            <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[14px] not-italic relative shrink-0 text-[11px] text-[color:var(--text\/secondary,#465970)] tracking-[0.66px] uppercase whitespace-nowrap" data-node-id="6:303">
+              Suggestions
+            </p>
+            <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0" data-node-id="6:304" data-name="Accept hint">
+              <div className="content-stretch flex gap-[4px] items-center overflow-clip relative shrink-0" data-node-id="6:305" data-name="Morse ..--">
+                <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[4px] shrink-0 size-[8px]" />
+                <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[4px] shrink-0 size-[8px]" />
+                <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+                <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              </div>
+              <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="6:310">
+                accept
+              </p>
+            </div>
+          </div>
+          <div className="content-stretch flex gap-[8px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:311" data-name="Chips">
+            <div className="[word-break:break-word] bg-[var(--breath\/dot-soft,#ece4f8)] border-[1.5px] border-[var(--breath\/dot,#864c86)] border-solid content-stretch flex gap-[8px] items-center not-italic px-[14px] py-[10px] relative rounded-[16px] shrink-0 whitespace-nowrap" data-node-id="6:312" data-name="Suggestion Chip">
+              <p className="font-['Inter:Semi_Bold'] font-semibold leading-[22px] relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="I6:312;4:29">
+                glasses
+              </p>
+              <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--text\/secondary,#465970)]" data-node-id="I6:312;4:30">
+                saves 6
+              </p>
+            </div>
+            <SuggestionChip className="[word-break:break-word] bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex gap-[8px] items-center not-italic px-[14px] py-[10px] relative rounded-[16px] shrink-0 whitespace-nowrap" saves="saves 3" state="Default" word="Grace" />
+          </div>
+        </div>
+        <div className="content-stretch flex gap-[10px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:321" data-name="Actions">
+          <div className="bg-[var(--accent\/primary,#a6c9ef)] content-stretch flex flex-[1_0_0] gap-[8px] h-[56px] items-center justify-center min-w-px px-[24px] relative rounded-[28px]" data-node-id="6:322" data-name="Button">
+            <div className="relative shrink-0 size-[24px]" data-node-id="I6:322;3:142" data-name="Icon/Speaker">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconSpeaker} />
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/on-accent,#25304a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="I6:322;3:146">
+              Speak
+            </p>
+          </div>
+          <div className="bg-[var(--surface\/card-strong,#edf5ff)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex items-center justify-center overflow-clip relative rounded-[28px] shrink-0 size-[56px]" data-node-id="6:331" data-name="Delete">
+            <div className="relative shrink-0 size-[24px]" data-node-id="6:332" data-name="Icon/Delete">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconDelete} />
+            </div>
+          </div>
+          <div className="bg-[var(--surface\/card-strong,#edf5ff)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid content-stretch flex items-center justify-center overflow-clip relative rounded-[28px] shrink-0 size-[56px]" data-node-id="6:336" data-name="Next">
+            <div className="relative shrink-0 size-[24px]" data-node-id="6:337" data-name="Icon/Next">
+              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconNext} />
+            </div>
+          </div>
+        </div>
+        <div className="content-stretch flex gap-[10px] items-center overflow-clip relative shrink-0 w-full" data-node-id="6:340" data-name="Command hints">
+          <div className="content-stretch flex flex-[1_0_0] flex-col gap-[6px] items-center min-w-px overflow-clip relative" data-node-id="6:341" data-name="speak">
+            <div className="content-stretch flex gap-[4px] items-center overflow-clip relative shrink-0" data-node-id="6:342" data-name="Morse .-.-">
+              <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[4px] shrink-0 size-[8px]" />
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[4px] shrink-0 size-[8px]" />
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="6:347">
+              speak
+            </p>
+          </div>
+          <div className="content-stretch flex flex-[1_0_0] flex-col gap-[6px] items-center min-w-px overflow-clip relative" data-node-id="6:348" data-name="delete">
+            <div className="content-stretch flex gap-[4px] items-center overflow-clip relative shrink-0" data-node-id="6:349" data-name="Morse ----">
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="6:354">
+              delete
+            </p>
+          </div>
+          <div className="content-stretch flex flex-[1_0_0] flex-col gap-[6px] items-center min-w-px overflow-clip relative" data-node-id="6:355" data-name="next">
+            <div className="content-stretch flex gap-[4px] items-center overflow-clip relative shrink-0" data-node-id="6:356" data-name="Morse ---.">
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+              <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[4px] shrink-0 size-[8px]" />
+            </div>
+            <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="6:361">
+              next
+            </p>
+          </div>
+        </div>
+      </div>
+      <StatusBar className="absolute content-stretch flex h-[54px] items-center justify-between left-[-1px] pl-[44px] pr-[34px] pt-[6px] top-[-1px] w-[393px]" />
+      <div className="absolute backdrop-blur-[12px] bg-[var(--surface\/glass,rgba(245,250,255,0.96))] border border-[var(--stroke\/strong,#b5c9df)] border-solid content-stretch drop-shadow-[0px_10px_15px_rgba(0,0,0,0.35)] flex gap-[2px] h-[64px] items-center left-[15px] p-[6px] rounded-[32px] top-[755px] w-[361px]" data-node-id="6:378" data-name="Tab Bar">
+        <div className="bg-[var(--overlay\/highlight,#f5dee9)] content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I6:378;4:49" data-name="Tab Talk">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I6:378;4:50" data-name="Icon/Talk">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconTalk} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--breath\/dot,#864c86)] whitespace-nowrap" data-node-id="I6:378;4:52">
+            Talk
+          </p>
+        </div>
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I6:378;4:53" data-name="Tab Board">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I6:378;4:54" data-name="Icon/Board">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconBoard} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I6:378;4:59">
+            Board
+          </p>
+        </div>
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I6:378;4:60" data-name="Tab Waves">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I6:378;4:61" data-name="Icon/Waves">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconWaves} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I6:378;4:63">
+            Waves
+          </p>
+        </div>
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I6:378;4:64" data-name="Tab Reply">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I6:378;4:65" data-name="Icon/Reply">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconReply} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I6:378;4:68">
+            Reply
+          </p>
+        </div>
+        <div className="content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px]" data-node-id="I6:378;4:69" data-name="Tab Me">
+          <div className="relative shrink-0 size-[24px]" data-node-id="I6:378;4:70" data-name="Icon/Me">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIconMe} />
+          </div>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="I6:378;4:73">
+            Me
+          </p>
+        </div>
+      </div>
+      <HomeIndicator className="absolute content-stretch flex flex-col h-[34px] items-center justify-end left-[-1px] pb-[8px] top-[817px] w-[393px]" />
+    </div>
+  );
+}

@@ -1,0 +1,517 @@
+// PARTIAL EXPORT. get_design_context on 3:2 returned metadata only (section node).
+// Per-child get_design_context calls then hit the Figma MCP Starter-plan rate limit.
+// Code came back for only two children: Signal Badge (3:159) and Reply Card (4:35).
+// Not retrieved (rate limited): Button 3:153, Toggle 3:158, Phrase Card 4:18, Suggestion Chip 4:34,
+// Chat Bubble 4:47, List Row 4:188. Never requested: icons 3:5..3:99, Status Bar 3:100,
+// Home Indicator 3:116, Morse Symbol set 3:124, Ring Timer 3:140, Tab Bar 4:178.
+
+// ===== Components section metadata (3:2) =====
+<section id="3:2" name="Components" x="0" y="1300" width="1788" height="1730">
+  <symbol id="3:5" name="Icon/Chevron" x="80" y="120" width="24" height="24" />
+  <symbol id="3:8" name="Icon/Check" x="152" y="120" width="24" height="24" />
+  <symbol id="3:11" name="Icon/Heart" x="224" y="120" width="24" height="24" />
+  <symbol id="3:16" name="Icon/Speaker" x="296" y="120" width="24" height="24" />
+  <symbol id="3:21" name="Icon/Mic" x="368" y="120" width="24" height="24" />
+  <symbol id="3:25" name="Icon/Sparkle" x="440" y="120" width="24" height="24" />
+  <symbol id="3:28" name="Icon/Talk" x="512" y="120" width="24" height="24" />
+  <symbol id="3:34" name="Icon/Board" x="584" y="120" width="24" height="24" />
+  <symbol id="3:37" name="Icon/Waves" x="656" y="120" width="24" height="24" />
+  <symbol id="3:41" name="Icon/Reply" x="728" y="120" width="24" height="24" />
+  <symbol id="3:45" name="Icon/Me" x="800" y="120" width="24" height="24" />
+  <symbol id="3:52" name="Icon/Buzz" x="872" y="120" width="24" height="24" />
+  <symbol id="3:57" name="Icon/Delete" x="944" y="120" width="24" height="24" />
+  <symbol id="3:61" name="Icon/Next" x="1016" y="120" width="24" height="24" />
+  <symbol id="3:69" name="Icon/Band" x="1088" y="120" width="24" height="24" />
+  <symbol id="3:74" name="Icon/Hand" x="1160" y="120" width="24" height="24" />
+  <symbol id="3:78" name="Icon/Lock" x="1232" y="120" width="24" height="24" />
+  <symbol id="3:83" name="Icon/Export" x="1304" y="120" width="24" height="24" />
+  <symbol id="3:89" name="Icon/Cellular" x="1376" y="120" width="18" height="12" />
+  <symbol id="3:94" name="Icon/Wifi" x="1442" y="120" width="16" height="12" />
+  <symbol id="3:99" name="Icon/Battery" x="1506" y="120" width="27" height="13" />
+  <symbol id="3:100" name="Status Bar" x="80" y="216" width="393" height="54" />
+  <symbol id="3:116" name="Home Indicator" x="521" y="216" width="393" height="34" />
+  <frame id="3:124" name="Morse Symbol" x="80" y="342" width="242" height="48">
+    <symbol id="3:118" name="Kind=Dot, Size=S" x="16" y="20" width="8" height="8" />
+    <symbol id="3:119" name="Kind=Dot, Size=M" x="40" y="18" width="12" height="12" />
+    <symbol id="3:120" name="Kind=Dot, Size=L" x="68" y="16" width="16" height="16" />
+    <symbol id="3:121" name="Kind=Dash, Size=S" x="100" y="20" width="20" height="8" />
+    <symbol id="3:122" name="Kind=Dash, Size=M" x="136" y="18" width="30" height="12" />
+    <symbol id="3:123" name="Kind=Dash, Size=L" x="182" y="16" width="44" height="16" />
+  </frame>
+  <frame id="3:140" name="Ring Timer" x="806" y="342" width="372" height="180">
+    <symbol id="3:125" name="Size=L" x="16" y="16" width="148" height="148" />
+    <symbol id="3:130" name="Size=M" x="188" y="42" width="96" height="96" />
+    <symbol id="3:135" name="Size=S" x="308" y="66" width="48" height="48" />
+  </frame>
+  <frame id="3:153" name="Button" x="576" y="594" width="320" height="88">
+    <symbol id="3:141" name="Style=Primary" x="16" y="16" width="131" height="56" />
+    <symbol id="3:147" name="Style=Secondary" x="171" y="16" width="133" height="56" />
+  </frame>
+  <frame id="3:158" name="Toggle" x="1278" y="594" width="150" height="63">
+    <symbol id="3:154" name="State=On" x="16" y="16" width="51" height="31" />
+    <symbol id="3:156" name="State=Off" x="83" y="16" width="51" height="31" />
+  </frame>
+  <symbol id="3:159" name="Signal Badge" x="1476" y="594" width="147" height="30" />
+  <symbol id="4:18" name="Phrase Card" x="80" y="778" width="172" height="84" />
+  <frame id="4:34" name="Suggestion Chip" x="80" y="934" width="339" height="77">
+    <symbol id="4:28" name="State=Highlighted" x="16" y="16" width="146" height="45" />
+    <symbol id="4:31" name="State=Default" x="178" y="16.5" width="145" height="44" />
+  </frame>
+  <symbol id="4:35" name="Reply Card" x="253" y="934" width="353" height="60" />
+  <frame id="4:47" name="Chat Bubble" x="80" y="1076" width="660" height="94">
+    <symbol id="4:41" name="Who=Partner" x="16" y="16" width="306" height="62" />
+    <symbol id="4:44" name="Who=Me" x="338" y="16" width="306" height="62" />
+  </frame>
+  <frame id="4:178" name="Tab Bar" x="80" y="1234" width="393" height="416">
+    <symbol id="4:48" name="Active=Talk" x="16" y="16" width="361" height="64" />
+    <symbol id="4:74" name="Active=Board" x="16" y="96" width="361" height="64" />
+    <symbol id="4:100" name="Active=Waves" x="16" y="176" width="361" height="64" />
+    <symbol id="4:126" name="Active=Reply" x="16" y="256" width="361" height="64" />
+    <symbol id="4:152" name="Active=Me" x="16" y="336" width="361" height="64" />
+  </frame>
+  <frame id="4:188" name="List Row" x="1323" y="1234" width="385" height="148">
+    <symbol id="4:179" name="Trailing=Value" x="16" y="16" width="353" height="52" />
+    <symbol id="4:184" name="Trailing=Toggle" x="16" y="80" width="353" height="52" />
+  </frame>
+</section>
+
+// ===== Signal Badge (3:159) =====
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/4c1ea2eb-d584-44e5-92eb-7c7d03d3c859";
+const imgStatusDot = `${assetPathPrefix}/76206.svg`;
+
+type SignalBadgeProps = {
+  className?: string;
+  quality?: string;
+  source?: string;
+};
+
+export default function SignalBadge({ className, quality = "9.4 dB", source = "Heartbeats" }: SignalBadgeProps) {
+  return (
+    <div className={className || "bg-[var(--surface\\/card,white)] border border-[var(--stroke\\/subtle,#dce7f3)] border-solid content-stretch flex gap-[6px] items-center pl-[10px] pr-[12px] py-[6px] relative rounded-[100px]"} data-node-id="3:159" data-name="Signal Badge">
+      <div className="relative shrink-0 size-[8px]" data-node-id="3:160" data-name="Status dot">
+        <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgStatusDot} />
+      </div>
+      <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/primary,#24344a)] whitespace-nowrap" data-node-id="3:161">
+        {source}
+      </p>
+      <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/secondary,#465970)] whitespace-nowrap" data-node-id="3:162">
+        {quality}
+      </p>
+    </div>
+  );
+}
+// Styles: Caption: Font(family: "Inter", style: Medium, size: 12, weight: 500, lineHeight: 16, letterSpacing: 0).
+// Description (3:159): Live signal source (heartbeats → heart rate → PPG) and quality. Dot turns amber/red when the signal degrades.
+
+// ===== Reply Card (4:35) =====
+type MorseSymbolProps = {
+  className?: string;
+  kind?: "Dot";
+  size?: "M";
+};
+
+function MorseSymbol({ className, kind = "Dot", size = "M" }: MorseSymbolProps) {
+  return <div className={className || "bg-[var(--breath\\/dot,#864c86)] relative rounded-[6px] size-[12px]"} data-node-id="3:119" />;
+}
+
+type ReplyCardProps = {
+  className?: string;
+  cost?: string;
+  reply?: string;
+};
+
+export default function ReplyCard({ className, cost = "1 breath", reply = "Water" }: ReplyCardProps) {
+  return (
+    <div className={className || "bg-[var(--surface\\/card,white)] border border-[var(--stroke\\/subtle,#dce7f3)] border-solid content-stretch flex gap-[14px] h-[60px] items-center p-[16px] relative rounded-[18px] w-[353px]"} data-node-id="4:35" data-name="Reply Card">
+      <div className="content-stretch flex gap-[6px] items-center overflow-clip relative shrink-0 w-[66px]" data-node-id="10:465" data-name="Code">
+        <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="10:466" data-name="Slot 1">
+          <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[6px] shrink-0 size-[12px]" />
+        </div>
+      </div>
+      <p className="[word-break:break-word] flex-[1_0_0] font-['Inter:Semi_Bold'] font-semibold leading-[22px] min-w-px not-italic relative text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="11:532">
+        {reply}
+      </p>
+      <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="4:40">
+        {cost}
+      </p>
+    </div>
+  );
+}
+// Styles: Headline: Font(family: "Inter", style: Semi Bold, size: 17, weight: 600, lineHeight: 22, letterSpacing: -0.4000000059604645), Caption: Font(family: "Inter", style: Medium, size: 12, weight: 500, lineHeight: 16, letterSpacing: 0).
+// Description (4:35): Suggested reply, picked with 1–2 breaths while the reply window is open (slots ., -, .., --).
+// Description (3:124): One breath. Dot = short, deep 1–2 s inhale. Dash = slow 5–6 s inhale.
+
+// ===== Button (3:153) =====
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/80bf2e2b-0595-4167-80c2-4f2b54e747e9";
+const imgIcon = `${assetPathPrefix}/94cd2.svg`;
+const imgIcon1 = `${assetPathPrefix}/28fd7.svg`;
+
+type ButtonProps = {
+  className?: string;
+  icon?: React.ReactNode | null;
+  label?: string;
+  showIcon?: boolean;
+  style?: "Primary" | "Secondary";
+};
+
+export default function Button({ className, icon = null, label = "Speak", showIcon = true, style = "Primary" }: ButtonProps) {
+  const isPrimary = style === "Primary";
+  const isSecondary = style === "Secondary";
+  return (
+    <div className={className || `content-stretch flex gap-[8px] h-[56px] items-center justify-center px-[24px] relative rounded-[28px] ${isSecondary ? String.raw`bg-[var(--surface\/card-strong,#edf5ff)] border border-[var(--stroke\/subtle,#dce7f3)] border-solid` : String.raw`bg-[var(--accent\/primary,#a6c9ef)]`}`} id={isSecondary ? "node-3_147" : "node-3_141"}>
+      {isPrimary &&
+        showIcon &&
+        (icon || (
+          <div className="relative shrink-0 size-[24px]" data-node-id="3:142" data-name="Icon">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIcon} />
+          </div>
+        ))}
+      {isPrimary && (
+        <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/on-accent,#25304a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="3:146">
+          {label}
+        </p>
+      )}
+      {isSecondary &&
+        showIcon &&
+        (icon || (
+          <div className="relative shrink-0 size-[24px]" data-node-id="3:148" data-name="Icon">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgIcon1} />
+          </div>
+        ))}
+      {isSecondary && (
+        <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[22px] not-italic relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px] whitespace-nowrap" data-node-id="3:152">
+          {label}
+        </p>
+      )}
+    </div>
+  );
+}
+// Styles: Headline: Font(family: "Inter", style: Semi Bold, size: 17, weight: 600, lineHeight: 22, letterSpacing: -0.4000000059604645).
+
+// ===== Toggle (3:158) =====
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/0bcf1196-7f4e-4746-8c88-726aa432e6af";
+const imgStateOn = `${assetPathPrefix}/d942c.svg`;
+const imgStateOff = `${assetPathPrefix}/3508c.svg`;
+
+type ToggleProps = {
+  className?: string;
+  state?: boolean;
+};
+
+export default function Toggle({ className, state = true }: ToggleProps) {
+  const isNotState = !state;
+  return (
+    <div className={className || "h-[31px] relative w-[51px]"} id={isNotState ? "node-3_156" : "node-3_154"}>
+      <div className={`absolute ${isNotState ? "inset-[-6.45%_0_-19.35%_-7.84%]" : "inset-[-6.45%_-7.84%_-19.35%_0]"}`}>
+        <img alt="" className="block max-w-none size-full" src={isNotState ? imgStateOff : imgStateOn} />
+      </div>
+    </div>
+  );
+}
+// Toggle SVG assets (read from /tmp copies): On track rect 51x31 rx 15.5 fill #286451; Off track fill #EDF5FF; knob circle r 13.5 fill #FFFAFC; drop shadow dy 2, stdDeviation 3, black 25%.
+
+// ===== Phrase Card (4:18) =====
+type MorseSymbolProps = {
+  className?: string;
+  kind?: "Dot" | "Dash";
+  size?: "S";
+};
+
+function MorseSymbol({ className, kind = "Dot", size = "S" }: MorseSymbolProps) {
+  const isDashAndS = kind === "Dash" && size === "S";
+  return <div className={className || `relative rounded-[4px] ${isDashAndS ? String.raw`bg-[var(--breath\/dash,#a44570)] h-[8px] w-[20px]` : String.raw`bg-[var(--breath\/dot,#864c86)] size-[8px]`}`} id={isDashAndS ? "node-3_121" : "node-3_118"} />;
+}
+
+type PhraseCardProps = {
+  className?: string;
+  letter?: string;
+  phrase?: string;
+};
+
+export default function PhraseCard({ className, letter = "W", phrase = "I need water" }: PhraseCardProps) {
+  return (
+    <div className={className || "bg-[var(--surface\\/card,white)] border border-[var(--stroke\\/subtle,#dce7f3)] border-solid content-stretch flex flex-col h-[84px] items-start justify-between px-[14px] py-[12px] relative rounded-[18px] w-[172px]"} data-node-id="4:18" data-name="Phrase Card">
+      <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[20px] not-italic relative shrink-0 text-[15px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.03px] w-full" data-node-id="10:448">
+        {phrase}
+      </p>
+      <div className="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="4:20" data-name="Footer">
+        <div className="content-stretch flex gap-[4px] items-center overflow-clip relative shrink-0" data-node-id="10:449" data-name="Code">
+          <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="10:450" data-name="Slot 1">
+            <MorseSymbol className="bg-[var(--breath\/dot,#864c86)] relative rounded-[4px] shrink-0 size-[8px]" />
+          </div>
+          <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="10:453" data-name="Slot 2">
+            <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+          </div>
+          <div className="content-stretch flex items-center overflow-clip relative shrink-0" data-node-id="10:456" data-name="Slot 3">
+            <MorseSymbol className="bg-[var(--breath\/dash,#a44570)] h-[8px] relative rounded-[4px] shrink-0 w-[20px]" kind="Dash" />
+          </div>
+        </div>
+        <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)] whitespace-nowrap" data-node-id="4:27">
+          {letter}
+        </p>
+      </div>
+    </div>
+  );
+}
+// Styles: Subhead/Strong: Font(family: "Inter", style: Semi Bold, size: 15, weight: 600, lineHeight: 20, letterSpacing: -0.20000000298023224), Caption: Font(family: "Inter", style: Medium, size: 12, weight: 500, lineHeight: 16, letterSpacing: 0).
+// Description (4:18): Phrase board entry: the phrase, its Morse shortcut (show/hide and swap the Sym slots), and the shortcut letter.
+
+// ===== Suggestion Chip (4:34) =====
+type SuggestionChipProps = {
+  className?: string;
+  saves?: string;
+  state?: "Highlighted" | "Default";
+  word?: string;
+};
+
+export default function SuggestionChip({ className, saves = "saves 6", state = "Highlighted", word = "glasses" }: SuggestionChipProps) {
+  const isDefault = state === "Default";
+  return (
+    <div className={className || `border-solid content-stretch flex gap-[8px] items-center px-[14px] py-[10px] relative rounded-[16px] ${isDefault ? String.raw`bg-[var(--surface\/card,white)] border border-[var(--stroke\/subtle,#dce7f3)]` : String.raw`bg-[var(--accent\/primary-soft,#e2f1ff)] border-[1.5px] border-[var(--accent\/primary,#a6c9ef)]`}`} id={isDefault ? "node-4_31" : "node-4_28"}>
+      <p className="font-['Inter:Semi_Bold'] font-semibold leading-[22px] relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="4:29">
+        {word}
+      </p>
+      {state === "Highlighted" && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--accent\/primary,#a6c9ef)]" data-node-id="4:30">
+          {saves}
+        </p>
+      )}
+      {isDefault && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--status\/good,#286451)]" data-node-id="4:33">
+          {saves}
+        </p>
+      )}
+    </div>
+  );
+}
+// Styles: Headline: Font(family: "Inter", style: Semi Bold, size: 17, weight: 600, lineHeight: 22, letterSpacing: -0.4000000059604645), Caption: Font(family: "Inter", style: Medium, size: 12, weight: 500, lineHeight: 16, letterSpacing: 0).
+// Description (4:34): Word/phrase suggestion ranked by breaths saved. Highlighted = what ACCEPT (..--) picks.
+
+// ===== Chat Bubble (4:47) =====
+type ChatBubbleProps = {
+  className?: string;
+  message?: string;
+  meta?: string;
+  who?: "Partner" | "Me";
+};
+
+export default function ChatBubble({ className, message = "Good morning! How did you sleep?", meta = "Dana · heard on this phone", who = "Partner" }: ChatBubbleProps) {
+  const isMe = who === "Me";
+  return (
+    <div className={className || `content-stretch flex flex-col gap-[4px] px-[14px] py-[10px] relative rounded-tl-[20px] rounded-tr-[20px] ${isMe ? String.raw`bg-[var(--breath\/dot-soft,#ece4f8)] items-end rounded-bl-[20px] rounded-br-[6px]` : String.raw`bg-[var(--surface\/card,white)] items-start rounded-bl-[6px] rounded-br-[20px]`}`} id={isMe ? "node-4_44" : "node-4_41"}>
+      <p className="font-['Inter:Regular'] font-normal leading-[22px] relative shrink-0 text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="4:42">
+        {message}
+      </p>
+      {who === "Partner" && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--text\/tertiary,#546880)]" data-node-id="4:43">
+          {meta}
+        </p>
+      )}
+      {isMe && (
+        <p className="font-['Inter:Medium'] font-medium leading-[16px] relative shrink-0 text-[12px] text-[color:var(--breath\/dot,#864c86)]" data-node-id="4:46">
+          {meta}
+        </p>
+      )}
+    </div>
+  );
+}
+// Styles: Body: Font(family: "Inter", style: Regular, size: 17, weight: 400, lineHeight: 22, letterSpacing: -0.4000000059604645), Caption: Font(family: "Inter", style: Medium, size: 12, weight: 500, lineHeight: 16, letterSpacing: 0).
+
+// ===== List Row (4:188) =====
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/78c273da-6d8b-48e6-8dd1-f081efccf183";
+const imgStateOn = `${assetPathPrefix}/d942c.svg`;
+const imgChevron = `${assetPathPrefix}/27aab.svg`;
+
+type ToggleProps = {
+  className?: string;
+  state?: "On";
+};
+
+function Toggle({ className, state = "On" }: ToggleProps) {
+  return (
+    <div className={className || "h-[31px] relative w-[51px]"} data-node-id="3:154">
+      <div className="absolute inset-[-6.45%_-7.84%_-19.35%_0]">
+        <img alt="" className="block max-w-none size-full" src={imgStateOn} />
+      </div>
+    </div>
+  );
+}
+
+type ListRowProps = {
+  className?: string;
+  label?: string;
+  trailing?: "Value" | "Toggle";
+  value?: string;
+};
+
+export default function ListRow({ className, label = "Send conversation for suggestions", trailing = "Value", value = "41×" }: ListRowProps) {
+  const isToggle = trailing === "Toggle";
+  const isValue = trailing === "Value";
+  return (
+    <div className={className || "content-stretch flex gap-[12px] h-[52px] items-center pl-[16px] pr-[14px] py-[12px] relative w-[353px]"} id={isToggle ? "node-4_184" : "node-4_179"}>
+      <p className="[word-break:break-word] flex-[1_0_0] font-['Inter:Regular'] font-normal leading-[22px] min-w-px not-italic relative text-[17px] text-[color:var(--text\/primary,#24344a)] tracking-[-0.068px]" data-node-id="11:533">
+        {label}
+      </p>
+      {isValue && (
+        <>
+          <p className="[word-break:break-word] font-['Inter:Regular'] font-normal leading-[20px] not-italic relative shrink-0 text-[15px] text-[color:var(--text\/secondary,#465970)] tracking-[-0.03px] whitespace-nowrap" data-node-id="4:181">
+            {value}
+          </p>
+          <div className="relative shrink-0 size-[16px]" data-node-id="4:182" data-name="Chevron">
+            <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgChevron} />
+          </div>
+        </>
+      )}
+      {isToggle && <Toggle className="h-[31px] relative shrink-0 w-[51px]" />}
+    </div>
+  );
+}
+// Styles: Body: Font(family: "Inter", style: Regular, size: 17, weight: 400, lineHeight: 22, letterSpacing: -0.4000000059604645), Callout: Font(family: "Inter", style: Regular, size: 15, weight: 400, lineHeight: 20, letterSpacing: -0.20000000298023224).
+// List Row chevron SVG (read from /tmp copy): 16x16, path M6 4 L10 8 L6 12, stroke #546880 width 1.8, round caps and joins.
+
+// ===== Tab Bar (4:178) =====
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/0e660382-1b52-42f8-b67d-953d9afa64c8";
+const imgIconTalk = `${assetPathPrefix}/e98e8.svg`;
+const imgIconBoard = `${assetPathPrefix}/feda8.svg`;
+const imgIconWaves = `${assetPathPrefix}/157a1.svg`;
+const imgIconReply = `${assetPathPrefix}/31ff7.svg`;
+const imgIconMe = `${assetPathPrefix}/45685.svg`;
+const imgIconTalk1 = `${assetPathPrefix}/a1dbd.svg`;
+const imgIconBoard1 = `${assetPathPrefix}/774a9.svg`;
+const imgIconWaves1 = `${assetPathPrefix}/0f34c.svg`;
+const imgIconReply1 = `${assetPathPrefix}/835dd.svg`;
+const imgIconMe1 = `${assetPathPrefix}/45f9d.svg`;
+
+type TabBarProps = {
+  className?: string;
+  active?: "Talk" | "Board" | "Waves" | "Reply" | "Me";
+};
+
+export default function TabBar({ className, active = "Talk" }: TabBarProps) {
+  const isBoard = active === "Board";
+  const isBoardOrWavesOrReplyOrMe = ["Board", "Waves", "Reply", "Me"].includes(active);
+  const isMe = active === "Me";
+  const isReply = active === "Reply";
+  const isWaves = active === "Waves";
+  return (
+    <div className={className || "backdrop-blur-[12px] bg-[var(--surface\\/glass,rgba(245,250,255,0.96))] border border-[var(--stroke\\/strong,#b5c9df)] border-solid content-stretch drop-shadow-[0px_10px_15px_rgba(0,0,0,0.35)] flex gap-[2px] h-[64px] items-center p-[6px] relative rounded-[32px] w-[361px]"} id={isMe ? "node-4_152" : isReply ? "node-4_126" : isWaves ? "node-4_100" : isBoard ? "node-4_74" : "node-4_48"}>
+      <div className={`content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px] ${isBoardOrWavesOrReplyOrMe ? "" : String.raw`bg-[var(--overlay\/highlight,#f5dee9)]`}`} id={isMe ? "node-4_153" : isReply ? "node-4_127" : isWaves ? "node-4_101" : isBoard ? "node-4_75" : "node-4_49"} data-name="Tab Talk">
+        <div className="relative shrink-0 size-[24px]" id={isMe ? "node-4_154" : isReply ? "node-4_128" : isWaves ? "node-4_102" : isBoard ? "node-4_76" : "node-4_50"} data-name="Icon/Talk">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={isBoardOrWavesOrReplyOrMe ? imgIconTalk1 : imgIconTalk} />
+        </div>
+        <p className={`[word-break:break-word] font-["Inter:Medium"] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] whitespace-nowrap ${isBoardOrWavesOrReplyOrMe ? String.raw`text-[color:var(--text\/secondary,#465970)]` : String.raw`text-[color:var(--accent\/primary,#a6c9ef)]`}`} id={isMe ? "node-4_156" : isReply ? "node-4_130" : isWaves ? "node-4_104" : isBoard ? "node-4_78" : "node-4_52"}>
+          Talk
+        </p>
+      </div>
+      <div className={`content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px] ${isBoard ? String.raw`bg-[var(--overlay\/highlight,#f5dee9)]` : ""}`} id={isMe ? "node-4_157" : isReply ? "node-4_131" : isWaves ? "node-4_105" : isBoard ? "node-4_79" : "node-4_53"} data-name="Tab Board">
+        <div className="relative shrink-0 size-[24px]" id={isMe ? "node-4_158" : isReply ? "node-4_132" : isWaves ? "node-4_106" : isBoard ? "node-4_80" : "node-4_54"} data-name="Icon/Board">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={isBoard ? imgIconBoard1 : imgIconBoard} />
+        </div>
+        <p className={`[word-break:break-word] font-["Inter:Medium"] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] whitespace-nowrap ${isBoard ? String.raw`text-[color:var(--accent\/primary,#a6c9ef)]` : String.raw`text-[color:var(--text\/secondary,#465970)]`}`} id={isMe ? "node-4_163" : isReply ? "node-4_137" : isWaves ? "node-4_111" : isBoard ? "node-4_85" : "node-4_59"}>
+          Board
+        </p>
+      </div>
+      <div className={`content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px] ${isWaves ? String.raw`bg-[var(--overlay\/highlight,#f5dee9)]` : ""}`} id={isMe ? "node-4_164" : isReply ? "node-4_138" : isWaves ? "node-4_112" : isBoard ? "node-4_86" : "node-4_60"} data-name="Tab Waves">
+        <div className="relative shrink-0 size-[24px]" id={isMe ? "node-4_165" : isReply ? "node-4_139" : isWaves ? "node-4_113" : isBoard ? "node-4_87" : "node-4_61"} data-name="Icon/Waves">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={isWaves ? imgIconWaves1 : imgIconWaves} />
+        </div>
+        <p className={`[word-break:break-word] font-["Inter:Medium"] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] whitespace-nowrap ${isWaves ? String.raw`text-[color:var(--accent\/primary,#a6c9ef)]` : String.raw`text-[color:var(--text\/secondary,#465970)]`}`} id={isMe ? "node-4_167" : isReply ? "node-4_141" : isWaves ? "node-4_115" : isBoard ? "node-4_89" : "node-4_63"}>
+          Waves
+        </p>
+      </div>
+      <div className={`content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px] ${isReply ? String.raw`bg-[var(--overlay\/highlight,#f5dee9)]` : ""}`} id={isMe ? "node-4_168" : isReply ? "node-4_142" : isWaves ? "node-4_116" : isBoard ? "node-4_90" : "node-4_64"} data-name="Tab Reply">
+        <div className="relative shrink-0 size-[24px]" id={isMe ? "node-4_169" : isReply ? "node-4_143" : isWaves ? "node-4_117" : isBoard ? "node-4_91" : "node-4_65"} data-name="Icon/Reply">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={isReply ? imgIconReply1 : imgIconReply} />
+        </div>
+        <p className={`[word-break:break-word] font-["Inter:Medium"] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] whitespace-nowrap ${isReply ? String.raw`text-[color:var(--accent\/primary,#a6c9ef)]` : String.raw`text-[color:var(--text\/secondary,#465970)]`}`} id={isMe ? "node-4_172" : isReply ? "node-4_146" : isWaves ? "node-4_120" : isBoard ? "node-4_94" : "node-4_68"}>
+          Reply
+        </p>
+      </div>
+      <div className={`content-stretch flex flex-[1_0_0] flex-col gap-[2px] h-full items-center justify-center min-w-px overflow-clip py-[6px] relative rounded-[26px] ${isMe ? String.raw`bg-[var(--overlay\/highlight,#f5dee9)]` : ""}`} id={isMe ? "node-4_173" : isReply ? "node-4_147" : isWaves ? "node-4_121" : isBoard ? "node-4_95" : "node-4_69"} data-name="Tab Me">
+        <div className="relative shrink-0 size-[24px]" id={isMe ? "node-4_174" : isReply ? "node-4_148" : isWaves ? "node-4_122" : isBoard ? "node-4_96" : "node-4_70"} data-name="Icon/Me">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={isMe ? imgIconMe1 : imgIconMe} />
+        </div>
+        <p className={`[word-break:break-word] font-["Inter:Medium"] font-medium leading-[12px] not-italic relative shrink-0 text-[10px] whitespace-nowrap ${isMe ? String.raw`text-[color:var(--accent\/primary,#a6c9ef)]` : String.raw`text-[color:var(--text\/secondary,#465970)]`}`} id={isMe ? "node-4_177" : isReply ? "node-4_151" : isWaves ? "node-4_125" : isBoard ? "node-4_99" : "node-4_73"}>
+          Me
+        </p>
+      </div>
+    </div>
+  );
+}
+// Styles: Tab: Font(family: "Inter", style: Medium, size: 10, weight: 500, lineHeight: 12, letterSpacing: 0).
+// Description (4:178): Floating glass tab bar: Talk (Morse), Board (phrases), Waves (game), Reply (conversation), Me.
+// Tab icon SVGs (read from /tmp copies): active stroke #A6C9EF, inactive stroke #465970, width 1.8, round caps and joins.
+
+// ===== Ring Timer (3:140) =====
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/d0040e22-9702-4edd-a924-a35b893066d2";
+const imgSizeL = `${assetPathPrefix}/e04b9.svg`;
+const imgSizeL1 = `${assetPathPrefix}/e7eee.svg`;
+const imgSizeM = `${assetPathPrefix}/5eb19.svg`;
+const imgSizeM1 = `${assetPathPrefix}/15751.svg`;
+const imgSizeS = `${assetPathPrefix}/8fe92.svg`;
+const imgSizeS1 = `${assetPathPrefix}/0f8b0.svg`;
+
+type RingTimerProps = {
+  className?: string;
+  label?: string;
+  size?: "L" | "M" | "S";
+  value?: string;
+};
+
+export default function RingTimer({ className, label = "sec", size = "L", value = "18" }: RingTimerProps) {
+  const isL = size === "L";
+  const isM = size === "M";
+  const isS = size === "S";
+  return (
+    <div className={className || `content-stretch flex flex-col items-center justify-center relative ${isS ? "size-[48px]" : isM ? "size-[96px]" : "size-[148px]"}`} id={isS ? "node-3_135" : isM ? "node-3_130" : "node-3_125"}>
+      <img alt="" className="absolute block inset-0 max-w-none size-full" src={isS ? imgSizeS : isM ? imgSizeM : imgSizeL} />
+      <div className="absolute inset-[0_0_0_15.77%]">
+        <img alt="" className="block max-w-none size-full" src={isS ? imgSizeS1 : isM ? imgSizeM1 : imgSizeL1} />
+      </div>
+      {isL && (
+        <>
+          <p className="[word-break:break-word] font-['Manrope:Bold'] font-bold leading-[40px] relative shrink-0 text-[34px] text-[color:var(--text\/primary,#24344a)] text-center tracking-[-1.02px] whitespace-nowrap" data-node-id="3:128">
+            {value}
+          </p>
+          <p className="[word-break:break-word] font-['Inter:Regular'] font-normal leading-[18px] not-italic relative shrink-0 text-[13px] text-[color:var(--text\/secondary,#465970)] text-center whitespace-nowrap" data-node-id="3:129">
+            {label}
+          </p>
+        </>
+      )}
+      {isM && (
+        <>
+          <p className="[word-break:break-word] font-['Manrope:SemiBold'] font-semibold leading-[32px] relative shrink-0 text-[28px] text-[color:var(--text\/primary,#24344a)] text-center tracking-[-0.56px] whitespace-nowrap" data-node-id="3:133">
+            {value}
+          </p>
+          <p className="[word-break:break-word] font-['Inter:Medium'] font-medium leading-[16px] not-italic relative shrink-0 text-[12px] text-[color:var(--text\/secondary,#465970)] text-center whitespace-nowrap" data-node-id="3:134">
+            {label}
+          </p>
+        </>
+      )}
+      {isS && (
+        <p className="[word-break:break-word] font-['Inter:Semi_Bold'] font-semibold leading-[20px] not-italic relative shrink-0 text-[15px] text-[color:var(--text\/primary,#24344a)] text-center tracking-[-0.03px] whitespace-nowrap" data-node-id="3:138">
+          {value}
+        </p>
+      )}
+    </div>
+  );
+}
+// Styles: Display/Large: Font(family: "Manrope", style: Bold, size: 34, weight: 700, lineHeight: 40, letterSpacing: -3), Footnote: Font(family: "Inter", style: Regular, size: 13, weight: 400, lineHeight: 18, letterSpacing: 0), Numeric/Ring: Font(family: "Manrope", style: SemiBold, size: 28, weight: 600, lineHeight: 32, letterSpacing: -2), Caption: Font(family: "Inter", style: Medium, size: 12, weight: 500, lineHeight: 16, letterSpacing: 0), Subhead/Strong: Font(family: "Inter", style: Semi Bold, size: 15, weight: 600, lineHeight: 20, letterSpacing: -0.20000000298023224).
+// Description (3:140): Countdown ring: settle progress, letter gap, phrase countdown, new-words timer. Edit the Progress arc end angle per instance.
+// Ring Timer SVGs (read from /tmp copies): Track = filled annulus, fill #986F94 at fill-opacity 0.35, thickness L 9 / M 7 / S 4.5. Progress = filled arc segment, fill #A6C9EF, same thickness, flat (butt) ends, starts at 12 o'clock and runs clockwise to about 223 deg (about 62%) in the sample.
+
+// ===== Morse Symbol (3:124) =====
+type MorseSymbolProps = {
+  className?: string;
+  kind?: "Dot" | "Dash";
+  size?: "S" | "M" | "L";
+};
+
+export default function MorseSymbol({ className, kind = "Dot", size = "S" }: MorseSymbolProps) {
+  const isDashAndL = kind === "Dash" && size === "L";
+  const isDashAndM = kind === "Dash" && size === "M";
+  const isDashAndS = kind === "Dash" && size === "S";
+  const isDotAndL = kind === "Dot" && size === "L";
+  const isDotAndM = kind === "Dot" && size === "M";
+  return <div className={className || `relative ${isDashAndL ? String.raw`bg-[var(--breath\/dash,#a44570)] h-[16px] rounded-[8px] w-[44px]` : isDashAndM ? String.raw`bg-[var(--breath\/dash,#a44570)] h-[12px] rounded-[6px] w-[30px]` : isDashAndS ? String.raw`bg-[var(--breath\/dash,#a44570)] h-[8px] rounded-[4px] w-[20px]` : isDotAndL ? String.raw`bg-[var(--breath\/dot,#864c86)] rounded-[8px] size-[16px]` : isDotAndM ? String.raw`bg-[var(--breath\/dot,#864c86)] rounded-[6px] size-[12px]` : String.raw`bg-[var(--breath\/dot,#864c86)] rounded-[4px] size-[8px]`}`} id={isDashAndL ? "node-3_123" : isDashAndM ? "node-3_122" : isDashAndS ? "node-3_121" : isDotAndL ? "node-3_120" : isDotAndM ? "node-3_119" : "node-3_118"} />;
+}

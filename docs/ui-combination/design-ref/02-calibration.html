@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BreathTalk · 02 Calibration / start · wireframe</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1600px;height:1000px;background:#fff}
+body{font-family:-apple-system,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;color:#111;position:relative;overflow:hidden}
+.board-title{position:absolute;left:40px;top:22px;font-size:24px;font-weight:800;letter-spacing:-.2px}
+.board-sub{position:absolute;left:40px;top:56px;font-size:14px;color:#555}
+.phone{position:absolute;left:40px;top:96px;width:390px;height:844px;box-sizing:content-box;border:3px solid #111;border-radius:50px;overflow:hidden;background:#fff}
+.abs{position:absolute;left:0;right:0}
+.sbar{top:0;height:47px}
+.sbar .time{position:absolute;left:34px;top:15px;font-size:16px;font-weight:700}
+.sbar .notch{position:absolute;left:50%;top:10px;width:122px;height:32px;margin-left:-61px;border-radius:20px;background:#111}
+.sbar .icons{position:absolute;right:30px;top:17px;display:flex;gap:5px}
+.sbar .icons i{display:block;width:18px;height:11px;border:1.5px solid #111;border-radius:3px}
+.tabbar{bottom:0;height:83px;border-top:1px solid #bbb;display:flex;background:#fafafa;z-index:3}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;padding-top:8px;font-size:12px;color:#777;position:relative}
+.tab .ic{width:28px;height:28px;border:2px solid #999;border-radius:7px;margin-bottom:3px}
+.tab.on{color:#111;font-weight:800}
+.tab.on .ic{background:#111;border-color:#111}
+.tab.on::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:4px;background:#111;border-radius:0 0 3px 3px}
+.homebar{position:absolute;bottom:8px;left:50%;width:134px;margin-left:-67px;height:5px;border-radius:3px;background:#111}
+.hdr{top:47px;height:80px;padding:0 20px;display:flex;align-items:center;justify-content:space-between}
+.hdr h1{font-size:34px;font-weight:800;letter-spacing:-.5px}
+.ring{position:relative;width:66px;height:66px}
+.ring svg{position:absolute;inset:0}
+.ring .n{position:absolute;top:12px;width:100%;text-align:center;font-size:22px;font-weight:800;line-height:1}
+.ring .l{position:absolute;top:37px;width:100%;text-align:center;font-size:10px;font-weight:700;color:#333}
+.ctl{top:127px;height:48px;padding:0 20px;display:flex;align-items:center;gap:10px}
+.seg{flex:1;display:flex;height:36px;border:1.5px solid #111;border-radius:9px;overflow:hidden;font-size:15px;font-weight:600}
+.seg div{flex:1;display:flex;align-items:center;justify-content:center}
+.seg .sel{background:#111;color:#fff}
+.menu{width:44px;height:44px;border:1.5px solid #111;border-radius:22px;display:flex;align-items:center;justify-content:center;font-weight:900;letter-spacing:1px}
+.conn{top:177px;height:24px;padding:0 20px;font-size:15px;color:#333;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;background:#111;display:inline-block}
+.dot.half{background:linear-gradient(90deg,#111 50%,#fff 50%);border:1.5px solid #111}
+.dot.hollow{background:#fff;border:2px solid #111}
+/* dimmed card behind */
+.card{border:1.5px solid #111;border-radius:20px;padding:14px;background:#fff}
+.strip{display:flex;gap:8px;margin-bottom:12px}
+.cell{flex:1;height:64px;border:1.5px solid #888;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:900}
+.row{height:56px;border:1.5px solid #111;border-radius:14px;margin-bottom:8px;display:flex;align-items:center;padding:0 12px 0 16px;gap:8px}
+.row .w{font-size:22px;font-weight:650}
+.row .sp{flex:1}
+.chip{width:30px;height:30px;border:1.5px solid #111;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800}
+.behind{top:211px;padding:0 16px;opacity:.22}
+/* overlay */
+.overlay{top:207px;bottom:83px;left:10px;right:10px;background:rgba(255,255,255,.88);border:2px solid #111;border-radius:24px;z-index:2}
+.ov-h{position:absolute;left:18px;right:18px;top:18px;text-align:center;font-size:26px;font-weight:800;line-height:1.18;letter-spacing:-.3px}
+.pace{position:absolute;left:50%;top:112px;width:180px;height:180px;margin-left:-90px}
+.pace .outer{position:absolute;inset:0;border-radius:50%;border:2px dashed #777}
+.pace .inner{position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;background:#d9d9d9;border:3px solid #111}
+.pace .word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800}
+.ov-hint{position:absolute;left:22px;right:22px;top:312px;text-align:center;font-size:17px;line-height:1.35;color:#222}
+.ticks{position:absolute;left:14px;right:14px;top:392px;display:flex;align-items:center;justify-content:center;gap:4px}
+.tick{border:1.5px solid #111;border-radius:20px;padding:6px 9px;font-size:13px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.tick .bx{width:14px;height:14px;border:1.5px solid #111;border-radius:50%}
+.arrow{font-size:14px;color:#555}
+.go{position:absolute;left:18px;right:18px;top:450px;height:56px;border-radius:14px;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800}
+/* markers + notes */
+.m{position:absolute;width:28px;height:28px;border-radius:50%;background:#111;color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:5}
+.lead{position:absolute;height:0;border-top:2px dashed #111;z-index:4}
+.notes{position:absolute;left:492px;top:96px;width:520px}
+.note{display:flex;gap:10px;margin-bottom:11px;font-size:14px;line-height:1.36}
+.note .n{flex:none;width:24px;height:24px;border-radius:50%;background:#111;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.note b{font-weight:800}
+.q{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:#eee;padding:0 3px;border-radius:3px}
+.timing{border:2px solid #111;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.4;margin-top:6px}
+.timing b{font-weight:800}
+.side{position:absolute;left:1040px;top:96px;width:530px}
+.side h3{font-size:15px;font-weight:800;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.st{border:1.5px solid #888;border-radius:12px;padding:9px 10px;font-size:12.5px;line-height:1.35;min-height:96px}
+.st .k{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#555;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.st .h{font-size:14.5px;font-weight:800;line-height:1.25;margin-bottom:4px}
+.st .s{color:#333}
+.st.block{border:2px solid #111}
+.st.dash{border:1.5px dashed #555}
+.mini{display:inline-block;border:1.5px solid #999;border-radius:7px;padding:2px 6px;font-size:11.5px;color:#999;font-weight:700;margin-top:4px}
+.mini.on{border-color:#111;color:#111}
+</style>
+</head>
+<body>
+<div class="board-title">02 · Calibration / start</div>
+<div class="board-sub">Game tab before the first round · band streaming and settling, no saved profile · 12 s left is an example · grayscale wireframe</div>
+
+<div class="phone">
+  <div class="abs sbar"><span class="time">9:41</span><span class="notch"></span><span class="icons"><i></i><i></i></span></div>
+  <div class="abs hdr">
+    <h1>Cross-off</h1>
+    <div class="ring">
+      <svg width="66" height="66" viewBox="0 0 66 66"><circle cx="33" cy="33" r="29" fill="none" stroke="#ddd" stroke-width="6"/><circle cx="33" cy="33" r="29" fill="none" stroke="#111" stroke-width="6" stroke-dasharray="72.9 182.2" stroke-linecap="round" transform="rotate(-90 33 33)"/></svg>
+      <div class="n">12</div><div class="l">settling</div>
+    </div>
+  </div>
+  <div class="abs ctl">
+    <div class="seg"><div>Hold to breathe</div><div class="sel">Band</div></div>
+    <div class="menu">•••</div>
+  </div>
+  <div class="abs conn"><span class="dot half"></span>Band connected · settling…</div>
+
+  <!-- the word card, dimmed, behind the overlay -->
+  <div class="abs behind">
+    <div class="card">
+      <div class="strip"><div class="cell">1</div><div class="cell">2</div></div>
+      <div class="row"><span class="w">Yes</span><span class="sp"></span><span class="chip">B</span><span class="chip">B</span></div>
+      <div class="row"><span class="w">No</span><span class="sp"></span><span class="chip">B</span><span class="chip">H</span></div>
+      <div class="row"><span class="w">Help</span><span class="sp"></span><span class="chip">H</span><span class="chip">B</span></div>
+      <div class="row"><span class="w">Water</span><span class="sp"></span><span class="chip">H</span><span class="chip">H</span></div>
+    </div>
+  </div>
+
+  <!-- start overlay -->
+  <div class="abs overlay">
+    <div class="ov-h">The band is settling: breathe normally</div>
+    <div class="pace"><div class="outer"></div><div class="inner"></div><div class="word">In</div></div>
+    <div class="ov-hint">About 12 s more, then one long, deep breath starts the game. Or press Go.</div>
+    <div class="ticks">
+      <div class="tick"><span class="bx"></span>Breathe in deep</div><span class="arrow">→</span>
+      <div class="tick"><span class="bx"></span>Breathe out</div><span class="arrow">→</span>
+      <div class="tick"><span class="bx"></span>Start</div>
+    </div>
+    <div class="go">Go</div>
+  </div>
+
+  <div class="abs tabbar">
+    <div class="tab"><div class="ic"></div>Bridge</div>
+    <div class="tab on"><div class="ic"></div>Game</div>
+    <div class="tab"><div class="ic"></div>Conversation</div>
+    <div class="homebar"></div>
+  </div>
+</div>
+
+<!-- markers: phone inner origin = (43, 99) -->
+<div class="lead" style="left:410px;top:186px;width:36px"></div><div class="m" style="left:446px;top:172px">1</div>
+<div class="lead" style="left:300px;top:288px;width:146px"></div><div class="m" style="left:446px;top:274px">2</div>
+<div class="lead" style="left:425px;top:330px;width:21px"></div><div class="m" style="left:446px;top:316px">3</div>
+<div class="lead" style="left:400px;top:362px;width:46px"></div><div class="m" style="left:446px;top:348px">4</div>
+<div class="lead" style="left:325px;top:508px;width:121px"></div><div class="m" style="left:446px;top:494px">5</div>
+<div class="lead" style="left:420px;top:640px;width:26px"></div><div class="m" style="left:446px;top:626px">6</div>
+<div class="lead" style="left:420px;top:715px;width:26px"></div><div class="m" style="left:446px;top:701px">7</div>
+<div class="lead" style="left:420px;top:782px;width:26px"></div><div class="m" style="left:446px;top:768px">8</div>
+<div class="lead" style="left:420px;top:892px;width:26px"></div><div class="m" style="left:446px;top:878px">9</div>
+
+<div class="notes">
+  <div class="note"><span class="n">1</span><div><b>Ring shows the settle countdown</b>, label <span class="q">settling</span> (or <span class="q">from last time</span>). Same 66 pt ring that later shows <span class="q">beat N/M</span>.</div></div>
+  <div class="note"><span class="n">2</span><div><b>Connection line</b>: <span class="q">Band connected · settling…</span> (half-filled dot) → <span class="q">Band connected · reading breaths</span> (filled). No heart rate, no breath rate.</div></div>
+  <div class="note"><span class="n">3</span><div><b>Start overlay</b> covers the word card until the game starts. Words stay visible behind it, dimmed (~22%), so people see what's coming.</div></div>
+  <div class="note"><span class="n">4</span><div><b>One headline at a time</b>, 26 pt bold. It changes with the state (see right). Settling + saved profile: <span class="q">The band is settling (from last time): breathe normally</span>.</div></div>
+  <div class="note"><span class="n">5</span><div><b>Paced circle</b>: grows over <b>4 s</b> (<span class="q">In</span>), shrinks over <b>6 s</b> (<span class="q">Out</span>). Calm 10 s cycle, no flashing. Reduce Motion → slow fill, keep the word.</div></div>
+  <div class="note"><span class="n">6</span><div><b>Hint</b> counts down whole seconds. Once settled it becomes the "ready" copy: <span class="q">One long, deep breath, much bigger than a normal one, starts the game. Or press Go.</span></div></div>
+  <div class="note"><span class="n">7</span><div><b>Step ticks</b>: Breathe in deep → Breathe out → Start. Done = check glyph + bold, not color.</div></div>
+  <div class="note"><span class="n">8</span><div><b>Go</b>, full width, ≥ 52 pt. Starts without a deep breath; the band may keep settling behind it (<span class="q">Breaths count once the band settles</span>).</div></div>
+  <div class="note"><span class="n">9</span><div><b>Tab bar</b>, Game active. If the band isn't paired, the overlay sends people to <b>Bridge</b>.</div></div>
+  <div class="timing">
+    <b>Timing in the current code</b><br>
+    Default settle <b>30 s</b> (<span class="q">settleSeconds</span>). With <i>Band starts from last time</i>: <b>10 s</b> (<span class="q">settleSkipSeconds</span>). Button-path start breath held <b>≥ 4 s</b>.<br>
+    <b>[RECOMMENDED]</b> For the demo, shorten the default toward <b>15–20 s</b>. Not in the build today.
+  </div>
+</div>
+
+<div class="side">
+  <h3>Overlay states (headline / supporting copy)</h3>
+  <div class="grid">
+    <div class="st block"><div class="k"><span class="dot hollow"></span>Band not paired</div><div class="h">Pair and connect the band on the Bridge tab first.</div><div class="mini">Start streaming the band</div> <span class="s">(disabled)</span></div>
+    <div class="st block"><div class="k"><span class="dot hollow"></span>Paired, not streaming</div><div class="h">Start streaming the band below</div><div class="mini on">Start streaming the band</div></div>
+    <div class="st"><div class="k"><span class="dot half"></span>Settling, from last time</div><div class="h">The band is settling (from last time): breathe normally</div><div class="s">Ring label <span class="q">from last time</span>, 10 s settle.</div></div>
+    <div class="st"><div class="k"><span class="dot"></span>Ready (idle pace)</div><div class="h">One long, deep breath, much bigger than a normal one, starts the game. Or press Go.</div><div class="s">Circle caption: <i>Breathe in slowly…</i> / <i>…and all the way out</i></div></div>
+    <div class="st"><div class="k"><span class="dot"></span>Forming: step 1 active</div><div class="h">Keep breathing in, slow and deep…</div><div class="s">Hold to breathe: <i>Keep holding and breathing in…</i> Circle grows, heavy outline.</div></div>
+    <div class="st"><div class="k"><span class="dot"></span>Deep enough: step 1 ✓</div><div class="h">Deep enough! Now breathe all the way out</div><div class="s">Hold to breathe: <i>Deep enough! Let go and breathe out</i></div></div>
+    <div class="st dash"><div class="k"><span class="dot"></span>Missed (stays ~2 s)</div><div class="h">Almost: make it longer and deeper</div><div class="s">Ticks reset; circle returns to pace.</div></div>
+    <div class="st"><div class="k">✓✓✓ Success flash, ~2.5 s</div><div class="h">You did it! <span style="font-weight:500">(by breath)</span> · Started <span style="font-weight:500">(by Go)</span></div><div class="s">Then <i>Now breathe or hold on each beat</i>; if still settling: <i>Breaths count once the band settles</i>. Overlay fades, card at full strength.</div></div>
+  </div>
+  <div class="st dash" style="margin-top:10px;min-height:0"><div class="k">⚠ Warnings (above the headline, any streaming state)</div>
+    <div class="s"><b>Weak signal: adjust the band</b> · <b>Last breath was hard to read (example: 40% sure): snug the band</b>. The percentage is an example, never a live value. <b>Not on the wrist</b> shows on Bridge and blocks the start.</div></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,5 @@
+// Copy to Signing.local.xcconfig (same folder) and fill in. Find your team id in Xcode → Settings → Accounts, or at
+// developer.apple.com → Membership. A free Personal Team works for installing on your own phone.
+DEVELOPMENT_TEAM = ABCDE12345
+// Only if Xcode says the bundle id is taken:
+// PRODUCT_BUNDLE_IDENTIFIER = com.yourname.breathtalk.bridge

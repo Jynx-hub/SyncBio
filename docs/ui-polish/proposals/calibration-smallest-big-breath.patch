@@ -1,0 +1,34 @@
+diff --git a/BreathTalk/Sources/BreathCore/Game/BigBreathCalibration.swift b/BreathTalk/Sources/BreathCore/Game/BigBreathCalibration.swift
+index 3fbd3ce..f6d51be 100644
+--- a/BreathTalk/Sources/BreathCore/Game/BigBreathCalibration.swift
++++ b/BreathTalk/Sources/BreathCore/Game/BigBreathCalibration.swift
+@@ -76,7 +76,9 @@ public enum BigBreathCalibration {
+                    failure: failure, suggested: suggested)
+         }
+         guard let big, bigPeaks.count >= minBigBreaths else { return failed(.tooFewBigBreaths(found: bigPeaks.count)) }
+-        let mid = (1 - bigWeight) * normal + bigWeight * big
++        // The smallest big breath, not the median: these come from a rested start, and breaths in use (heart rate still
++        // up from the last one) peak lower. On the simulated band the median put the threshold above every in-use breath.
++        let mid = (1 - bigWeight) * normal + bigWeight * (bigPeaks.min() ?? big)
+         let threshold = min(max(mid, range.lowerBound), range.upperBound)
+         let suggested = normal < threshold && threshold <= big ? threshold : nil
+         guard big >= minSeparation * normal else {
+diff --git a/BreathTalk/Tests/BreathCoreTests/BigBreathCalibrationTests.swift b/BreathTalk/Tests/BreathCoreTests/BigBreathCalibrationTests.swift
+index a26bb9c..7d78c9e 100644
+--- a/BreathTalk/Tests/BreathCoreTests/BigBreathCalibrationTests.swift
++++ b/BreathTalk/Tests/BreathCoreTests/BigBreathCalibrationTests.swift
+@@ -12,12 +12,12 @@ import Testing
+ 
+     // MARK: compute
+ 
+-    @Test func goodSeparationPicksAMidpointBiasedTowardBigBreaths() {
++    @Test func goodSeparationPicksAMidpointBiasedTowardTheSmallestBigBreath() {
+         let result = compute(normal: [2, 3, 2.5], big: [9, 10, 11])
+         #expect(result.calibrated)
+         #expect(result.normalLevel == 2.5)
+         #expect(result.bigLevel == 10)
+-        #expect(abs(result.minPeak - 7) < 1e-9, "0.4 × 2.5 + 0.6 × 10")
++        #expect(abs(result.minPeak - 6.4) < 1e-9, "0.4 × 2.5 + 0.6 × 9: the smallest big breath, not the median")
+         #expect(result.suggested == result.minPeak)
+         #expect(result.normalLevel < result.minPeak && result.minPeak <= result.bigLevel!)
+     }
