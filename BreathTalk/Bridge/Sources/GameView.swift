@@ -8,6 +8,9 @@ struct GameView: View {
     /// Same model as the Bridge tab. Must be `@Bindable` so a band connection (or stream) made on that tab
     /// refreshes this one; a plain `var` kept showing "Pair and connect…" after the band was already connected.
     @Bindable var bridge: BridgeModel
+    /// Opens the Calibrate tab, which owns the big-breath calibration run (one screen only, so two views never
+    /// tick one run and a finished run can't be left holding the band's samples).
+    var openCalibrate: () -> Void = {}
     /// Resets by itself when the system takes the touch away, unlike a flag set in `onChanged`.
     @GestureState private var pressing = false
     @State private var ballMotion = BallMotion()
@@ -42,7 +45,7 @@ struct GameView: View {
                 .frame(minHeight: 240, maxHeight: .infinity)
                 .overlay { if game.confirmScan { ConfirmScan(game: game) } }
                 // The start guide holds Go (and Calibrate) itself; it shows exactly while the game waits to start.
-                .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming) }
+                .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming, openCalibrate: openCalibrate) }
             said
             if game.challenge { scoreRow }
             inputArea
@@ -51,12 +54,6 @@ struct GameView: View {
         .padding(.vertical, Theme.Space.stack)
         .task { await game.run() }
         .onDisappear { game.cancelPress() }
-        .sheet(isPresented: Binding(get: { game.calibration != nil }, set: { if !$0 { game.endCalibration() } })) {
-            if let calibration = game.calibration {
-                CalibrationView(model: calibration, streaming: bridge.streaming) { game.endCalibration() }
-                    .interactiveDismissDisabled()
-            }
-        }
     }
 
     /// Cross-off's options and beats, or the wave lines.
@@ -236,7 +233,7 @@ struct GameView: View {
                             Text("6σ (default)").tag(GameModel.MinPeakChoice.manual(6))
                             Text("7σ (stricter)").tag(GameModel.MinPeakChoice.manual(7))
                         }
-                        Button("Calibrate big breath…") { game.beginCalibration() }
+                        Button("Calibrate big breath…") { game.beginCalibration(); openCalibrate() }
                         if game.calibratedMinPeak != nil {
                             Button("Forget calibration", role: .destructive) { game.forgetCalibration() }
                         }
@@ -320,6 +317,8 @@ private struct StartGuide: View {
     var game: GameModel
     /// The band is streaming (always true on the hold button).
     var streaming: Bool
+    /// Opens the Calibrate tab so the run happens on one screen only.
+    var openCalibrate: () -> Void = {}
 
     /// How long the check stays up after the start.
     private static let successSeconds = 2.5
@@ -459,9 +458,9 @@ private struct StartGuide: View {
             .buttonStyle(PrimaryButtonStyle())
     }
 
-    /// Opens the big-breath calibration sheet (cross-off on the band, before the start).
+    /// Opens the Calibrate tab and starts the big-breath calibration (cross-off on the band, before the start).
     private var calibrateButton: some View {
-        Button { game.beginCalibration() } label: {
+        Button { game.beginCalibration(); openCalibrate() } label: {
             Text(game.calibratedMinPeak.map { String(format: "Recalibrate (%.1fσ)", $0) } ?? "Calibrate big breath")
         }
         .buttonStyle(OutlineButtonStyle(height: 52))

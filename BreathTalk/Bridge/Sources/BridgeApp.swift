@@ -20,7 +20,7 @@ struct BridgeApp: App {
                 BridgeView(model: model)
                     .tabItem { Label("Bridge", systemImage: "antenna.radiowaves.left.and.right") }
                     .tag("bridge")
-                GameView(game: model.game, bridge: model)
+                GameView(game: model.game, bridge: model, openCalibrate: { tab = "calibrate" })
                     .tabItem { Label("Game", systemImage: "wind") }
                     .tag("game")
                 CalibrationTabView(game: model.game, bridge: model)
@@ -32,6 +32,12 @@ struct BridgeApp: App {
             }
                 // Ink-filled symbol + label for the active tab, so the state never relies on color alone.
                 .tint(Theme.ink)
+                // The calibration run takes the band's samples from the game, so it ends when its tab is left (finished
+                // or not): the game gets its band pipeline back and restarts, instead of staying parked behind a run
+                // nobody is looking at.
+                .onChange(of: tab) { _, tab in
+                    if tab != "calibrate" { model.game.endCalibration() }
+                }
                 // The SDK wants its session checked on launch and every return (7.0.0); the Mac logs every change.
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {
