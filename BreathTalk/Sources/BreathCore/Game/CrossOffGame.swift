@@ -286,7 +286,7 @@ extension WaveGame {
     /// verdict; nil otherwise. The code beat it maps to is `crossOffBeat(window:)`.
     public func crossOffReadingWindow(formingSince: Double?) -> Int? {
         guard let round = crossOff, !round.isComplete, let since = formingSince,
-              let window = round.clock.window(at: since - timing.scanLookback), window >= round.judging else { return nil }
+              let window = round.clock.window(at: since - timing.beatLookback), window >= round.judging else { return nil }
         return window
     }
 
@@ -318,7 +318,7 @@ extension WaveGame {
     mutating func receiveCrossOff(_ symbol: Symbol, at time: Double, startedAt: Double, exhale: Bool = false) -> [GameEvent] {
         lastActivity = max(lastActivity, time)
         guard !choices.isEmpty, var round = beats else { return [] }
-        _ = round.receive(at: startedAt - timing.scanLookback, exhale: exhale)
+        _ = round.receive(at: startedAt - timing.beatLookback, exhale: exhale)
         beats = round
         return []
     }
@@ -331,8 +331,8 @@ extension WaveGame {
         guard var round = beats, !choices.isEmpty else { return idleCheck(now: now) }
         round.clock.dwell = timing.beatSeconds
         round.grace = timing.beatGrace
-        let formingAt = formingSince.map { $0 - timing.scanLookback }
-        let shifted = level.map { (time: $0.time - timing.scanLookback, value: $0.value) }
+        let formingAt = formingSince.map { $0 - timing.beatLookback }
+        let shifted = level.map { (time: $0.time - timing.beatLookback, value: $0.value) }
         round.advance(to: now, formingAt: formingAt, level: shifted)
         beats = round
         var out: [GameEvent] = []

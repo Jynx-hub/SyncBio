@@ -100,6 +100,9 @@ public struct WaveGame: Sendable {
         /// in it may be forming.
         public var beatSeconds = 5.0
         public var beatGrace = 3.0
+        /// Cross-off: how far before a breath's detected start to look up its beat. Smaller than scan's: the player
+        /// breathes just after a beat opens, so a long lookback would push those breaths into the beat before.
+        public var beatLookback = 0.5
 
         public init(stepTimeout: Double, refreshAfter: Double) {
             self.stepTimeout = stepTimeout
@@ -112,10 +115,10 @@ public struct WaveGame: Sendable {
         public static let heartRate = Timing(stepTimeout: 16, refreshAfter: 15)
         /// The band's once-a-second heart rate shows every breath ~4 s later (Morse's gaps are 12 s / 24 s here).
         public static let perSecondHeartRate = Timing(stepTimeout: 24, refreshAfter: 22).scan(dwell: 6, lookback: 3)
-            .beat(seconds: 6, grace: 4.5)
+            .beat(seconds: 6, grace: 4.5, lookback: 1)
         /// Breaths timed directly (spacebar, hold button): no detection lag.
         public static let direct = Timing(stepTimeout: 10, refreshAfter: 10).scan(dwell: 2.5, lookback: 0.3)
-            .beat(seconds: 3, grace: 0.5)
+            .beat(seconds: 3, grace: 0.5, lookback: 0)
     }
 
     /// Challenge-mode tally, plus how long words take in any mode.
@@ -466,10 +469,11 @@ extension WaveGame.Timing {
     }
 
     /// The same timing with its cross-off beat and grace.
-    public func beat(seconds: Double, grace: Double) -> WaveGame.Timing {
+    public func beat(seconds: Double, grace: Double, lookback: Double? = nil) -> WaveGame.Timing {
         var timing = self
         timing.beatSeconds = seconds
         timing.beatGrace = grace
+        if let lookback { timing.beatLookback = lookback }
         return timing
     }
 }

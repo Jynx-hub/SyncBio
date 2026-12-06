@@ -5,7 +5,7 @@ import Testing
 private let B = BeatSymbol.breath, H = BeatSymbol.hold
 
 /// Heart-rate timing for the game-level tests: 5 s beats, 3 s grace, a breath looked up 1.5 s before its start.
-private let beatTiming = WaveGame.Timing.heartRate.beat(seconds: 5, grace: 3)
+private let beatTiming = WaveGame.Timing.heartRate.beat(seconds: 5, grace: 3, lookback: 1.5)
 
 private func crossGame(eight: Bool = false, inhaleExhale: Bool = false, options: [String] = []) -> WaveGame {
     var config = WaveGame.Config(breathsPerWord: eight ? 3 : 2)

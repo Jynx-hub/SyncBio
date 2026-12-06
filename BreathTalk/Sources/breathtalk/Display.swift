@@ -106,6 +106,10 @@ final class PlainDisplay: Display {
     private var lastLit: (index: Int, confirm: Bool)?
     /// Scan mode: the start of the breath last reported as being read (`scanReading`), so each shows once.
     private var lastReading: Double?
+    /// Cross-off: the last beat verdict printed, the late breaths reported this round, the breath last read.
+    private var lastVerdict = 0
+    private var lastLate = 0
+    private var lastBeatReading: Double?
     var status: String?
 
     func start(label: String) {
@@ -123,7 +127,9 @@ final class PlainDisplay: Display {
             if suggestions != lastSuggestions, !suggestions.isEmpty { print("\(t)   suggest: \(suggestions)") }
             lastSuggestions = suggestions
         case .game(let event):
+            printVerdicts(engine)
             if let text = Describe.game(event) { print("\(t) \(text)") }
+            if engine.config.game.select == .crossoff { crossOff(event, engine: engine, t: t) }
             if case .round(let choices, _, _) = event, let dwell = engine.game.cursor?.dwell {
                 print(String(format: "%@ scan: %d options, %.1f s each; one breath picks the lit one", t, choices.count, dwell))
                 lastLit = nil
@@ -160,6 +166,17 @@ final class PlainDisplay: Display {
             }
             lastLit = (lit.index, lit.confirm)
         }
+        printVerdicts(engine)
+        if let round = engine.game.beats {
+            if round.late > lastLate, let window = round.lastLateWindow {
+                print("\(Describe.time(engine.now)) late breath ignored (began in beat window \(window + 1))")
+            }
+            lastLate = round.late
+        }
+        if let beat = engine.crossOffReadingBeat, let since = engine.pipeline.detector.pendingSince ?? engine.inhaleStartedAt {
+            if lastBeatReading != since { print("\(Describe.time(engine.now)) reading… beat \(beat + 1)") }
+            lastBeatReading = since
+        }
         if let index = engine.scanReading, let since = detector.pendingSince, index < engine.game.choices.count {
             if lastReading != since { print("\(Describe.time(engine.now)) reading… \"\(engine.game.choices[index].text)\"") }
             lastReading = since
@@ -168,6 +185,37 @@ final class PlainDisplay: Display {
         if let status, engine.now >= nextStatus {
             print("\(Describe.time(engine.now)) phone \(status)")
             nextStatus = engine.now + 10
+        }
+    }
+
+    /// Cross-off's own lines: the options and their codes, and the all-hold guard.
+    private func crossOff(_ event: GameEvent, engine: BreathTalkEngine, t: String) {
+        let game = engine.game
+        switch event {
+        case .round(let choices, _, _) where !choices.isEmpty:
+            let list = choices.map { "\($0.text) (\(CrossOffCodes.label($0.pattern, inhaleExhale: game.config.inhaleExhale)))" }
+            print(String(format: "%@ crossoff: %d options, %d beats of %.1f s: ", t, choices.count, choices[0].pattern.count,
+                         game.timing.beatSeconds) + list.joined(separator: " · "))
+            lastLate = 0
+        case .picked where !game.started && game.replyMenu == nil:
+            print("\(t) all holds: the next word waits for a start (Go or a deep breath)")
+        default:
+            break
+        }
+    }
+
+    /// Cross-off: one line per beat judged since the last call.
+    private func printVerdicts(_ engine: BreathTalkEngine) {
+        for verdict in engine.game.verdicts where verdict.serial > lastVerdict {
+            lastVerdict = verdict.serial
+            let t = Describe.time(engine.now)
+            if verdict.symbol == .neutral {
+                print("\(t) beat \(verdict.beat + 1): N (no clear inhale or exhale) → beat repeats")
+                continue
+            }
+            let count = verdict.breaths > 0 ? " (\(verdict.breaths) breath\(verdict.breaths == 1 ? "" : "s"))" : ""
+            let crossed = verdict.crossedOff.isEmpty ? "" : " · crossed off: " + verdict.crossedOff.joined(separator: ", ")
+            print("\(t) beat \(verdict.beat + 1): \(verdict.symbol.rawValue)\(count) → \(verdict.left) left\(crossed)")
         }
     }
 
