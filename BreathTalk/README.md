@@ -131,3 +131,33 @@ swift run breathtalk fake-bridge "W" --host 127.0.0.1
 - **Accuracy test** (`accuracy baseline`, 20 prompted symbols × 10 simulated people): 94% correct at typical noise on beats, 90% on per-second heart rate, 100% on a clean signal. No live team number yet.
 - **Not tested on real band data yet.** The first live session (or raw recording) sets the real thresholds: `breathtalk replay` on it, then retune `SymbolClassifier.heartRate` and `MorseDecoder.Config.heartRate`.
 - **Live link:** tested end to end on this Mac with `fake-bridge` (real sockets, real time: "HI" decodes and the band gets two buzzes). The Bridge app type-checks against the SDK 7.0.0 interface, but it hasn't been built in Xcode or run with a band yet.
+
+## Fused breath signal (experimental, off by default)
+
+`--signal fused` (or `BREATHTALK_SIGNAL=fused` when no `--signal` is given, for scripts that can't pass flags) builds the detector's input with `RespiratoryFusion` instead of passing heart rate straight through. Without it, nothing changes.
+
+- **What it does by default:** keeps auto's heart-rate source. The PPG's beats also count as "the band is delivering" for the bad-signal rule, so a gap in `bbi` alone no longer mutes detection, or (on the `hr` path) drops heart-rate points, while the PPG keeps flowing.
+- **What it can do (`BREATHTALK_FUSION_CHANNELS=all`, or a list of `ppgrate,pulse,baseline`):** it adds PPG beat rate, PPG pulse size and the PPG baseline. Each channel has its trend removed, is turned to heart rate's sign and scaled to its spread, then weighted by coverage, correlation with heart rate and SNR. The channels are off by default because on the 2026-12-05 recordings they didn't help (table below).
+- `replay` and `sim` print a `fusion:` line: each channel's share, how often heart rate was missing, the wait for slower channels, and late points dropped. `pace-report` always scores a `fused` row with every channel, and checks its breathing rate against the band's `rr`.
+- Under fusion, `sim`, `sweep`, `accuracy sim` and `demo --script` also stream PPG with breathing on it: pulses shrink 6% per litre and the baseline rises 0.15 pulse heights per litre. These values are assumptions, not band measurements.
+
+```bash
+python3 ../.bt-replay-metric.py .build/debug/breathtalk /tmp/off.json                         # default
+BREATHTALK_SIGNAL=fused python3 ../.bt-replay-metric.py .build/debug/breathtalk /tmp/on.json   # fused
+BREATHTALK_SIGNAL=fused BREATHTALK_FUSION_CHANNELS=all python3 …                               # every PPG channel too
+```
+
+Measured 2026-12-05. The accuracy recording is 20 prompted trials, and only the pace runs were used to choose the defaults:
+
+| | default | fused | fused, every channel |
+|---|---|---|---|
+| sessions / breaths / letters | 23 / 126 / 90 | 23 / 124 / 88 | 23 / 205 / 111 |
+| accuracy replay: correct of 20 | 2 | **3** | 0 |
+| accuracy replay: symbols matched of 26 | 4 | **6** | 5 |
+| median σ / threshold (bpm) | 2.5 / 6.2 | 2.5 / 6.2 | 2.1 / 5.2 |
+| sim HI / YES | decode | decode | decode |
+| sim accuracy, seeds 7/11/23 (of 20 each) | 19 / 20 / 19 | 19 / 20 / 19 | 18 / 20 / 18 |
+| same with 10% missed beats | 18 / 17 / 16 | 18 / 17 / 16 | 16 / 16 / 19 |
+| pace runs 213302 / 214858, best r | hr −0.08 / +0.31 | – | fused −0.08 / +0.31 (PPG share 2%) |
+
+Ablations (fused, heart rate plus one PPG channel) on the accuracy replay: ppg rate 1/20, pulse 0/20, baseline 0/20. Each one added 80–190 breaths across the sessions. Every PPG channel does lower σ, but the extra breaths it lets through cost more than that gains. The gain from `fused` comes from one recording and is small (+1 trial, +2 symbols), so treat it as a hint and not a result.
