@@ -114,6 +114,47 @@ No run locked out.
 
 **48/50 passed.**
 
+## After batch 2: background tab and real-band fixes (free tests only)
+
+No paid runs: everything below was checked with `swift test`, the simulated wearer in virtual time, and free
+rules-only E2E runs (no OpenAI key, `E2E_SKIP_SERVER=1`).
+
+**Background Game (d598ae5).** Only the tab on screen acts on the band. Off screen, Game and Conversation only keep
+their pipelines settled; leaving the Game pauses its round. Tests: `OffScreenBandTests`, plus the UITest now checks the
+Game said none of the reply cards during the conversation. Free E2E: 4/4.
+
+**Real device: Calibrate found 1 of 3 big breaths (b545957).** The real band answers a breath late: heart rate
+peaks 3–5 s after the breath, and the band adds ~1 s. A big breath's peak landed after its 8 s window, in the rest,
+where it was dropped; the last big breath had no rest at all. Now a peak in the rest counts for the window before it,
+and the last window gets a rest too. Offline on the real band's timing (12.5 Hz PPG, 5 s heart lag, 1 s latency),
+every seed finds at least 2 big breaths and 9/10 find all 3. On the old code that test fails.
+
+**Real device: Game and Conversation picks missed breaths (7e90a76).** Same simulated wearer, real band's timing, calibrated
+first, then picking each of 4 cards on 12 seeds (48 picks):
+
+| Cause | Fix |
+|---|---|
+| Calibration failed (above), leaving the 6σ default, above most real deliberate breaths | b545957 |
+| The calibrated level leaned toward big breaths (weight 0.6), and a rested calibration can land above in-use breaths (one seed: 9.2σ against in-use peaks of 4.5–8.9σ) | weight 0.3, and a ceiling at the default unless normal breaths are near it |
+| Uncalibrated, 6σ missed deliberate breaths peaking just under it | default 5σ (about as few holds read as B) |
+
+| Picks right (of 48) | Before (6σ default, old calibration) | After |
+|---|---|---|
+| Simulated band, calibrated | 44 | 48 |
+| Real timing, 3 s heart lag, calibrated | 18 | 35 |
+| Real timing, 5 s heart lag, calibrated | 6 | 34 |
+| Simulated band, uncalibrated | 44 | 48 |
+
+**Open: a slow start breath.** On the real band's timing a start breath shows 8.5–12 s after it begins (6.6 s on the
+simulated band). A wearer who breathes again in that gap has the second breath read as beat 1's B: most of the misses
+left. Tried and not adopted: a 6 s "get ready" lead-in before beat 1, which dropped such a breath. Offline it lifted the
+real-timing picks to 48 and 41 of 48, but it also overrode the app's wait for heart rate to settle after the start
+breath, and in the free E2E runs seed 3 failed 2 of 2 and seed 4 1 of 2 (both passed without it). For the demo: one big
+breath, then wait for "Started".
+
+Ruled out: a longer look-back (0.5 to 3.5 s) changed nothing once calibration worked. Tests: `RealBandPickTests` (≥ 33/48 at 3 s lag),
+`PhoneCalibrationRealBandTests`, the updated cross-off timing tests.
+
 ## Batch 1 results (before the σ fix)
 | Run | Noise | Game target | Reply card | Question | Result | Secs |
 |---:|---:|---|---:|---|---|---:|
@@ -226,8 +267,7 @@ So misses come from the threshold sitting near the deliberate-breath peak, not f
 
 **Also seen in the trace (not a failure):** while the Conversation round waits, the Game tab keeps reading the same
 band and says reply texts in the background ("Rest, please.", "To watch tv, please."). One band feeds both tabs, and
-whichever tab is not on screen shouldn't act. **Steven: fix it** (the fix comes after batch 2; see the commit that
-follows this report).
+whichever tab is not on screen shouldn't act. **Fixed in d598ae5** (see "After batch 2" above).
 
 ## Bugs found and fixed while building the harness
 - **Fake band read as disconnected.** The SDK's `@Published` state lands a beat later and overwrote it. The fix: with the
@@ -254,6 +294,9 @@ follows this report).
 - **Sitting still says "Water".** Quiet breathing reads as H·H, and on the Game's 4-word board H·H is "Water". This is by
   design (`CrossOffOptions.fallback` keeps Help off the all-hold code), but a resting wearer says "Water" every ~14 s
   until they stop the round.
+- **Background Game: FIXED** (d598ae5). Only the tab on screen reads the band.
+- **Real band: Calibrate 1/3 and missed picks: FIXED in code** (b545957, 7e90a76), checked offline on the
+  real band's timing. Worth one real-device try before the demo.
 - **Back-to-back B beats are the hardest code.** A second deliberate breath right after the first comes while heart rate
   is still raised. At high noise its peak can fall just under the calibrated threshold (e.g. 6.6σ against 6.9σ), so B·B
   reads as B·H.
