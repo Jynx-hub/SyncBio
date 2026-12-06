@@ -82,12 +82,14 @@ public final class BreathTalkEngine {
     public let config: Config
     public private(set) var pipeline: BreathPipeline
     public private(set) var decoder: MorseDecoder
-    public private(set) var game: WaveGame
+    public internal(set) var game: WaveGame
     public let composer: Composer
     /// Latest time seen on the source's clock.
     public private(set) var now = 0.0
     /// When the current direct inhale started (key held), if one is in progress.
     public private(set) var inhaleStartedAt: Double?
+    /// Cross-off: suggested replies (the phone's Conversation cards) to offer before the fixed list, read at each deal.
+    public var suggestedOptions: [String] = []
 
     /// `pipeline` carries on one already running (made by `makePipeline` with the same config), so a new game on the
     /// same band doesn't settle again.
@@ -208,7 +210,7 @@ public final class BreathTalkEngine {
     /// The trace as it was `traceDelay` seconds ago, interpolated between its points, or its newest point if that's older.
     /// The trace grows a beat at a time, so its newest point would move the ball once a beat, and carrying that point on
     /// along its slope overshoots at every turn.
-    private var traceShown: Double? {
+    var traceShown: Double? {
         let trace = pipeline.detector.trace
         let time = now - Self.traceDelay
         guard let i = trace.lastIndex(where: { $0.time <= time }) else { return trace.first?.value }
@@ -243,7 +245,7 @@ public final class BreathTalkEngine {
     /// On the band recordings of 2026-12-05 the newest beat was already 1–1.5 s old (median) when it landed. A little
     /// further back, points have nearly always arrived: there the 99th-percentile step between 50 ms ticks fell 6–15×
     /// against the newest point, for about half a second more lag. 2 s gained little more.
-    private static let traceDelay = 1.75
+    static let traceDelay = 1.75
 
     public func handle(_ event: SourceEvent) -> [EngineOutput] {
         var out: [EngineOutput] = []
@@ -291,6 +293,7 @@ public final class BreathTalkEngine {
             : pipeline.activeSignal == .hr ? config.perSecondHRClassifier : config.heartRateClassifier
         let symbol = classifier.classify(breath)
         if let undone = undo(symbol, breath) { return undone }
+        if let crossed = crossOffAccept(symbol, breath) { return crossed }
         switch config.mode {
         case .morse:
             if morseEnabled, morseNotBefore.map({ breath.start >= $0 }) ?? true {
@@ -338,12 +341,12 @@ public final class BreathTalkEngine {
             // A breath counted at its peak: the step and page timers start once heart rate is back down ("ready"),
             // as they did when breaths counted there.
             if isRelaxing { game.relax(now: now) }
-            return play(game.tick(now: now, pending: isPending))
+            return play(game.tick(now: now, pending: isPending, formingSince: crossOffForming, level: crossOffLevel))
         }
     }
 
     /// Reports the game's events, speaking a picked word and dealing the next round's words.
-    private func play(_ events: [GameEvent]) -> [EngineOutput] {
+    func play(_ events: [GameEvent]) -> [EngineOutput] {
         var out: [EngineOutput] = []
         for event in events {
             out.append(.game(event))
@@ -372,7 +375,7 @@ public final class BreathTalkEngine {
     }
 
     private func deal() -> [EngineOutput] {
-        [.game(game.deal(composer.wordChoices(), now: now))]
+        [.game(game.deal(isCrossOff ? crossOffOptions() : composer.wordChoices(), now: now))]
     }
 
     // For `undo` (UndoGesture.swift).

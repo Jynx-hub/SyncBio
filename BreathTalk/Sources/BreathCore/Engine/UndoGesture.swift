@@ -38,6 +38,8 @@ public enum UndoResult: Sendable, Equatable {
     case removedWord(String)
     /// The game's part-way word: the ball went back to the start.
     case cancelledWord
+    /// Cross-off: the last beat (its letter, B / H / I / E) was taken back, and the options it crossed off are back.
+    case removedBeat(String)
     /// Nothing to take back.
     case nothing
 
@@ -47,6 +49,7 @@ public enum UndoResult: Sendable, Equatable {
         case .removedLetter(let c): "undo: removed letter \(c)"
         case .removedWord(let word): "undo: removed \"\(word)\""
         case .cancelledWord: "undo: the ball went back to the start"
+        case .removedBeat(let symbol): "undo: took back the last beat (\(symbol))"
         case .nothing: "undo: nothing to undo"
         }
     }
@@ -84,6 +87,10 @@ extension BreathTalkEngine {
             return [.undo(.nothing)]
         case .game:
             guard game.started, game.replyMenu == nil else { return nil }
+            // Cross-off takes back one beat at a time.
+            if isCrossOff, let last = game.beats?.input.last, game.undoBeat(now: now) {
+                return [.undo(.removedBeat(last.rawValue))]
+            }
             if cancelGameWord() { return [.undo(.cancelledWord)] }
             if let word = composer.undoWord() { return [.undo(.removedWord(word))] + redeal() }
             return [.undo(.nothing)]

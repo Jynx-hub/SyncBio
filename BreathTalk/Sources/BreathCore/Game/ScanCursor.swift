@@ -7,6 +7,9 @@ public enum SelectMode: String, Sendable, Equatable, CaseIterable {
     /// The choices light up one at a time on a steady timer, and one breath of any length picks the lit one. It needs
     /// only breath detection, not the short/long split that a loose band gets wrong.
     case scan
+    /// A steady beat; in each beat you breathe or hold, and the options whose code doesn't match are crossed off until
+    /// one is left (`CrossOffGame.swift`). Like scan it needs only breath detection.
+    case crossoff
 }
 
 /// The scanning highlight: one of `count` options is lit, and it steps to the next every `dwell` seconds, wrapping

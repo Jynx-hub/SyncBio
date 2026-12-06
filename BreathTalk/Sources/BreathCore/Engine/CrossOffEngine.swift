@@ -1,0 +1,66 @@
+import Foundation
+
+extension BreathTalkEngine {
+    var isCrossOff: Bool { config.mode == .game && config.game.select == .crossoff }
+
+    /// When the breath forming now began: the key press, or the detector's candidate (not the fall after a breath that
+    /// already counted, and not one gone late, which is more like a new heart-rate level). Cross-off only.
+    var crossOffForming: Double? {
+        guard isCrossOff else { return nil }
+        if let held = inhaleStartedAt { return held }
+        let detector = pipeline.detector
+        return detector.isLate ? nil : detector.pendingSince
+    }
+
+    /// EXPERIMENTAL inhale/exhale: the shown trace in breath thresholds, at the time it shows (`traceDelay` back).
+    /// Heart rate falling below baseline (an exhale and hold) reads under zero. Nil while heart rate falls back after a
+    /// breath that counted, so that tail isn't taken for an exhale, and on timed input.
+    var crossOffLevel: (time: Double, value: Double)? {
+        guard isCrossOff, config.game.inhaleExhale, inhaleStartedAt == nil, !isRelaxing, let shown = traceShown else { return nil }
+        let detector = pipeline.detector
+        let threshold = detector.thresholdHigh ?? detector.config.minThresholdBpm
+        return (now - Self.traceDelay, shown / threshold)
+    }
+
+    /// Cross-off, EXPERIMENTAL inhale/exhale on timed input: a long press is an exhale. Nil for everything else (the
+    /// breath goes through the game as usual).
+    func crossOffAccept(_ symbol: Symbol, _ breath: BreathEvent) -> [EngineOutput]? {
+        guard isCrossOff, config.game.inhaleExhale, game.started, breath.origin == .direct, symbol.kind == .dash else { return nil }
+        return [.symbol(symbol, breath)] + play(game.receiveCrossOff(symbol, at: breath.end, startedAt: breath.start, exhale: true))
+    }
+
+    /// Cross-off: the options a B in the forming breath's beat would keep, while one is forming. Display only.
+    public var crossOffReading: Set<Int>? {
+        guard isCrossOff else { return nil }
+        return game.crossOffReading(formingSince: crossOffForming)
+    }
+
+    /// Cross-off: the code beat (from 0) the forming breath is being read for.
+    public var crossOffReadingBeat: Int? {
+        guard isCrossOff, let window = game.crossOffReadingWindow(formingSince: crossOffForming) else { return nil }
+        return game.crossOffBeat(window: window)
+    }
+
+    /// The Undo beat button: takes back the last beat, so the options it crossed off come back.
+    public func undoBeat() -> [EngineOutput] {
+        guard isCrossOff else { return [] }
+        let last = game.beats?.input.last
+        guard game.undoBeat(now: now) else { return [.undo(.nothing)] }
+        return [.undo(.removedBeat(last?.rawValue ?? ""))]
+    }
+
+    /// The Reset button: clears the round's beats and starts them over.
+    public func resetCrossOff() -> [EngineOutput] {
+        guard isCrossOff, game.resetCrossOff(now: now) else { return [] }
+        return [.game(.reset)]
+    }
+
+    /// The Next words button: the next page of options.
+    public func nextPage() -> [EngineOutput] {
+        guard config.mode == .game, let round = game.nextPage(now: now) else { return [] }
+        return [.game(round)]
+    }
+
+    /// Cross-off's options: suggested replies, then the fixed list.
+    func crossOffOptions() -> [VocabEntry] { CrossOffOptions.make(suggested: suggestedOptions) }
+}
