@@ -54,6 +54,8 @@ public final class BreathTalkEngine {
         /// The game's ball runs this many seconds ahead of the shown trace while heart rate climbs (its rise rate
         /// times this), so it lifts as a breath starts instead of once the rise gets high. 0 draws the level alone.
         public var ballLeadSeconds = BreathTalkEngine.ballLead
+        /// A started scan game reports each breath sooner after its peak (`confirmsScanEarly`).
+        public var scanEarlyConfirm = true
 
         public init() {}
 
@@ -239,6 +241,7 @@ public final class BreathTalkEngine {
             now = max(now, sample.time)
             let source = pipeline.activeSignal
             let wasSettling = pipeline.detector.sigma == nil
+            pipeline.setEarlyConfirm(confirmsScanEarly)
             let breaths = pipeline.ingest(sample)
             if let active = pipeline.activeSignal, active != source {
                 decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
