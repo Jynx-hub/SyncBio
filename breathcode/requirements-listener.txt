@@ -1,0 +1,2 @@
+# Optional local VAD for the continuous microphone companion.
+webrtcvad-wheels>=2.0.14,<3
