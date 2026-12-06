@@ -1,121 +1,116 @@
 import BreathCore
 import SwiftUI
 
-/// The Calibrate tab: the current big-breath level, band status, and the same calibration run the Game tab's
-/// sheet uses (`CalibrationView` and `GameModel`'s session). `@Bindable` on the shared `BridgeModel` is required so a
-/// pair or stream started on the Bridge tab updates this screen live.
+/// The Calibrate tab: the current big-breath level in plain words, and the same calibration run the Game tab's sheet
+/// uses (`CalibrationView` and `GameModel`'s session). `@Bindable` on the shared `BridgeModel` is required so a pair or
+/// stream started on the Bridge tab updates this screen live.
 struct CalibrationTabView: View {
     @Bindable var game: GameModel
     @Bindable var bridge: BridgeModel
 
     var body: some View {
         if let calibration = game.calibration {
-            CalibrationView(model: calibration, streaming: bridge.streaming, savedLevel: game.calibratedMinPeak,
+            CalibrationView(model: calibration, streaming: bridge.streaming, band: band,
+                            canStartStreaming: canStartStreaming, startStreaming: bridge.startStreaming,
                             close: game.endCalibration)
         } else {
             idle
         }
     }
 
+    private var band: StatusLine.Band {
+        StatusLine.band(connected: bridge.connected, streaming: bridge.streaming, settling: game.settling,
+                        warning: game.signalWarning, confidence: game.lastConfidence, worn: bridge.worn)
+    }
+
+    private var canStartStreaming: Bool {
+        BandStreamStatus.canStart(connected: bridge.connected, streaming: bridge.streaming)
+    }
+
     private var idle: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Calibration")
+            VStack(alignment: .leading, spacing: Theme.Space.s4) {
+                StatusRow(band: band)
+                VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                    Text("Calibrate")
                         .themeType(.title)
                         .foregroundStyle(Theme.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Spacer()
+                    Text("A few big breaths teach BreathTalk what a deliberate breath looks like for you.")
+                        .themeType(.body)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer().frame(height: 4)
-                // Nothing measured yet: every segment is upcoming.
-                StepSegments(total: 2 + BigBreathCalibrationSession.Timing().bigCount, current: -1)
-                    .accessibilityHidden(true)
-                Spacer().frame(height: 24)
                 levelCard
-                Spacer().frame(height: 16)
-                bandStatus
+                Banner(kind: .caution, title: "Sit still, arm resting",
+                       message: "Movement looks like breathing to the band.")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.Space.screenH)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.top, Theme.Space.s2)
+            .padding(.bottom, Theme.Space.s5)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 12) {
-                Button(action: game.beginCalibration) {
-                    Text(game.calibratedMinPeak == nil ? "Start" : "Recalibrate")
+            VStack(spacing: Theme.Space.s2) {
+                primary
+                if !bridge.streaming,
+                   BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming) {
+                    Text("Pair and connect the band on the Bridge tab first.")
+                        .themeType(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(!bridge.streaming)
                 if game.calibratedMinPeak != nil {
-                    Button("Forget calibration", role: .destructive, action: game.forgetCalibration)
-                        .buttonStyle(OutlineButtonStyle(height: 52))
+                    Button("Use the default level", action: game.forgetCalibration)
+                        .buttonStyle(QuietButtonStyle())
+                        .accessibilityIdentifier("cal.useDefault")
                 }
             }
             .padding(.horizontal, Theme.Space.screenH)
-            .padding(.vertical, 12)
+            .padding(.vertical, Theme.Space.s3)
             .background(Theme.bg)
         }
         .themeScreen()
     }
 
+    /// One Bedside button: calibrate when the band is reading breaths, otherwise start it reading.
+    @ViewBuilder
+    private var primary: some View {
+        if bridge.streaming {
+            Button(action: game.beginCalibration) {
+                Text(game.calibratedMinPeak == nil ? "Calibrate" : "Recalibrate")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .accessibilityIdentifier("cal.start")
+        } else {
+            Button("Start reading breaths") { bridge.startStreaming() }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!canStartStreaming)
+                .accessibilityIdentifier("cal.start")
+        }
+    }
+
     private var levelCard: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "lungs")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Theme.dot)
-                .frame(width: Theme.Size.iconCircle, height: Theme.Size.iconCircle)
-                .background(Theme.dotSoft, in: Circle())
-                .accessibilityHidden(true)
-            Text(levelTitle)
-                .themeType(.title)
+        let calibrated = game.calibratedMinPeak != nil
+        return VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            Text("Big-breath level")
+                .themeType(.overline)
+                .foregroundStyle(Theme.textSecondary)
+            Text(calibrated ? "Set for you · saved" : "Default")
+                .themeType(.voiceMedium)
                 .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Text("A short session measures your normal breathing and three big breaths, then sets the level the Game and Conversation tabs use.")
+            Text(calibrated
+                 ? "Learned from your big breaths. It’s remembered across launches."
+                 : "A standard level. Calibrate so it fits your breathing.")
                 .themeType(.callout)
                 .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .themeCard()
-    }
-
-    private var levelTitle: String {
-        if let peak = game.calibratedMinPeak {
-            String(format: "Calibrated %.1fσ — saved", peak)
-        } else {
-            String(format: "Default %.0fσ", CrossOffOptions.defaultMinPeak)
-        }
-    }
-
-    @ViewBuilder
-    private var bandStatus: some View {
-        let band = StatusLine.band(connected: bridge.connected, streaming: bridge.streaming, settling: game.settling,
-                                   warning: game.signalWarning, confidence: game.lastConfidence, worn: bridge.worn)
-        if bridge.streaming {
-            SignalBadge(text: band.badgeText, level: band.level)
-                .frame(maxWidth: .infinity)
-        } else {
-            let caption = BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming)
-                ? "Pair and connect the band on the Bridge tab first."
-                : "Start streaming the band, or do it on the Bridge tab."
-            VStack(spacing: 10) {
-                SignalBadge(text: band.badgeText, level: band.level)
-                StatusLine(band)
-                Button("Start streaming the band") { bridge.startStreaming() }
-                    .buttonStyle(OutlineButtonStyle())
-                    .disabled(!BandStreamStatus.canStart(connected: bridge.connected, streaming: bridge.streaming))
-                // The status line already says it when the band isn't paired; don't print it twice.
-                if caption != band.text {
-                    Text(caption)
-                        .themeType(.caption)
-                        .foregroundStyle(Theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-            }
-        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("cal.level")
+        .accessibilityValue(calibrated ? "calibrated" : "default")
     }
 }

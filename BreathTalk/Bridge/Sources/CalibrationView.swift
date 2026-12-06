@@ -1,53 +1,60 @@
 import SwiftUI
 import BreathCore
 
-/// The big-breath calibration screen (02 Calibrate): a step header with segments, a ring counting each step, the
-/// prompt, a circle to breathe along with (in for 4 s, out for 6 s), glyph pips for Settle → Normal → Big 1 → Big 2 →
-/// Big 3, and a "learned so far" card. A good result is saved as soon as it's found; the screen then offers Done or
-/// Recalibrate. A failed run that still found a level between normal and big breaths offers Use anyway (saves it),
-/// Retry or Cancel; one with no such level keeps 6σ and offers Retry or Cancel.
+/// The big-breath calibration run (03 Calibrate): a status row with the time left, step segments (done in breath, the
+/// current one in glow), a circle to breathe along with (in for 4 s, out for 6 s) over the prompt, and a "learned so
+/// far" card. A good result is saved as soon as it's found; the screen then offers Done. A failed run offers Try again,
+/// and Use anyway (saves it) when it still found a level between normal and big breaths.
 struct CalibrationView: View {
     var model: CalibrationModel
-    /// The band is streaming; without it the screen only says where to start it.
+    /// The band is streaming; without it the run pauses and the screen offers to start it again.
     var streaming: Bool
-    /// The level saved before this run (`GameModel.calibratedMinPeak`), for the "learned so far" card.
-    var savedLevel: Double? = nil
+    /// The band's state, for the status row.
+    var band: StatusLine.Band
+    var canStartStreaming: Bool
+    var startStreaming: () -> Void
     var close: () -> Void
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                header
-                Spacer().frame(height: 4)
-                StepSegments(total: totalSteps, current: currentStep)
-                    .accessibilityLabel("Calibration progress")
-                    .accessibilityValue("\(Int((model.overallProgress * 100).rounded())) percent")
+            VStack(alignment: .leading, spacing: Theme.Space.s4) {
+                StatusRow(band: band) {
+                    if let timeLeft {
+                        Text(timeLeft)
+                            .themeType(.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                            .accessibilityLabel(model.timerCaption)
+                    }
+                }
+                VStack(alignment: .leading, spacing: Theme.Space.s3) {
+                    segments
+                    Text(stepText)
+                        .themeType(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .accessibilityIdentifier("cal.step")
+                }
                 if !streaming {
-                    Spacer().frame(height: 48)
-                    Text("Start streaming the band on the Bridge tab first")
-                        .themeType(.title)
-                        .foregroundStyle(Theme.textPrimary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityAddTraits(.isHeader)
+                    Banner(kind: .problem, title: "The band stopped reading", message: "Start it again to keep going.")
                 } else if let result = model.result {
-                    Spacer().frame(height: 40)
                     outcome(result)
+                } else if starting {
+                    startingState
                 } else {
-                    Spacer().frame(height: 24)
                     measuring
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.Space.screenH)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.top, Theme.Space.s2)
+            .padding(.bottom, Theme.Space.s5)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             buttons
                 .padding(.horizontal, Theme.Space.screenH)
-                .padding(.top, 12)
-                .padding(.bottom, 12)
+                .padding(.vertical, Theme.Space.s3)
                 .background(Theme.bg)
         }
         .themeScreen()
@@ -55,21 +62,6 @@ struct CalibrationView: View {
         .task(id: streaming) { if streaming { await model.run() } }
         .onChange(of: model.headline) { _, headline in
             if streaming { AccessibilityNotification.Announcement(headline).post() }
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center) {
-            Text("Calibration")
-                .themeType(.title)
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            Text("Step \(min(currentStep + 1, totalSteps)) of \(totalSteps)")
-                .themeType(.footnote)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
         }
     }
 
@@ -89,188 +81,185 @@ struct CalibrationView: View {
         }
     }
 
-    private func stepLabel(_ index: Int) -> String {
-        switch index {
-        case 0: "Settle"
-        case 1: "Normal"
-        default: "Big \(index - 1)"
+    private var stepText: String {
+        "Breath \(min(currentStep + 1, totalSteps)) of \(totalSteps)"
+    }
+
+    /// No tick has reached the session yet: the settle clock hasn't moved.
+    private var starting: Bool {
+        if case .settling = model.phase { (model.countdown?.seconds ?? 0) == 0 } else { false }
+    }
+
+    /// Settling counts up, so it shows the model's caption; every later step shows its seconds left.
+    private var timeLeft: String? {
+        switch model.phase {
+        case .settling: return starting ? nil : model.timerCaption
+        case .normal, .big, .rest:
+            let seconds = model.timerSeconds
+            return seconds >= 60 ? String(format: "%d:%02d left", seconds / 60, seconds % 60) : "\(seconds) s left"
+        case .done: return nil
         }
+    }
+
+    /// Done steps in breath, the current one in glow, the rest sunken.
+    private var segments: some View {
+        HStack(spacing: Theme.Space.s2) {
+            ForEach(0..<totalSteps, id: \.self) { index in
+                RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+                    .fill(index < currentStep ? Theme.breath : index == currentStep ? Theme.glow : Theme.surfaceSunken)
+                    .frame(height: Theme.Size.segment)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Calibration progress")
+        .accessibilityValue("\(Int((model.overallProgress * 100).rounded())) percent")
     }
 
     // MARK: Measuring
 
+    private var startingState: some View {
+        VStack(spacing: Theme.Space.s3) {
+            ProgressView()
+                .tint(Theme.breath)
+            Text("Starting…")
+                .themeType(.voiceLarge)
+                .foregroundStyle(Theme.breath)
+                .accessibilityIdentifier("cal.headline")
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.Space.s7)
+    }
+
     private var measuring: some View {
-        VStack(spacing: 0) {
-            ring
-            Spacer().frame(height: 20)
-            prompt
-            Spacer().frame(height: 20)
+        VStack(spacing: Theme.Space.s5) {
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
                 let paced = PacedBreath.phase(at: timeline.date)
-                PacedCircle(scale: 0.5 + 0.5 * paced.eased, word: paced.inhaling ? "In" : "Out", size: 120)
+                PacedCircle(scale: 0.5 + 0.5 * paced.eased, word: paced.inhaling ? "In" : "Out",
+                            arc: model.countdown.map { $0.total > 0 ? $0.fraction : 0 } ?? 0)
             }
             .frame(maxWidth: .infinity)
-            .themeCard()
-            Spacer().frame(height: 16)
-            pips
-            Spacer().frame(height: 20)
+            prompt
             learnedSoFar
         }
     }
 
-    /// Seconds from the session clock: elapsed while settling, a countdown on every later step.
-    private var ring: some View {
-        let settling = if case .settling = model.phase { true } else { false }
-        let fraction = if let countdown = model.countdown, countdown.total > 0 {
-            countdown.fraction
-        } else {
-            model.overallProgress
-        }
-        return RingTimer(value: "\(model.timerSeconds)",
-                         label: settling ? "elapsed" : "seconds",
-                         fraction: fraction,
-                         size: .l)
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel(model.timerCaption)
-    }
-
     private var prompt: some View {
-        VStack(spacing: 6) {
-            if !model.timerCaption.isEmpty {
-                Text(model.timerCaption.uppercased())
-                    .themeType(.overline)
-                    .foregroundStyle(Theme.dot)
-                    .multilineTextAlignment(.center)
-                    .accessibilityHidden(true)
-            }
+        VStack(spacing: Theme.Space.s2) {
             Text(model.headline)
-                .themeType(.title)
-                .foregroundStyle(Theme.textPrimary)
+                .themeType(.voiceLarge)
+                .foregroundStyle(Theme.breath)
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("cal.headline")
             Text(model.hint)
-                .themeType(.callout)
+                .themeType(.body)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if let warning = model.warning {
-                Label {
-                    Text(warning).foregroundStyle(Theme.textPrimary)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
-                }
-                .themeType(.subheadStrong)
-                .multilineTextAlignment(.center)
-                .padding(.top, 4)
+                Banner(kind: .caution, title: warning)
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    private var pips: some View {
-        let kinds: [MorseGlyph.Kind] = [.dot, .dot] + Array(repeating: .dash, count: model.timing.bigCount)
-        let current = currentStep
-        let spoken = kinds.indices.map { index in
-            "\(stepLabel(index)), \(index < current ? "done" : index == current ? "now" : "not yet")"
-        }
-        return StepPips(kinds: kinds, current: current, size: .m)
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken.joined(separator: "; "))
-    }
-
-    /// What the run has found so far. No rates or readings, only the level, the breaths counted and the step.
+    /// What the run has found so far, in words. No rates or readings.
     private var learnedSoFar: some View {
         let counted = model.bigPeaks.compactMap { $0 }.count
-        let level = savedLevel.map { String(format: "%.1fσ", $0) }
-            ?? String(format: "Default %.0fσ", CrossOffOptions.defaultMinPeak)
-        return HStack(alignment: .top, spacing: 0) {
-            stat(level, "Saved level")
-            stat("\(counted)/\(model.timing.bigCount)", "Big breaths")
-            stat("\(min(currentStep + 1, totalSteps))/\(totalSteps)", "Step")
+        let found = switch counted {
+        case 0: "No big breaths found yet"
+        case 1: "1 big breath found"
+        default: "\(counted) big breaths found"
         }
-        .frame(maxWidth: .infinity)
-        .highlightCard()
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.highlightCard, style: .continuous)
-            .strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
-        .accessibilityElement(children: .combine)
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .themeType(.title)
-                .monospacedDigit()
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            Text(label)
-                .themeType(.caption)
+        return VStack(alignment: .leading, spacing: Theme.Space.s1) {
+            Text("Learned so far")
+                .themeType(.overline)
                 .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            Text(found)
+                .themeType(.callout)
+                .foregroundStyle(Theme.textPrimary)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .themeCard()
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Result
 
+    private func saved(_ result: BigBreathCalibration.Result) -> Bool {
+        result.calibrated || model.acceptedSuggestion != nil
+    }
+
+    @ViewBuilder
     private func outcome(_ result: BigBreathCalibration.Result) -> some View {
-        let saved = result.calibrated || model.acceptedSuggestion != nil
-        return VStack(spacing: 12) {
-            Image(systemName: saved ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(saved ? Theme.good : Theme.warning)
-                .accessibilityHidden(true)
-                .padding(.bottom, 8)
-            Text(model.headline)
-                .themeType(.title)
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Text(model.hint)
-                .themeType(.callout)
-                .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-            if let reason = model.failureReason {
-                Text(reason)
-                    .themeType(.footnote)
-                    .foregroundStyle(Theme.textTertiary)
-                    .multilineTextAlignment(.center)
+        if saved(result) {
+            VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                Text("Saved")
+                    .themeType(.overline)
+                    .foregroundStyle(Theme.glow)
+                Text("Your big-breath level is set.")
+                    .themeType(.voiceMedium)
+                    .foregroundStyle(Theme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("cal.headline")
+                Text(model.hint)
+                    .themeType(.callout)
+                    .foregroundStyle(Theme.textSecondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .highlightCard()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("cal.result")
+            .accessibilityValue("saved")
+        } else {
+            Banner(kind: .problem, title: model.failureReason ?? model.headline, message: model.hint)
+                .accessibilityIdentifier("cal.result")
+                .accessibilityValue("failed")
         }
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: Buttons
 
     @ViewBuilder
     private var buttons: some View {
-        if let result = model.result, streaming {
-            VStack(spacing: 12) {
-                if result.calibrated || model.acceptedSuggestion != nil {
-                    wide("Done", prominent: true, action: close)
-                    wide("Recalibrate", prominent: false) { model.retry() }
-                } else if result.suggested != nil {
-                    wide("Use anyway", prominent: true) { model.useAnyway() }
-                    wide("Retry", prominent: false) { model.retry() }
-                    wide("Cancel", prominent: false, action: close)
+        VStack(spacing: Theme.Space.s3) {
+            if !streaming {
+                Button("Start reading breaths", action: startStreaming)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!canStartStreaming)
+                    .accessibilityIdentifier("cal.startStreaming")
+                cancel
+            } else if let result = model.result {
+                if saved(result) {
+                    Button("Done", action: close)
+                        .buttonStyle(PrimaryButtonStyle())
+                        .accessibilityIdentifier("cal.done")
+                    Button("Recalibrate") { model.retry() }
+                        .buttonStyle(QuietButtonStyle())
                 } else {
-                    wide("Retry", prominent: true) { model.retry() }
-                    wide("Cancel", prominent: false, action: close)
+                    Button("Try again") { model.retry() }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .accessibilityIdentifier("cal.retry")
+                    if result.suggested != nil {
+                        Button("Use anyway") { model.useAnyway() }
+                            .buttonStyle(OutlineButtonStyle())
+                            .accessibilityIdentifier("cal.useAnyway")
+                    }
+                    Button("Cancel", action: close)
+                        .buttonStyle(QuietButtonStyle())
+                        .accessibilityIdentifier("cal.cancel")
                 }
+            } else {
+                cancel
             }
-        } else {
-            wide("Cancel", prominent: false, action: close)
         }
     }
 
-    @ViewBuilder
-    private func wide(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        if prominent {
-            Button(action: action) { Text(title) }.buttonStyle(PrimaryButtonStyle())
-        } else {
-            Button(action: action) { Text(title) }.buttonStyle(OutlineButtonStyle(height: 52))
-        }
+    private var cancel: some View {
+        Button("Cancel", action: close)
+            .buttonStyle(OutlineButtonStyle())
+            .accessibilityIdentifier("cal.cancel")
     }
 }
