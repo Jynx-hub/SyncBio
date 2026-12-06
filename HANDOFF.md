@@ -108,6 +108,9 @@
 - **Sitting still says "Water":** quiet breathing reads H·H, which is the 4th word on the Game board. By design (Help is kept off all-hold). Not changed.
 - **Back-to-back B beats are hardest:** the second breath comes with HR still up; at high noise it can peak just under threshold.
 
+## Design check (2026-12-06)
+Compared `docs/ui-polish/app/all.png` (final SwiftUI app, all 4 tabs) against the Claude Design boards `docs/ui-polish/01-04-*.png`. The app matches the boards: the paper background, the navy primary button, Literata headings with Atkinson body text, the signal chip, the Input: Band menu, the "Breaths not landing? Calibrate" link and the four-tab bar.
+
 <!-- AUTO-SNAPSHOT:BEGIN (written by .claude/hooks/precompact-snapshot.sh — do not edit by hand) -->
 ## Auto-snapshot before context refresh (2026-12-06 14:39 CST, trigger: auto)
 **Branch:** `demo` · **HEAD:** `c39856f HANDOFF: 7b-7e done, DONE`
