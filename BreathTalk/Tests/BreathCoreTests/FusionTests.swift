@@ -237,5 +237,25 @@ import Testing
         print("fused sim, 10% missed beats: plain \(plain)/5, fused \(fused)/5")
         #expect(fused >= plain)
     }
+
+    // MARK: --signal / BREATHTALK_SIGNAL
+
+    @Test func signalParsingAcceptsFusedAndTheEnvironment() throws {
+        typealias C = RespiratoryFusion.Config
+        #expect(try C.parse(signal: nil, environment: [:]) == (.auto, nil))
+        #expect(try C.parse(signal: "hr", environment: [:]) == (.fixed(.hr), nil))
+        #expect(try C.parse(signal: "fused", environment: [:]) == (.auto, C()))
+        #expect(try C.parse(signal: nil, environment: ["BREATHTALK_SIGNAL": "fused"]) == (.auto, C()))
+        #expect(try C.parse(signal: nil, environment: ["BREATHTALK_SIGNAL": "ppg"]) == (.fixed(.ppg), nil))
+        // The flag wins over the environment.
+        #expect(try C.parse(signal: "bbi", environment: ["BREATHTALK_SIGNAL": "fused"]) == (.fixed(.bbi), nil))
+        let pulseOnly = try C.parse(signal: "fused", environment: ["BREATHTALK_FUSION_CHANNELS": "pulse"]).fusion
+        #expect(pulseOnly?.channels == [.hr, .pulse])
+        #expect(throws: RespiratoryFusion.ParseError.self) { try C.parse(signal: "fusion", environment: [:]) }
+        #expect(throws: RespiratoryFusion.ParseError.self) { try C.parse(signal: nil, environment: ["BREATHTALK_SIGNAL": "x"]) }
+        #expect(throws: RespiratoryFusion.ParseError.self) {
+            try C.parse(signal: "fused", environment: ["BREATHTALK_FUSION_CHANNELS": "pulse,nope"])
+        }
+    }
 }
 

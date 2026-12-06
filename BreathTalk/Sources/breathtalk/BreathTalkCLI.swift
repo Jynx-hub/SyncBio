@@ -69,7 +69,9 @@ OPTIONS
   --feature F      Dot/dash measure for detected breaths: inhale, climb, rise or width
   --cutoff S       Dot/dash cutoff in seconds (detected breaths; with keys, the hold length)
   --signal S       Heart-rate source for detection: auto (default; beats, else the band's heart rate, else
-                   PPG beats), bbi, hr or ppg. sim and sweep simulate that stream
+                   PPG beats), bbi, hr or ppg. sim and sweep simulate that stream. fused (experimental): auto's
+                   source plus PPG pulse size, baseline and beat rate, weighted by how well each follows the
+                   breath; sim adds PPG with breathing on it. BREATHTALK_SIGNAL=S stands in when --signal isn't given
   --hr-smoothing S sim, sweep: seconds the simulated band averages its heart rate over (default 2)
   --column NAME    replay: the beat-interval column, if it isn't named *bbi* or *ibi*
   --toggle         keys: tap space to start an inhale and tap again to end it
@@ -140,9 +142,11 @@ struct BreathTalkCLI {
             let seed = UInt64(seedValue)
             let config = try engineConfig(&options)
             physiology.streams = try simulatedStreams(&options, signal: config.signal)
+            fusionSim(&physiology, config: config, options: &options)
             physiology.hrSmoothingSeconds = try hrSmoothing(&options)
             let source = try ScriptedSource(script: script, physiology: physiology, seed: seed, engine: config, speed: try speed(&options))
-            try await play(source, config: config, options: &options, saveByDefault: false)
+            let engine = try await play(source, config: config, options: &options, saveByDefault: false)
+            if let fusion = engine.pipeline.fusion { print(fusion.summary) }
         case "keys":
             let controls = options.flag("hybrid") ? HybridControlMailbox() : nil
             let source = KeyboardSource(toggle: options.flag("toggle"), hybrid: controls)
@@ -173,6 +177,7 @@ struct BreathTalkCLI {
                              ppg.beatCount, ppg.segments, ppg.coveredSeconds, ppg.spanSeconds, coverage,
                              (ppg.polarity?.rawValue ?? "undecided") as NSString))
             }
+            if let fusion = engine.pipeline.fusion { print(fusion.summary) }
         case "live":
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
@@ -240,6 +245,7 @@ struct BreathTalkCLI {
             let config = try engineConfig(&options)
             var physiology = SyntheticPhysiology.Config()
             physiology.streams = try simulatedStreams(&options, signal: config.signal)
+            fusionSim(&physiology, config: config, options: &options)
             physiology.hrSmoothingSeconds = try hrSmoothing(&options)
             try options.checkAllUsed()
             try Sweep.run(script: script, trials: max(1, trials), config: config, physiology: physiology)
@@ -426,14 +432,11 @@ struct BreathTalkCLI {
         }
         let cutoff = try options.double("cutoff")
         if let cutoff, !(cutoff.isFinite && cutoff > 0) { throw CLIError("--cutoff must be more than 0 seconds") }
-        if let name = options.string("signal") {
-            guard !timed else { throw CLIError("--signal is for heart-rate input; spacebar breaths are timed directly") }
-            if name == "auto" {
-                config.signal = .auto
-            } else {
-                guard let signal = HeartSignal(rawValue: name) else { throw CLIError("--signal is auto, bbi, hr or ppg") }
-                config.signal = .fixed(signal)
-            }
+        let signal = options.string("signal")
+        if timed {
+            if signal != nil { throw CLIError("--signal is for heart-rate input; spacebar breaths are timed directly") }
+        } else {
+            (config.signal, config.fusion) = try RespiratoryFusion.Config.parse(signal: signal, environment: ProcessInfo.processInfo.environment)
         }
         if timed {
             if let cutoff { config.timedClassifier = SymbolClassifier(feature: .width, cutoff: cutoff) }
@@ -478,6 +481,15 @@ struct BreathTalkCLI {
         case .auto, .fixed(.bbi): return [.bbi]
         case .fixed(let other): return [other]
         }
+    }
+
+    /// With the fused signal a simulated band streams PPG too (unless `--streams` says otherwise), with breathing's
+    /// marks on it.
+    static func fusionSim(_ physiology: inout SyntheticPhysiology.Config, config: BreathTalkEngine.Config, options: inout Options) {
+        guard config.fusion != nil else { return }
+        let streams = physiology.streams
+        physiology.addBreathingPPG()
+        if options.string("streams") != nil { physiology.streams = streams }
     }
 
     static func hrSmoothing(_ options: inout Options) throws -> Double {

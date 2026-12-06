@@ -206,3 +206,44 @@ extension RespiratoryFusion {
         channels[channel].map { ChannelState(correlation: $0.correlation, scale: $0.scale, quality: $0.quality) }
     }
 }
+
+extension RespiratoryFusion.Config {
+    /// Stands in for `--signal` when the flag isn't given, so a script that can't pass flags can still try the fused
+    /// signal: `BREATHTALK_SIGNAL=fused python3 .bt-replay-metric.py …`.
+    public static let signalVariable = "BREATHTALK_SIGNAL"
+    /// For ablations, which PPG channels join heart rate: a list of ppgrate, pulse, baseline (hr is always in).
+    public static let channelsVariable = "BREATHTALK_FUSION_CHANNELS"
+
+    /// The detector's source and fusion from `--signal` (or `BREATHTALK_SIGNAL`): auto, bbi, hr, ppg, or fused, which
+    /// is auto's source choice with the fused signal on top.
+    public static func parse(signal flag: String?, environment: [String: String]) throws -> (signal: SignalMode, fusion: Self?) {
+        let name = flag ?? environment[signalVariable].flatMap { $0.isEmpty ? nil : $0 }
+        guard let name, name != "auto" else { return (.auto, nil) }
+        if let signal = HeartSignal(rawValue: name) { return (.fixed(signal), nil) }
+        guard name == "fused" else {
+            let source = flag != nil ? "--signal" : signalVariable
+            throw RespiratoryFusion.ParseError(description: "\(source) is auto, bbi, hr, ppg or fused")
+        }
+        var config = Self()
+        if let list = environment[channelsVariable], !list.isEmpty {
+            let names = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            let chosen = names.map { name in RespiratoryFusion.Channel.allCases.first { $0.key == name } }
+            guard !chosen.isEmpty, chosen.allSatisfy({ $0 != nil }) else {
+                throw RespiratoryFusion.ParseError(description: "\(channelsVariable) is a list of hr, ppgrate, pulse, baseline")
+            }
+            config.channels = Set(chosen.compactMap { $0 }).union([.hr])
+        }
+        return (.auto, config)
+    }
+}
+
+extension RespiratoryFusion.Summary: CustomStringConvertible {
+    /// One line for the end of a replay or sim.
+    public var description: String {
+        let shares = RespiratoryFusion.Channel.allCases.filter { share[$0] != nil }
+            .map { String(format: "%@ %.2f", $0.rawValue, meanShare($0)) }.joined(separator: " · ")
+        let absent = points > 0 ? 100 * Double(withoutHR) / Double(points) : 0
+        return String(format: "fusion: %@ (mean share of %d points); hr absent on %.0f%% of them, carried by ppg; "
+                      + "%.1f s mean wait for slower channels", shares, points, absent, meanLag)
+    }
+}
