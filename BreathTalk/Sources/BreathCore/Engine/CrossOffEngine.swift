@@ -4,12 +4,22 @@ extension BreathTalkEngine {
     var isCrossOff: Bool { config.mode == .game && config.game.select == .crossoff }
 
     /// When the breath forming now began: the key press, or the detector's candidate (not the fall after a breath that
-    /// already counted, and not one gone late, which is more like a new heart-rate level). Cross-off only.
+    /// already counted, and not one gone late, which is more like a new heart-rate level). Cross-off only. A
+    /// rising breath can't be told small from big until it peaks, and gating the hold on the peak so far made real
+    /// breaths miss their beat (replays of 2026-12-06), so any candidate holds the beat.
     var crossOffForming: Double? {
         guard isCrossOff else { return nil }
         if let held = inhaleStartedAt { return held }
         let detector = pipeline.detector
         return detector.isLate ? nil : detector.pendingSince
+    }
+
+    /// The minimum peak in bpm while the cross-off beat runs: a peak this high still unconfirmed after
+    /// `peakConfirmSeconds` is confirmed then instead of going late (`BreathEventDetector.confirmLateAbove`). It held the
+    /// beat, and on the band a big breath's heart rate can fall back slowly; going late let the beat run on and read H.
+    var crossOffLateConfirmBpm: Double? {
+        guard isCrossOff, game.crossOff != nil, let min = config.crossOffMinPeak, let sigma = pipeline.detector.sigma else { return nil }
+        return min * sigma / crossOffPeakScale
     }
 
     /// Peaks are in σ of the warm-up's noise level; the minimum peak is judged against that σ held to

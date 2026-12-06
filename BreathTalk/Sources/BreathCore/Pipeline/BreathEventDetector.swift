@@ -81,6 +81,9 @@ public struct BreathEventDetector: Sendable {
     /// looked up from its start), so it needn't wait for the trace to fall to `splitDipRatio`. Not in `Config`: the
     /// engine switches it as a scan game starts and stops.
     public var earlyConfirm = false
+    /// A peak at least this high (bpm) still unconfirmed after `peakConfirmSeconds` is confirmed then rather than going
+    /// late. Nil: none is. Cross-off sets it to its minimum peak, as the engine switches `earlyConfirm`.
+    public var confirmLateAbove: Double?
     public private(set) var sigma: Double?
     /// The σ this run's own settle measured, before any prior's clamp; nil until the settle ends.
     public private(set) var measuredSigma: Double?
@@ -275,8 +278,10 @@ public struct BreathEventDetector: Sendable {
         guard let peak = segmentPeak, peak.value >= high else { return [] }
         let early = earlyConfirm && point.time - peak.time <= config.earlyConfirmSeconds
             && point.value < config.earlyConfirmRatio * peak.value
-        guard early || point.value < config.splitDipRatio * peak.value else {
-            if point.time - peak.time > config.peakConfirmSeconds { segmentLate = true }
+        let overdue = point.time - peak.time > config.peakConfirmSeconds
+        let bigOverdue = overdue && confirmLateAbove.map { peak.value >= $0 } ?? false
+        guard early || bigOverdue || point.value < config.splitDipRatio * peak.value else {
+            if overdue { segmentLate = true }
             return []
         }
         reportedPeak = peak.value

@@ -270,6 +270,7 @@ public final class BreathTalkEngine {
             let source = pipeline.activeSignal
             let wasSettling = pipeline.detector.sigma == nil
             pipeline.setEarlyConfirm(confirmsScanEarly)
+            pipeline.setLateConfirm(crossOffLateConfirmBpm)
             let breaths = pipeline.ingest(sample)
             if let active = pipeline.activeSignal, active != source {
                 decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
