@@ -37,6 +37,8 @@ final class GameModel {
     @ObservationIgnored var buzzBand: () -> Void = {}
     /// Lights and pulses the band once it has settled, to say "start" (set by the Bridge).
     @ObservationIgnored var cueBandStart: () -> Void = {}
+    /// Sends a reply-round breath to the Mac, which passes it to the reply server (set by the Bridge).
+    @ObservationIgnored var sendToMac: (BridgeMessage) -> Void = { _ in }
 
     // What the screen shows, copied from the engine after every event.
     private(set) var choices: [WaveChoice] = []
@@ -59,6 +61,12 @@ final class GameModel {
     private(set) var bandSamples = 0
     /// When the band settled and the start was cued, so the screen can flash it too.
     private(set) var cuedAt: Date?
+    /// The lines are replies from the reply server (Ryan's AI, through `breathtalk live`), not vocabulary words.
+    private(set) var isReplyRound = false
+    /// What the caregiver said, when the replies came from it.
+    private(set) var replyTo: String?
+    /// The reply the ball reached, waiting for a short breath to say it or a long one to cancel.
+    private(set) var previewed: Int?
 
     @ObservationIgnored private var engine: BreathTalkEngine
     @ObservationIgnored private var session = LiveSession()
@@ -70,6 +78,13 @@ final class GameModel {
     @ObservationIgnored private let speechSession = SpeechSession()
     #endif
     @ObservationIgnored private let store = JSONVocabularyStore(url: JSONVocabularyStore.defaultURL())
+    /// A reply menu from the Mac, shown once no word is part-way.
+    @ObservationIgnored private var waitingReply: ReplyState?
+    /// The reply round's confirm rule: only a reply the server previewed can be said.
+    @ObservationIgnored private var context: ContextSession?
+    /// The breath last sent to the reply server, until its answer comes back.
+    @ObservationIgnored private var sentBreath: (symbol: String, reliable: Bool)?
+    @ObservationIgnored private var lastBandSample: Double?
 
     init() {
         started = clock.now
@@ -98,6 +113,10 @@ final class GameModel {
     func restart() {
         // Learn from the sentence in progress before it's dropped (a sentence said twice becomes a phrase).
         engine.composer.endSentence()
+        // The reply server still holds any breaths of a reply round; a new game can't pick up where it stood.
+        waitingReply = nil
+        context = nil
+        sentBreath = nil
         engine = Self.makeEngine(input: input, challenge: challenge, eightWords: eightWords, store: store)
         session = LiveSession()
         heldSince = nil
@@ -118,6 +137,7 @@ final class GameModel {
     func band(_ message: BridgeMessage) {
         guard input == .band else { return }
         bandSamples += 1
+        lastBandSample = now
         for event in session.receive(message, at: now) { handle(event) }
     }
 
@@ -141,8 +161,106 @@ final class GameModel {
         handle(.activity(false, at: now))
     }
 
+    // MARK: Replies
+
+    /// The reply server's state, relayed by the Mac: a new menu, the answer to a breath, or the menu closing.
+    func reply(_ state: ReplyState) {
+        guard !challenge, let id = state.menu_id else { return }
+        if engine.game.replyMenu == id, var session = context {
+            let sent = sentBreath ?? ("", false)
+            if !Self.pollEvents.contains(state.event) { sentBreath = nil }
+            let outcome = session.receive(state, symbol: sent.symbol, reliable: sent.reliable)
+            context = session
+            switch outcome {
+            case .speak(let text):
+                let said = engine.resolveReply(.confirmed(text))
+                endReplies(said.isEmpty ? engine.resolveReply(.ended) : said)
+            case .end:
+                endReplies(engine.resolveReply(.ended))
+                message = "Replies closed"
+            case .preview(let text):
+                // The server and the ball must agree on the reply, or nothing can be said.
+                if previewedText != text {
+                    endReplies(engine.resolveReply(.ended))
+                    message = "Replies closed (the Mac read the breaths differently)"
+                }
+            case .pending:
+                guard Self.restartEvents.contains(state.event) else { break }
+                apply(engine.resolveReply(.restart))
+                message = Self.restartMessage(state.event)
+            }
+        } else if engine.game.replyMenu == nil, ContextSession(state: state) != nil {
+            waitingReply = state
+            handle(.tick(now))
+        } else if waitingReply?.menu_id == id, !state.isOpen {
+            waitingReply = nil
+        }
+    }
+
+    /// The Mac went away, and the reply server with it: the reply round can't be confirmed.
+    func linkLost() {
+        waitingReply = nil
+        guard engine.game.replyMenu != nil else { return }
+        endReplies(engine.resolveReply(.ended))
+        message = "Lost the Mac: back to words"
+    }
+
+    /// States the Mac sends when it polls, not in answer to a breath.
+    private static let pollEvents: Set<String> = ["state", "selection_expired", "menu_expired"]
+    /// The server dropped the breaths so far; the ball goes back to the start of the same replies.
+    private static let restartEvents: Set<String> = ["selection_expired", "rejected", "uncertain_input", "poor_signal",
+                                                     "unassigned_code"]
+
+    private static func restartMessage(_ event: String) -> String {
+        switch event {
+        case "rejected": "Cancelled: pick a reply again"
+        case "uncertain_input": "Unsure breath: go clearly short or long, from the start"
+        case "poor_signal": "Weak band signal: start the reply again"
+        case "selection_expired": "Too long between breaths: start the reply again"
+        default: "Start the reply again"
+        }
+    }
+
+    private var previewedText: String? { engine.game.previewed.map { engine.game.choices[$0].text } }
+
+    private func endReplies(_ outputs: [EngineOutput]) {
+        context = nil
+        sentBreath = nil
+        apply(outputs)
+    }
+
+    /// A waiting reply menu becomes the round once no word is part-way and no breath is forming.
+    private func dealWaitingReply() {
+        guard let state = waitingReply, engine.game.breaths.isEmpty, engine.game.replyMenu == nil, !engine.isPending,
+              !engine.isSettling else { return }
+        let outputs = engine.dealReplies(state)
+        waitingReply = nil
+        guard !outputs.isEmpty else { return }
+        context = ContextSession(state: state)
+        sentBreath = nil
+        apply(outputs)
+    }
+
+    /// Passes a reply-round breath to the Mac, for the reply server.
+    private func sendReplyBreath(_ symbol: Symbol) {
+        guard let id = engine.game.replyMenu else { return }
+        // The band has to be streaming for its breaths to be trusted; the hold button always is.
+        let signalOK = input == .hold || lastBandSample.map { now - $0 < 3 } == true
+        let kind = String(symbol.kind.rawValue)
+        sentBreath = (kind, !symbol.uncertain && signalOK)
+        sendToMac(.replySymbol(menuID: id, eventID: UUID().uuidString, symbol: kind, uncertain: symbol.uncertain,
+                               signalOK: signalOK))
+    }
+
+    // MARK: Engine
+
     private func handle(_ event: SourceEvent) {
-        for output in engine.handle(event) {
+        apply(engine.handle(event))
+        dealWaitingReply()
+    }
+
+    private func apply(_ outputs: [EngineOutput]) {
+        for output in outputs {
             switch output {
             case .effect(.speak(let text)): speak(text)
             case .effect(.buzz): buzzBand()
@@ -151,11 +269,19 @@ final class GameModel {
                 cuedAt = Date()
                 message = "Go: breathe the line of the word you want"
             case .game(let event):
-                if case .round = event {
+                switch event {
+                case .round:
                     roundSerial += 1
                     eliminatedAt = [:]
+                case .step(let symbol, _) where engine.game.replyMenu != nil:
+                    sendReplyBreath(symbol)
+                case .replyBreath(let symbol):
+                    // One answer to the preview: later breaths wait for it.
+                    if sentBreath == nil { sendReplyBreath(symbol) }
+                default:
+                    break
                 }
-                if let text = Self.describe(event) { message = text }
+                if let text = Self.describe(event, replyRound: engine.game.replyMenu != nil) { message = text }
             case .signalChanged(let signal): message = "Reading breaths from \(signal.rawValue)"
             case .symbol, .decoded: break
             }
@@ -175,6 +301,9 @@ final class GameModel {
             remaining = live
         }
         target = game.target
+        isReplyRound = game.replyMenu != nil
+        replyTo = game.replyTranscript
+        previewed = game.previewed
         ball = engine.ball
         said = engine.composer.sentence
         score = game.score
@@ -194,9 +323,10 @@ final class GameModel {
         }
     }
 
-    private static func describe(_ event: GameEvent) -> String? {
+    private static func describe(_ event: GameEvent, replyRound: Bool) -> String? {
         switch event {
         case .round(_, let page, _):
+            if replyRound { return "Replies: breathe the line of yours" }
             return page > 0 ? "New words" : nil
         case .step(let symbol, let remaining):
             let kind = symbol.kind == .dot ? "Short breath" : "Long breath"
@@ -207,6 +337,10 @@ final class GameModel {
             return "No next breath: back to the start"
         case .idle:
             return "Sentence over"
+        case .preview(let choice):
+            return "“\(choice.text)”: short breath says it, long breath cancels"
+        case .replyBreath:
+            return "Checking with the Mac…"
         }
     }
 

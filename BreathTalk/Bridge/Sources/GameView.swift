@@ -38,6 +38,7 @@ struct GameView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Word Waves").font(.title2.bold())
+                if game.isReplyRound { replyTag }
                 Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -47,6 +48,19 @@ struct GameView: View {
             ring
         }
     }
+
+    /// The lines are replies to what the caregiver said (Ryan's AI, through the Mac), not vocabulary words.
+    private var replyTag: some View {
+        Text(game.replyTo.map { "Reply to “\($0)”" } ?? "Replies")
+            .font(.footnote.weight(.semibold))
+            .lineLimit(2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Self.replyTint.opacity(0.22)))
+            .foregroundStyle(Self.replyTint)
+    }
+
+    static let replyTint = Color(red: 0.36, green: 0.86, blue: 0.62)
 
     /// Counts down to the next words, the ball going back, or the end of the band's settling.
     private var ring: some View {
@@ -82,6 +96,12 @@ struct GameView: View {
                         : game.eliminatedAt[i].map { min(1, max(0, timeline.date.timeIntervalSince($0) / 0.4)) } ?? 1
                     let color = Self.palette[i % Self.palette.count]
                     let path = layout.path(for: choice.pattern, lane: i)
+                    // The reply the ball reached glows until a short breath says it or a long one cancels it.
+                    let isPreview = i == game.previewed
+                    if isPreview {
+                        context.stroke(path, with: .color(color.opacity(0.45)),
+                                       style: StrokeStyle(lineWidth: 18, lineCap: .round, lineJoin: .round))
+                    }
                     if out < 1 {
                         context.stroke(path, with: .color(color.opacity(0.22 * (1 - out))),
                                        style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
@@ -89,8 +109,8 @@ struct GameView: View {
                     context.stroke(path, with: .color(color.opacity(1 - 0.86 * out)),
                                    style: StrokeStyle(lineWidth: 3.5 - 1.5 * out, lineCap: .round, lineJoin: .round))
                     let isTarget = i == game.target
-                    let label = Text((isTarget ? "◎ " : "") + choice.text)
-                        .font(.system(size: labelSize, weight: isTarget ? .heavy : .semibold))
+                    let label = Text((isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text)
+                        .font(.system(size: labelSize, weight: isTarget || isPreview ? .heavy : .semibold))
                         .foregroundStyle(color.opacity(1 - 0.7 * out))
                     context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
                 }
@@ -118,6 +138,10 @@ struct GameView: View {
             RoundedRectangle(cornerRadius: 22)
                 .fill(LinearGradient(colors: [Color(red: 0.17, green: 0.21, blue: 0.34), Color(red: 0.09, green: 0.11, blue: 0.20)],
                                      startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(Self.replyTint.opacity(game.isReplyRound ? 0.7 : 0), lineWidth: 2)
         )
         .clipShape(RoundedRectangle(cornerRadius: 22))
     }

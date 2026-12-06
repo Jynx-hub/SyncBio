@@ -102,6 +102,7 @@ final class BridgeModel {
         buzzIntensity = defaults.object(forKey: "buzzIntensity") as? Int ?? 50
         game.buzzBand = { [weak self] in self?.buzz() }
         game.cueBandStart = { [weak self] in self?.cueStart() }
+        game.sendToMac = { [weak self] in self?.link?.send($0) }
     }
 
     /// Every scene-phase change. Each is sent to the Mac as an event, so `breathtalk inspect` can line gaps up with it.
@@ -183,6 +184,8 @@ final class BridgeModel {
             emergency = ""
             screen = nil
             countdownFrom = nil
+            // No relay, so no reply server: a reply round can't be confirmed.
+            game.linkLost()
             if signingIn {
                 signingIn = false
                 wantsToken = true
@@ -208,6 +211,8 @@ final class BridgeModel {
                     countdownFrom = state.speaksIn
                 }
                 screen = state
+            case .reply(let state):
+                game.reply(state)
             case .refused(let reason):
                 // Stop retrying with the same code; editing it (or tapping Reconnect) starts again.
                 link?.stop()
