@@ -133,7 +133,7 @@ struct BridgeView: View {
     // MARK: Next step
 
     enum NextStep: Equatable {
-        case linkMac, signIn, pair, stream, calibrate
+        case linkMac, signIn, pair, stream, calibrate, talk
 
         var title: String {
             switch self {
@@ -142,22 +142,26 @@ struct BridgeView: View {
             case .pair: "Pair the band"
             case .stream: "Start reading breaths"
             case .calibrate: "Start calibration"
+            case .talk: "Start talking"
             }
         }
     }
 
     /// Pure: the one thing to do next, in the order setup needs it.
-    static func nextStep(macConnected: Bool, signedIn: Bool, connected: Bool, streaming: Bool) -> NextStep {
+    static func nextStep(macConnected: Bool, signedIn: Bool, connected: Bool, streaming: Bool,
+                         calibrated: Bool = false) -> NextStep {
         if !connected {
             if signedIn { return .pair }
             return macConnected ? .signIn : .linkMac
         }
-        return streaming ? .calibrate : .stream
+        guard streaming else { return .stream }
+        return calibrated ? .talk : .calibrate
     }
 
     private var nextStepButton: some View {
         let step = Self.nextStep(macConnected: model.macConnected, signedIn: model.signedIn,
-                                 connected: model.connected, streaming: model.streaming)
+                                 connected: model.connected, streaming: model.streaming,
+                                 calibrated: model.game.calibratedMinPeak != nil)
         return Button {
             switch step {
             case .linkMac:
@@ -173,6 +177,8 @@ struct BridgeView: View {
             case .calibrate:
                 model.game.beginCalibration()
                 tab = "calibrate"
+            case .talk:
+                tab = "game"
             }
         } label: {
             Text(step == .signIn && model.signingIn ? "Signing in through the Mac…" : step.title)

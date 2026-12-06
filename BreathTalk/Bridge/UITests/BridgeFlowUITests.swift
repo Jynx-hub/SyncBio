@@ -54,8 +54,10 @@ final class BridgeFlowUITests: XCTestCase {
         // The streaming row turns done once the band has settled.
         let next = app.buttons["bridge.nextStep"]
         XCTAssertTrue(next.waitForExistence(timeout: 10))
-        XCTAssertTrue(wait(timeout: 60) { next.label.localizedCaseInsensitiveContains("calibrat") },
-                      "next step never became calibration: \(next.label)")
+        // Calibration next, or straight to talking when a level is already saved from an earlier session.
+        XCTAssertTrue(wait(timeout: 60) {
+            next.label.localizedCaseInsensitiveContains("calibrat") || next.label.localizedCaseInsensitiveContains("talking")
+        }, "next step never reached calibration or talking: \(next.label)")
         shot("bridge")
         record("bridge", "ready: \(next.label)")
     }
