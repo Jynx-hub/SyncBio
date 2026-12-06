@@ -111,11 +111,15 @@ public struct UserProfile: Codable, Sendable, Equatable {
     public var name: String
     public var updated: Date
     public var entries: [ProfileKind: Entry]
+    /// The calibrated cross-off minimum peak (σ) from `breathtalk calibrate`. Top level, not in `Entry`: a profile made
+    /// only by calibration has no σ entry. Nil until calibrated.
+    public var crossOffMinPeak: Double?
 
-    public init(name: String, updated: Date = Date(), entries: [ProfileKind: Entry] = [:]) {
+    public init(name: String, updated: Date = Date(), entries: [ProfileKind: Entry] = [:], crossOffMinPeak: Double? = nil) {
         self.name = name
         self.updated = updated
         self.entries = entries
+        self.crossOffMinPeak = crossOffMinPeak
     }
 
     /// The kind a run on `signal` starts from: the band's heart rate when fixed to it, beats otherwise.
@@ -156,8 +160,17 @@ public struct UserProfile: Codable, Sendable, Equatable {
                        breathPeakBpm: entry.breathPeakBpm)
     }
 
+    /// Sets cross-off's minimum peak to the calibrated one, unless `explicit` (--min-peak was given) or `config` isn't
+    /// the cross-off game. Returns what it set, nil when it left `config` alone.
+    @discardableResult
+    public func applyCrossOffMinPeak(to config: inout BreathTalkEngine.Config, explicit: Bool) -> Double? {
+        guard !explicit, config.mode == .game, config.game.select == .crossoff, let crossOffMinPeak else { return nil }
+        config.crossOffMinPeak = crossOffMinPeak
+        return crossOffMinPeak
+    }
+
     // Entries keyed by kind name, so the file reads `"beats": {…}` rather than an array of pairs.
-    private enum CodingKeys: String, CodingKey { case version, name, updated, entries }
+    private enum CodingKeys: String, CodingKey { case version, name, updated, entries, crossOffMinPeak }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -166,6 +179,7 @@ public struct UserProfile: Codable, Sendable, Equatable {
         updated = try c.decode(Date.self, forKey: .updated)
         let raw = try c.decode([String: Entry].self, forKey: .entries)
         entries = Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in ProfileKind(rawValue: key).map { ($0, value) } })
+        crossOffMinPeak = try c.decodeIfPresent(Double.self, forKey: .crossOffMinPeak)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -174,5 +188,6 @@ public struct UserProfile: Codable, Sendable, Equatable {
         try c.encode(name, forKey: .name)
         try c.encode(updated, forKey: .updated)
         try c.encode(Dictionary(uniqueKeysWithValues: entries.map { ($0.key.rawValue, $0.value) }), forKey: .entries)
+        try c.encodeIfPresent(crossOffMinPeak, forKey: .crossOffMinPeak)
     }
 }

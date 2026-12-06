@@ -23,6 +23,7 @@ USAGE
                               the breath (live's link options; --speak says the cues)
   breathtalk pace-report <file>  Score a recorded pace run again (--csv FILE writes every signal, for plotting)
   breathtalk profile [list|show N|reset N|learn N <file>]  Saved per-person profiles (see PROFILES)
+  breathtalk calibrate --profile N [<file>]  Find N's big-breath level for cross-off (--min-peak); live, or a recording
   breathtalk word-cost         Breaths and picks per word on sample sentences, ranking before vs after context
                               (--passes N, default 2; local only)
 
@@ -52,6 +53,7 @@ WAVE GAME (--game with sim, keys, replay, live, fake-bridge)
   --beat S         crossoff: seconds per beat (default 6 on beats, 7 on --signal hr, 3 on keys)
   --min-peak SIGMA crossoff: only breaths peaking at this many σ or more count (default \(CrossOffOptions.defaultMinPeak) on the band; 0 = every
                    breath). Smaller ones are ignored, so normal breathing reads as a hold; a big one starts the game
+                   With --profile, a level saved by `breathtalk calibrate` is used unless --min-peak is given
   --inhale-exhale  crossoff, EXPERIMENTAL: beats read inhale (I) or exhale (E), guessed from heart rate; a beat with
                    neither repeats
   Enter            One deep breath starts the game; Enter (Return) does the same without one, like the phone's Go
@@ -79,6 +81,10 @@ PROFILES (--profile with live, sim, replay, demo, accuracy; --game too)
   --no-save-profile    live, accuracy live: read the profile but don't update it
   --profile-dir DIR    Where profiles live (default ~/Library/Application Support/BreathTalk/profiles)
   profile learn N FILE Build or update N from a recording's warm-up (replayed silently, no prior)
+  calibrate --profile N [FILE]  Settle, 20 s of normal breathing, then 3 big breaths; saves N's cross-off
+                       big-breath level (3–10σ) or keeps 6σ and says why. Live by default, or replays a recorded
+                       session; uses the phone's band detection (PPG, 4 bpm cap, weak coverage 0.3) unless --signal,
+                       --threshold-cap or --weak-coverage say otherwise
 
 SCRIPTS (sim, sweep)
   Letters spell, a space is a word gap, {ACCEPT} {NEXT} {SPEAK} {UNDO} {SOS} send those codes,
@@ -300,6 +306,8 @@ struct BreathTalkCLI {
             try await PaceCommand.live(&options)
         case "profile":
             try await ProfileCommand.run(&options)
+        case "calibrate":
+            try await CalibrateCommand.run(&options)
         case "pace-report":
             guard let path = options.positional.first else { throw CLIError("pace-report needs a recorded pace run (.ndjson)") }
             let csv = options.string("csv")
@@ -320,7 +328,8 @@ struct BreathTalkCLI {
                      hybrid: HybridController? = nil, go: GoMailbox? = nil) async throws -> BreathTalkEngine {
         var config = config
         let profile = try ProfileRun(&options, saveByDefault: saveByDefault, timed: source is KeyboardSource)
-        let profileLine = profile?.apply(to: &config, keepCutoff: options.string("cutoff") != nil)
+        let profileLine = profile?.apply(to: &config, keepCutoff: options.string("cutoff") != nil,
+                                          keepMinPeak: options.string("min-peak") != nil)
         if hybrid != nil && config.mode != .morse {
             throw CLIError("--hybrid and --game are separate modes; run either one")
         }
