@@ -32,6 +32,10 @@ enum LiveCommands {
     static func liveSource(_ options: inout Options) throws -> LiveSource {
         var config = LiveSource.Config()
         config.server.port = try port(&options)
+        // The server reuses its endpoint, so a run still going would share the port silently: refuse instead.
+        if config.server.port != 0, let holder = PortCheck.holder(of: config.server.port) {
+            throw CLIError(PortCheck.inUseMessage(port: config.server.port, holder: holder))
+        }
         config.server.loopbackOnly = options.flag("local")
         config.linkCode = try linkCode(&options)
         let recordDirectory = options.string("record-dir") ?? "sessions"
