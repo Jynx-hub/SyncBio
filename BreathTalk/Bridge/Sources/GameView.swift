@@ -41,12 +41,10 @@ struct GameView: View {
             board
                 .frame(minHeight: 240, maxHeight: .infinity)
                 .overlay { if game.confirmScan { ConfirmScan(game: game) } }
-                // The start guide still draws its own dark panel, so it keeps the dark scheme it was made for.
-                .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming).environment(\.colorScheme, .dark) }
+                // The start guide holds Go (and Calibrate) itself; it shows exactly while the game waits to start.
+                .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming) }
             said
             if game.challenge { scoreRow }
-            if game.waitingForStart { goButton }
-            if game.waitingForStart && game.isCrossOff && game.input == .band { calibrateButton }
             inputArea
         }
         .padding(.horizontal, Theme.Space.screenH)
@@ -261,21 +259,6 @@ struct GameView: View {
         }
     }
 
-
-    /// Opens the big-breath calibration sheet (cross-off on the band, before the start).
-    private var calibrateButton: some View {
-        Button { game.beginCalibration() } label: {
-            Text(game.calibratedMinPeak.map { String(format: "Recalibrate (%.1fσ)", $0) } ?? "Calibrate big breath")
-        }
-        .buttonStyle(OutlineButtonStyle(height: 52))
-    }
-
-    /// Starts the game (or the reply round on screen) without a deep breath. The band keeps settling behind it.
-    private var goButton: some View {
-        Button { game.go() } label: { Text("Go") }
-            .buttonStyle(PrimaryButtonStyle())
-    }
-
     @ViewBuilder
     private var inputArea: some View {
         switch game.input {
@@ -329,9 +312,10 @@ struct GameView: View {
     }
 }
 
-/// Covers the word card until the game starts, and walks through the start: a circle to breathe along with (in for 4 s,
-/// out for 6 s) until a breath begins, a ring that fills as that breath gets deep enough, then "breathe out", and a
-/// check once the deep breath counts. The words stay visible, dimmed, behind it.
+/// Covers the word card until the game starts (frame 02), and walks through the start: a circle to breathe along with
+/// (in for 4 s, out for 6 s) until a breath begins, a ring that fills as that breath gets deep enough, then "breathe
+/// out", and a check once the deep breath counts. The words stay visible, dimmed, behind it. Go (and Calibrate) live
+/// here, since the guide shows exactly while the game waits to start.
 private struct StartGuide: View {
     var game: GameModel
     /// The band is streaming (always true on the hold button).
@@ -339,9 +323,6 @@ private struct StartGuide: View {
 
     /// How long the check stays up after the start.
     private static let successSeconds = 2.5
-    private static let inhaleSeconds = 4.0
-    private static let exhaleSeconds = 6.0
-    private static let deepTint = Color(red: 0.36, green: 0.86, blue: 0.62)
 
     private enum Step: Int { case breatheIn = 1, breatheOut, started }
 
@@ -360,7 +341,9 @@ private struct StartGuide: View {
     }
 
     private var panel: some View {
-        RoundedRectangle(cornerRadius: 22).fill(Color(red: 0.05, green: 0.07, blue: 0.13).opacity(0.84))
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.overlay, style: .continuous)
+        return shape.fill(Theme.paper.opacity(0.88))
+            .overlay(shape.strokeBorder(Theme.ink, lineWidth: Theme.Stroke.overlayBorder))
     }
 
     // MARK: Waiting
@@ -368,62 +351,58 @@ private struct StartGuide: View {
     private func guide(at date: Date) -> some View {
         let depth = game.startDepth ?? 0
         let forming = depth > 0.08
-        let paced = pacedPhase(at: date)
+        let paced = PacedBreath.phase(at: date)
         let step: Step = depth >= 1 ? .breatheOut : .breatheIn
         // The circle follows the breath once one starts, and the paced guide until then.
-        let scale = forming ? 0.5 + 0.5 * depth : paced.scale
+        let scale = forming ? 0.5 + 0.5 * depth : 0.5 + 0.5 * paced.eased
         let missed = game.missedStartAt.map { date.timeIntervalSince($0) < 3 } == true
-        return VStack(spacing: 12) {
-            Text(game.isReplyRound ? "Replies are ready" : "Get ready to start")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-            ZStack {
-                Circle().stroke(.white.opacity(0.12), lineWidth: 8)
-                Circle()
-                    .trim(from: 0, to: depth)
-                    .stroke(depth >= 1 ? Self.deepTint : .orange, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Circle()
-                    .fill(RadialGradient(colors: [Self.deepTint.opacity(0.55), Self.deepTint.opacity(0.15)],
-                                         center: .center, startRadius: 0, endRadius: 60))
-                    .scaleEffect(scale)
-                    .padding(14)
-                Text(centerWord(depth: depth, forming: forming, paced: paced))
-                    .font(.title3.bold())
-            }
-            .frame(width: 128, height: 128)
-            Text(headline(depth: depth, forming: forming, missed: missed, paced: paced))
-                .font(.title3.weight(.semibold))
+        let headline = headline(depth: depth, forming: forming, missed: missed, paced: paced)
+        return VStack(spacing: 10) {
+            SectionLabel(game.isReplyRound ? "Replies are ready" : "Get ready to start")
+            Text(headline)
+                .font(Theme.Font.headline)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
+                .lineLimit(game.signalWarning != nil ? 3 : 2)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            PacedCircle(scale: scale, word: centerWord(depth: depth, forming: forming, paced: paced),
+                        arc: depth, heavy: forming)
+                .layoutPriority(-1)
             Text(hint)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(Theme.Font.status)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.85)
             steps(current: step)
+            goButton
+            if game.isCrossOff && game.input == .band { calibrateButton }
         }
-        .padding(18)
+        .padding(Theme.Space.cardInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(panel)
+        // The idle pace alternates every few seconds; only the real changes are worth announcing.
+        .onChange(of: announced(headline, depth: depth, forming: forming, missed: missed)) { _, text in
+            if let text { AccessibilityNotification.Announcement(text).post() }
+        }
     }
 
-    /// The paced guide's place in its in-out cycle: whether it's the inhale, and how full the circle is.
-    private func pacedPhase(at date: Date) -> (inhaling: Bool, scale: Double) {
-        let cycle = Self.inhaleSeconds + Self.exhaleSeconds
-        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
-        let inhaling = t < Self.inhaleSeconds
-        let progress = inhaling ? t / Self.inhaleSeconds : 1 - (t - Self.inhaleSeconds) / Self.exhaleSeconds
-        // Eased, so the circle slows at the top and bottom of the breath like the lungs do.
-        return (inhaling, 0.5 + 0.5 * (1 - cos(.pi * progress)) / 2)
+    /// The headline to read out, or nil while it only follows the idle pace (`Breathe in slowly…` / `…and all the way
+    /// out`).
+    private func announced(_ headline: String, depth: Double, forming: Bool, missed: Bool) -> String? {
+        let paced = streaming && game.signalWarning == nil && !game.settling && depth < 1 && !forming && !missed
+        return paced ? nil : headline
     }
 
-    private func centerWord(depth: Double, forming: Bool, paced: (inhaling: Bool, scale: Double)) -> String {
+    private func centerWord(depth: Double, forming: Bool, paced: (inhaling: Bool, eased: Double)) -> String {
         if game.settling || !streaming { return "…" }
         if depth >= 1 { return "Out" }
         if forming { return "\(Int((depth * 100).rounded()))%" }
         return paced.inhaling ? "In" : "Out"
     }
 
-    private func headline(depth: Double, forming: Bool, missed: Bool, paced: (inhaling: Bool, scale: Double)) -> String {
+    private func headline(depth: Double, forming: Bool, missed: Bool, paced: (inhaling: Bool, eased: Double)) -> String {
         if !streaming { return "Start streaming the band below" }
         if let warning = game.signalWarning { return warning }
         if game.settling {
@@ -445,7 +424,8 @@ private struct StartGuide: View {
         case .band:
             if game.settling, let left = game.countdown?.seconds {
                 let start = game.isCrossOff ? "one big breath starts the game" : "one long, deep breath starts the game"
-                return "About \(Int(left.rounded(.up))) s more, then \(start). \(go)"
+                // Never "0 s more", and no flicker in the last second.
+                return "About \(max(1, Int(left.rounded(.up)))) s more, then \(start). \(go)"
             }
             return game.isCrossOff
                 ? "One big breath, much bigger than a normal one, starts the game. \(go)"
@@ -454,23 +434,37 @@ private struct StartGuide: View {
     }
 
     private func steps(current: Step) -> some View {
-        HStack(spacing: 14) {
-            stepLabel("Breathe in deep", step: .breatheIn, current: current)
-            stepLabel("Breathe out", step: .breatheOut, current: current)
-            stepLabel("Start", step: .started, current: current)
+        HStack(spacing: 4) {
+            stepTick("Breathe in deep", step: .breatheIn, current: current)
+            arrow
+            stepTick("Breathe out", step: .breatheOut, current: current)
+            arrow
+            stepTick("Start", step: .started, current: current)
         }
-        .font(.caption.weight(.semibold))
     }
 
-    private func stepLabel(_ text: String, step: Step, current: Step) -> some View {
+    private var arrow: some View {
+        Text("→").font(Theme.Font.caption).foregroundStyle(Theme.inkMuted).accessibilityHidden(true)
+    }
+
+    private func stepTick(_ text: String, step: Step, current: Step) -> some View {
         // Once started, every step is ticked, the last one included.
         let done = step.rawValue < current.rawValue || current == .started
-        let active = step == current
-        return HStack(spacing: 4) {
-            Image(systemName: done ? "checkmark.circle.fill" : active ? "\(step.rawValue).circle.fill" : "\(step.rawValue).circle")
-            Text(text)
+        return StepTick(text: text, state: done ? .done : step == current ? .active : .pending, number: step.rawValue)
+    }
+
+    /// Starts the game (or the reply round on screen) without a deep breath. The band keeps settling behind it.
+    private var goButton: some View {
+        Button { game.go() } label: { Text("Go") }
+            .buttonStyle(PrimaryButtonStyle())
+    }
+
+    /// Opens the big-breath calibration sheet (cross-off on the band, before the start).
+    private var calibrateButton: some View {
+        Button { game.beginCalibration() } label: {
+            Text(game.calibratedMinPeak.map { String(format: "Recalibrate (%.1fσ)", $0) } ?? "Calibrate big breath")
         }
-        .foregroundStyle(done ? Self.deepTint : active ? .white : .secondary)
+        .buttonStyle(OutlineButtonStyle(height: 52))
     }
 
     // MARK: Started
@@ -479,20 +473,22 @@ private struct StartGuide: View {
         VStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 72))
-                .foregroundStyle(Self.deepTint)
+                .foregroundStyle(Theme.ink)
+                .accessibilityHidden(true)
             Text(game.startedByBreath ? "You did it!" : "Started")
-                .font(.largeTitle.bold())
+                .font(Theme.Font.screenTitle)
+                .foregroundStyle(Theme.ink)
             Text(game.settling ? "Breaths count once the band settles"
                  : game.isCrossOff ? "Now breathe or hold on each beat"
                  : game.select == .scan ? "Now breathe once when your \(game.isReplyRound ? "reply" : "word") lights up"
                  : game.isReplyRound ? "Now breathe the line of your reply" : "Now breathe the line of the word you want")
-                .font(.headline)
-                .foregroundStyle(.secondary)
+                .font(Theme.Font.status)
+                .foregroundStyle(Theme.inkMuted)
                 .multilineTextAlignment(.center)
             steps(current: .started)
                 .opacity(game.startedByBreath ? 1 : 0)
         }
-        .padding(18)
+        .padding(Theme.Space.cardInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(panel)
         .allowsHitTesting(false)

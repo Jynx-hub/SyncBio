@@ -260,9 +260,11 @@ struct OutlineButtonStyle: ButtonStyle {
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+            // A destructive button (Forget calibration) keeps the outline but reads red, like the system's own.
+            let text = configuration.role == .destructive ? Color.red : Theme.ink
             configuration.label
                 .font(Theme.Font.button)
-                .foregroundStyle(Theme.ink.opacity(isEnabled ? 1 : 0.4))
+                .foregroundStyle(text.opacity(isEnabled ? 1 : 0.4))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 10)
@@ -393,6 +395,115 @@ struct BeatCell: View {
         case .judged: shape.strokeBorder(Theme.hairline, lineWidth: Theme.Stroke.hairline)
         case .future: shape.strokeBorder(Theme.line, lineWidth: Theme.Stroke.hairline)
         }
+    }
+}
+
+// MARK: - Paced breathing
+
+/// The calm guide cycle shared by the start overlay and the calibration run: in for 4 s, out for 6 s.
+enum PacedBreath {
+    static let inhaleSeconds = 4.0
+    static let exhaleSeconds = 6.0
+
+    /// Where `date` falls in the cycle: whether it's the inhale, and how full the breath is (0…1), eased so it slows
+    /// at the top and bottom like the lungs do.
+    static func phase(at date: Date) -> (inhaling: Bool, eased: Double) {
+        let cycle = inhaleSeconds + exhaleSeconds
+        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+        let inhaling = t < inhaleSeconds
+        let progress = inhaling ? t / inhaleSeconds : 1 - (t - inhaleSeconds) / exhaleSeconds
+        return (inhaling, (1 - cos(.pi * progress)) / 2)
+    }
+}
+
+/// The breathe-along circle: a dashed outer ring, an inner disc that grows from half size (`scale` 0.5…1) and a center
+/// word. `arc` (0…1) draws in ink over the ring; `heavy` thickens the disc's outline while a breath forms. With Reduce
+/// Motion the disc stays full size and fills from the bottom instead. Shrinks to fit when space is tight.
+struct PacedCircle: View {
+    let scale: Double
+    let word: String
+    var arc: Double = 0
+    var heavy = false
+    var size: CGFloat = Theme.Size.pacedCircle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let ringWidth: CGFloat = 3
+        let outline = heavy ? Theme.Stroke.heavy + 1 : Theme.Stroke.hairline
+        ZStack {
+            Circle()
+                .strokeBorder(Theme.line, style: StrokeStyle(lineWidth: ringWidth, dash: [6, 5]))
+            Circle()
+                .inset(by: ringWidth / 2)
+                .trim(from: 0, to: min(1, max(0, arc)))
+                .stroke(Theme.ink, style: StrokeStyle(lineWidth: ringWidth + 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Group {
+                if reduceMotion {
+                    // How full the breath is, as a level rising from the bottom.
+                    let level = min(1, max(0, (scale - 0.5) / 0.5))
+                    Circle()
+                        .fill(Theme.fillJudged)
+                        .overlay {
+                            GeometryReader { proxy in
+                                Rectangle()
+                                    .fill(Theme.fillReadingCell)
+                                    .frame(height: proxy.size.height * level)
+                                    .frame(maxHeight: .infinity, alignment: .bottom)
+                            }
+                            .clipShape(Circle())
+                        }
+                        .overlay(Circle().strokeBorder(Theme.ink, lineWidth: outline))
+                } else {
+                    Circle()
+                        .fill(Theme.fillJudged)
+                        .overlay(Circle().strokeBorder(Theme.ink, lineWidth: outline))
+                        .scaleEffect(min(1, max(0.3, scale)))
+                }
+            }
+            .padding(14)
+            Text(word)
+                .font(Theme.Font.pacedWord)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .frame(minWidth: 72, maxWidth: size, minHeight: 72, maxHeight: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One step of a start or calibration run, in an outlined capsule. Done = check glyph and bold, active = filled glyph,
+/// pending = outline glyph; state never relies on color.
+struct StepTick: View {
+    enum State { case pending, active, done }
+
+    let text: String
+    let state: State
+    /// Shown inside the glyph (`1.circle`); nil uses a plain circle.
+    var number: Int?
+
+    var body: some View {
+        let glyph = switch state {
+        case .done: "checkmark.circle.fill"
+        case .active: number.map { "\($0).circle.fill" } ?? "circle.inset.filled"
+        case .pending: number.map { "\($0).circle" } ?? "circle"
+        }
+        HStack(spacing: 4) {
+            Image(systemName: glyph)
+            Text(text)
+                .fontWeight(state == .done ? .bold : state == .active ? .semibold : .regular)
+        }
+        .font(Theme.Font.caption)
+        .foregroundStyle(Theme.ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .overlay(Capsule().strokeBorder(state == .pending ? Theme.line : Theme.ink, lineWidth: Theme.Stroke.hairline))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(text), \(state == .done ? "done" : state == .active ? "now" : "not yet")")
     }
 }
 

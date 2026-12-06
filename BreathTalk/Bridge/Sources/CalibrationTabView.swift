@@ -8,8 +8,6 @@ struct CalibrationTabView: View {
     @Bindable var game: GameModel
     @Bindable var bridge: BridgeModel
 
-    private static let tint = Color(red: 0.36, green: 0.86, blue: 0.62)
-
     var body: some View {
         if let calibration = game.calibration {
             CalibrationView(model: calibration, streaming: bridge.streaming, close: game.endCalibration)
@@ -21,41 +19,42 @@ struct CalibrationTabView: View {
     private var idle: some View {
         VStack(spacing: 20) {
             HStack {
-                Text("Calibrate").font(.title2.bold())
+                Text("Calibrate")
+                    .font(Theme.Font.screenTitle)
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
             }
             Spacer(minLength: 0)
             Image(systemName: "lungs")
                 .font(.system(size: 56, weight: .semibold))
-                .foregroundStyle(Self.tint)
+                .foregroundStyle(Theme.ink)
+                .accessibilityHidden(true)
             Text(levelTitle)
                 .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             Text("A short session measures your normal breathing and three big breaths, then sets the level the Game and Conversation tabs use.")
-                .font(.system(size: 17))
-                .foregroundStyle(.secondary)
+                .font(Theme.Font.status)
+                .foregroundStyle(Theme.inkMuted)
                 .multilineTextAlignment(.center)
             bandStatus
             Spacer(minLength: 0)
             Button(action: game.beginCalibration) {
                 Text(game.calibratedMinPeak == nil ? "Start" : "Recalibrate")
-                    .font(.title3.bold())
-                    .frame(maxWidth: .infinity, minHeight: 52)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.green)
+            .buttonStyle(PrimaryButtonStyle())
             .disabled(!bridge.streaming)
             if game.calibratedMinPeak != nil {
                 Button("Forget calibration", role: .destructive, action: game.forgetCalibration)
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .buttonStyle(OutlineButtonStyle(height: 52))
             }
         }
-        .padding(24)
+        .padding(.horizontal, Theme.Space.screenH)
+        .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 0.06, green: 0.08, blue: 0.14).ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
+        .background(Theme.paper)
     }
 
     private var levelTitle: String {
@@ -69,20 +68,25 @@ struct CalibrationTabView: View {
     @ViewBuilder
     private var bandStatus: some View {
         if bridge.streaming {
-            Text("Band connected · streaming")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            StatusLine(glyph: "circle.fill", text: "Band connected · streaming")
         } else {
+            let band = StatusLine.band(connected: bridge.connected, streaming: bridge.streaming, settling: game.settling,
+                                       warning: game.signalWarning, confidence: game.lastConfidence, worn: bridge.worn)
+            let caption = BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming)
+                ? "Pair and connect the band on the Bridge tab first."
+                : "Start streaming the band, or do it on the Bridge tab."
             VStack(spacing: 10) {
+                StatusLine(band)
                 Button("Start streaming the band") { bridge.startStreaming() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(OutlineButtonStyle())
                     .disabled(!BandStreamStatus.canStart(connected: bridge.connected, streaming: bridge.streaming))
-                Text(BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming)
-                     ? "Pair and connect the band on the Bridge tab first."
-                     : "Start streaming the band, or do it on the Bridge tab.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                // The status line already says it when the band isn't paired; don't print it twice.
+                if caption != band.text {
+                    Text(caption)
+                        .font(Theme.Font.caption)
+                        .foregroundStyle(Theme.inkMuted)
+                        .multilineTextAlignment(.center)
+                }
             }
         }
     }

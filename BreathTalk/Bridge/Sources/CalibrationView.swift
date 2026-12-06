@@ -11,19 +11,14 @@ struct CalibrationView: View {
     var streaming: Bool
     var close: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let inhaleSeconds = 4.0
-    private static let exhaleSeconds = 6.0
-    private static let tint = Color(red: 0.36, green: 0.86, blue: 0.62)
-
     var body: some View {
         VStack(spacing: 20) {
             header
             Spacer(minLength: 0)
             if !streaming {
                 Text("Start streaming the band on the Bridge tab first")
-                    .font(.system(size: 26, weight: .bold))
+                    .font(Theme.Font.headline)
+                    .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
             } else if let result = model.result {
@@ -34,10 +29,10 @@ struct CalibrationView: View {
             Spacer(minLength: 0)
             buttons
         }
-        .padding(24)
+        .padding(.horizontal, Theme.Space.screenH)
+        .padding(.vertical, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 0.06, green: 0.08, blue: 0.14).ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
+        .background(Theme.paper)
         // Doesn't run without the band: the steps' timers would run out with no breaths to measure.
         .task(id: streaming) { if streaming { await model.run() } }
         .onChange(of: model.headline) { _, headline in
@@ -46,52 +41,47 @@ struct CalibrationView: View {
     }
 
     private var header: some View {
-        HStack {
-            Text("Big-breath level").font(.title2.bold())
+        HStack(alignment: .center) {
+            Text("Big-breath level")
+                .font(Theme.Font.screenTitle)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             // The ring is the step countdown (normal / big / rest). Settling uses the large elapsed timer below.
-            if streaming, let countdown = model.countdown, countdown.total > 0 { ring(countdown) }
+            if streaming, let countdown = model.countdown, countdown.total > 0 { ThemeRing(countdown: countdown) }
         }
-    }
-
-    private func ring(_ countdown: GameModel.Countdown) -> some View {
-        ZStack {
-            Circle().stroke(.white.opacity(0.15), lineWidth: 6)
-            Circle()
-                .trim(from: 0, to: countdown.fraction)
-                .stroke(Self.tint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text("\(Int(countdown.seconds.rounded(.up)))").font(.title3.bold().monospacedDigit())
-                Text(countdown.label).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-            }
-        }
-        .frame(width: 66, height: 66)
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Measuring
 
     private var measuring: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             progressBar
             if let warning = model.warning {
-                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
+                Label {
+                    Text(warning).foregroundStyle(Theme.ink)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                }
+                .font(Theme.Font.statusLine.weight(.semibold))
             }
             Text(model.headline)
-                .font(.system(size: 26, weight: .bold))
+                .font(Theme.Font.headline)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .accessibilityAddTraits(.isHeader)
             if streaming { timer }
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
-                pacedCircle(at: timeline.date)
+                let paced = PacedBreath.phase(at: timeline.date)
+                PacedCircle(scale: 0.5 + 0.5 * paced.eased, word: paced.inhaling ? "In" : "Out")
             }
+            .layoutPriority(-1)
             Text(model.hint)
-                .font(.system(size: 17))
-                .foregroundStyle(.secondary)
+                .font(Theme.Font.status)
+                .foregroundStyle(Theme.inkMuted)
                 .multilineTextAlignment(.center)
             steps
         }
@@ -99,7 +89,7 @@ struct CalibrationView: View {
 
     private var progressBar: some View {
         ProgressView(value: model.overallProgress)
-            .tint(Self.tint)
+            .tint(Theme.ink)
             .accessibilityLabel("Calibration progress")
             .accessibilityValue("\(Int((model.overallProgress * 100).rounded())) percent")
     }
@@ -109,41 +99,14 @@ struct CalibrationView: View {
         VStack(spacing: 4) {
             Text("\(model.timerSeconds)")
                 .font(.system(size: 72, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(Theme.ink)
             Text(model.timerCaption)
-                .font(.title3.weight(.semibold))
+                .font(Theme.Font.transcript)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(model.timerCaption)
-    }
-
-    private func pacedCircle(at date: Date) -> some View {
-        let cycle = Self.inhaleSeconds + Self.exhaleSeconds
-        let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
-        let inhaling = t < Self.inhaleSeconds
-        let progress = inhaling ? t / Self.inhaleSeconds : 1 - (t - Self.inhaleSeconds) / Self.exhaleSeconds
-        let eased = (1 - cos(.pi * progress)) / 2
-        return ZStack {
-            Circle().stroke(.white.opacity(0.12), lineWidth: 8)
-            if reduceMotion {
-                // A slow fill from the bottom instead of the circle growing and shrinking.
-                Circle()
-                    .fill(Self.tint.opacity(0.45))
-                    .mask(alignment: .bottom) {
-                        Rectangle().frame(height: 160 * eased)
-                    }
-                    .padding(8)
-            } else {
-                Circle()
-                    .fill(RadialGradient(colors: [Self.tint.opacity(0.55), Self.tint.opacity(0.15)],
-                                         center: .center, startRadius: 0, endRadius: 80))
-                    .scaleEffect(0.5 + 0.5 * eased)
-                    .padding(8)
-            }
-            Text(inhaling ? "In" : "Out").font(.system(size: 30, weight: .bold))
-        }
-        .frame(width: 160, height: 160)
-        .accessibilityHidden(true)
     }
 
     private enum Step: Int, CaseIterable {
@@ -172,18 +135,12 @@ struct CalibrationView: View {
 
     private var steps: some View {
         let current = currentStep
-        return HStack(spacing: 10) {
+        return HStack(spacing: 4) {
             ForEach(Step.allCases, id: \.self) { step in
-                let done = step.rawValue < current.rawValue
-                let active = step == current
-                HStack(spacing: 3) {
-                    Image(systemName: done ? "checkmark.circle.fill" : active ? "circle.inset.filled" : "circle")
-                    Text(step.label).fontWeight(done || active ? .bold : .regular)
-                }
-                .foregroundStyle(done ? Self.tint : active ? .white : .secondary)
+                StepTick(text: step.label,
+                         state: step.rawValue < current.rawValue ? .done : step == current ? .active : .pending)
             }
         }
-        .font(.caption)
     }
 
     // MARK: Result
@@ -191,20 +148,23 @@ struct CalibrationView: View {
     private func outcome(_ result: BigBreathCalibration.Result) -> some View {
         let saved = result.calibrated || model.acceptedSuggestion != nil
         return VStack(spacing: 16) {
-            Image(systemName: saved ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+            Image(systemName: saved ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .font(.system(size: 64))
-                .foregroundStyle(saved ? Self.tint : .orange)
+                .foregroundStyle(saved ? Theme.ink : Theme.warning)
+                .accessibilityHidden(true)
             Text(model.headline)
-                .font(.system(size: 26, weight: .bold))
+                .font(Theme.Font.headline)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             Text(model.hint)
-                .font(.system(size: 17))
+                .font(Theme.Font.status)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center)
             if let reason = model.failureReason {
                 Text(reason)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(Theme.Font.statusLine)
+                    .foregroundStyle(Theme.inkMuted)
                     .multilineTextAlignment(.center)
             }
         }
@@ -235,11 +195,10 @@ struct CalibrationView: View {
 
     @ViewBuilder
     private func wide(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        let label = Text(title).font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 52)
         if prominent {
-            Button(action: action) { label }.buttonStyle(.borderedProminent).tint(.green)
+            Button(action: action) { Text(title) }.buttonStyle(PrimaryButtonStyle())
         } else {
-            Button(action: action) { label }.buttonStyle(.bordered)
+            Button(action: action) { Text(title) }.buttonStyle(OutlineButtonStyle(height: 52))
         }
     }
 }
