@@ -22,7 +22,7 @@ final class GameModel {
         var fraction: Double { total > 0 ? min(1, max(0, seconds / total)) : 0 }
     }
 
-    var input: Input = .hold {
+    var input: Input = .band {
         didSet { if input != oldValue { restart() } }
     }
     /// One word per round is the target, and picks are scored. Practice never changes the saved vocabulary.
@@ -93,7 +93,7 @@ final class GameModel {
 
     @ObservationIgnored private var engine: BreathTalkEngine
     /// The input the engine was made for.
-    @ObservationIgnored private var engineInput = Input.hold
+    @ObservationIgnored private var engineInput = Input.band
     /// The band's pipeline, fed from the first sample whatever the input, so it settles in the background and a new game
     /// on the band starts settled. While the band is the input, the engine's own pipeline is the live one.
     @ObservationIgnored private var bandPipeline = BreathTalkEngine.makePipeline(config: GameModel.config(input: .band))
@@ -121,7 +121,12 @@ final class GameModel {
 
     init() {
         started = clock.now
-        engine = Self.makeEngine(input: .hold, challenge: false, eightWords: false, select: .scan, store: store)
+        engine = Self.makeEngine(input: .band, challenge: false, eightWords: false, select: .scan, store: store)
+        // Band is the default: show the settle/start guidance before the first tick (same wording as restart()).
+        message = engine.pipeline.detector.sigma == nil
+            ? "Band settling in the background: press Go, or one long deep breath once it's done"
+            : "Press Go, or take one long deep breath, to start"
+
         #if os(iOS)
         speech.delegate = speechSession
         #endif
