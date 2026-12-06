@@ -1,9 +1,9 @@
 import SwiftUI
 import BreathCore
 
-/// The Game tab (end-state board 05 Word Waves): each word choice is a wave line on a white panel (a short breath is a
-/// narrow hill, a long breath a wide one) ending at a chip with the word, a ball that rides your breathing toward the
-/// lines that still match, a ring counting down to new words, and a pink YOU SAID card.
+/// The Game tab (board 02 Game): the status row (signal, and what to do with your breath), the title with the input
+/// and game menus, then either the start card (one deep breath, or Go) or the board, cross-off rows or Word Waves lines,
+/// with the "You said" card under it.
 struct GameView: View {
     @Bindable var game: GameModel
     /// Same model as the Bridge tab. Must be `@Bindable` so a band connection (or stream) made on that tab
@@ -15,31 +15,46 @@ struct GameView: View {
     /// Resets by itself when the system takes the touch away, unlike a flag set in `onChanged`.
     @GestureState private var pressing = false
     @State private var ballMotion = BallMotion()
-    /// When the last word was said, for the speaker next to "Said"; cleared after 1.5 s.
+    /// When the last word was said, for the Spoken card; cleared after 1.5 s.
     @State private var spokeAt: Date?
 
+    /// The band is streaming (always true on the hold button).
+    private var streaming: Bool { game.input == .hold || bridge.streaming }
+
+    /// The start card replaces the board while the game waits to start.
+    private var showsStart: Bool { game.waitingForStart && !game.confirmScan }
+
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Theme.Space.s3) {
+            statusRow
             header
-            controls
-            // The badge carries the short state; the full line only shows when something needs attention.
-            if game.input == .band, bandState.level != .good {
-                StatusLine(bandState)
-            }
-            ringRow
-            Text(game.relaxing ? "\(game.message) · relax the exhale, then breathe" : game.message)
-                .themeType(.callout)
+            Text(game.message)
+                .themeType(.footnote)
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            board
-                .frame(minHeight: 220, maxHeight: .infinity)
-                .overlay { if game.confirmScan { ConfirmScan(game: game) } }
-                // The start guide holds Go (and Calibrate) itself; it shows exactly while the game waits to start.
-                .overlay { StartGuide(game: game, streaming: game.input == .hold || bridge.streaming, openCalibrate: openCalibrate) }
-            said
+                .accessibilityIdentifier("game.message")
+            if game.input == .band, bandState.isWarning {
+                Banner(kind: .caution, title: bandState.badgeText, message: bandState.text)
+            }
+            if showsStart {
+                StartGuide(game: game, streaming: streaming)
+                    .frame(maxHeight: .infinity)
+            } else {
+                if !game.isCrossOff {
+                    ThemeRing(countdown: game.countdown, size: game.choices.count > 4 ? .s : .m)
+                        .frame(maxWidth: .infinity)
+                }
+                board
+                    .frame(minHeight: 200, maxHeight: .infinity)
+                    .overlay { if game.confirmScan { ConfirmScan(game: game) } }
+                    .overlay { StartedFlash(game: game) }
+            }
+            if !showsStart || !game.said.isEmpty { said }
+            if game.isCrossOff && !showsStart { CrossOffControls(game: game) }
             if game.challenge { scoreRow }
             inputArea
+            if showsStart { startActions }
         }
         .padding(.horizontal, Theme.Space.screenH)
         .padding(.vertical, Theme.Space.stack)
@@ -59,9 +74,43 @@ struct GameView: View {
                         warning: game.signalWarning, confidence: game.lastConfidence, worn: bridge.worn)
     }
 
-    /// The title, what the round follows on from, and a badge saying how the input is doing (text only).
+    // MARK: Status row and header
+
+    /// Signal on the left (or "Hold button" on the hold input), the breath prompt on the right.
+    @ViewBuilder
+    private var statusRow: some View {
+        if game.input == .band {
+            StatusRow(band: bandState) { prompt }
+        } else {
+            HStack(spacing: Theme.Space.s3) {
+                SignalBadge(text: "Hold button", level: .idle)
+                Spacer(minLength: 0)
+                prompt
+            }
+            .frame(minHeight: Theme.Size.statusRow)
+        }
+    }
+
+    /// What to do with your breath right now, from the game's own state and wording.
+    @ViewBuilder
+    private var prompt: some View {
+        let message = game.message.lowercased()
+        if game.relaxing {
+            BreathPrompt(text: "Relax the exhale", kind: .exhale)
+        } else if message.contains("unsure") || message.contains("unclear") {
+            BreathPrompt(text: "Not sure", kind: .unsure)
+        } else if game.waitingForStart {
+            if streaming && !game.settling { BreathPrompt(text: "Ready", kind: .ready) }
+        } else if game.isCrossOff {
+            if game.beat != nil { BreathPrompt(text: "Breathe or hold", kind: .breathe) }
+        } else if !game.settling {
+            BreathPrompt(text: game.select == .scan ? "Breathe on your word" : "Breathe", kind: .breathe)
+        }
+    }
+
+    /// The title, what the round follows on from, the input picker and the game menu.
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: Theme.Space.s3) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(game.isCrossOff ? "Cross-off" : "Word Waves")
                     .themeType(.title)
@@ -75,12 +124,9 @@ struct GameView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            Spacer(minLength: 8)
-            if game.input == .band {
-                SignalBadge(text: bandState.badgeText, level: bandState.level)
-            } else {
-                SignalBadge(text: "Hold button", level: .good)
-            }
+            Spacer(minLength: Theme.Space.s2)
+            inputPicker
+            menu
         }
     }
 
@@ -90,56 +136,61 @@ struct GameView: View {
         return "New round"
     }
 
-    /// The ring counting down to the next words, the ball going back, or the end of the band's settling; in cross-off,
-    /// the beats judged so far underneath.
-    private var ringRow: some View {
-        VStack(spacing: 8) {
-            ThemeRing(countdown: game.countdown, size: game.choices.count > 4 ? .s : .m)
-                .frame(maxWidth: .infinity)
-            if game.isCrossOff { beatLine }
-        }
-    }
-
-    /// `Beat 1 ● breath ✓ · now beat 2`, or `Beat 1 of 2` before any beat is judged.
-    @ViewBuilder
-    private var beatLine: some View {
-        if game.beatInputs.isEmpty {
-            Text("Beat 1 of \(max(1, game.beatCount))")
-                .themeType(.footnote)
-                .foregroundStyle(Theme.textSecondary)
-        } else {
-            let judged = Array(game.beatInputs.enumerated())
-            // Every judged beat when it fits; otherwise just the latest.
-            ViewThatFits(in: .horizontal) {
-                beatLine(judged)
-                beatLine(Array(judged.suffix(1)))
+    /// `Input: Band ▾`, a compact menu.
+    private var inputPicker: some View {
+        Menu {
+            Picker("Input", selection: $game.input) {
+                ForEach(GameModel.Input.allCases) { Text($0.rawValue).tag($0) }
             }
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    private func beatLine(_ judged: [(offset: Int, element: BeatSymbol)]) -> some View {
-        HStack(spacing: 8) {
-            ForEach(judged, id: \.offset) { k, symbol in
-                Text("Beat \(k + 1)")
-                    .themeType(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-                if let kind = symbol.kind {
-                    MorseGlyph(kind: kind == .dot ? .dot : .dash, size: .m)
-                }
-                Text("\(GameModel.beatName(symbol)) ✓")
+        } label: {
+            HStack(spacing: Theme.Space.s1) {
+                Text("Input: \(game.input.rawValue)")
                     .themeType(.subheadStrong)
-                    .foregroundStyle(symbol.kind == .dash ? Theme.dash : Theme.dot)
+                    .lineLimit(1)
+                    .fixedSize()
+                Image(systemName: "chevron.down")
+                    .font(Theme.Font.caption)
+                    .accessibilityHidden(true)
             }
-            if let beat = game.beat, beat < game.beatCount {
-                Text("· now beat \(beat + 1)")
-                    .themeType(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-            }
+            .foregroundStyle(Theme.breath)
+            .frame(minHeight: Theme.Size.menuButton)
+            .contentShape(Rectangle())
         }
-        .lineLimit(1)
-        .fixedSize()
+        .accessibilityLabel("Input")
+        .accessibilityValue(game.input.rawValue)
+        .accessibilityIdentifier("game.inputPicker")
     }
+
+    /// Game controls only; band sensitivity, calibration and the saved profile live in the Bridge tab's Setup sheet.
+    private var menu: some View {
+        Menu {
+            Toggle("Challenge (score a target word)", isOn: $game.challenge)
+            Toggle("8 words a round (3 breaths)", isOn: $game.eightWords)
+            Picker("Pick by", selection: $game.select) {
+                Text("Cross-off: breathe or hold each beat").tag(SelectMode.crossoff)
+                Text("Scan: one breath on the lit word").tag(SelectMode.scan)
+                Text("Pattern: breathe the word's line").tag(SelectMode.code)
+            }
+            if game.isCrossOff {
+                Button("Reset round") { game.resetRound() }
+                    .disabled(game.isReplyRound || game.waitingForStart)
+                    .accessibilityIdentifier("game.reset")
+            }
+            Button("New game") { game.restart() }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(Theme.Font.icon)
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: Theme.Size.menuButton, height: Theme.Size.menuButton)
+                .background(Theme.surfaceRaised, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.lineColor, lineWidth: Theme.Stroke.hairline))
+                .contentShape(Circle())
+        }
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("game.menu")
+    }
+
+    // MARK: Word Waves
 
     /// Redrawn 30 times a second, so the ball glides toward where the game puts it and ruled-out lines fade; not every
     /// ProMotion frame, since the tab stays open with the screen awake for long sessions.
@@ -150,15 +201,15 @@ struct GameView: View {
                 guard !choices.isEmpty else { return }
                 let layout = WaveLayout(size: size, breaths: choices[0].pattern.count, lanes: choices.count)
                 let compact = choices.count > 4
-                // Scan mode: the lit word's lane glows pink, with its dwell filling underneath; stronger on the word a
+                // Scan mode: the lit word's lane glows, with its dwell filling underneath; stronger on the word a
                 // breath is being read for (the one it will pick).
                 if let lit = game.reading ?? game.lit, !game.confirmScan, choices.indices.contains(lit) {
                     let y = layout.laneY(lit)
                     let band = CGRect(x: 6, y: y - 30, width: size.width - 12, height: 44)
-                    context.fill(Path(roundedRect: band, cornerRadius: 12),
-                                 with: .color(Theme.highlight.opacity(game.reading == nil ? 0.6 : 1)))
+                    context.fill(Path(roundedRect: band, cornerRadius: Theme.Radius.md),
+                                 with: .color(Theme.glowTint.opacity(game.reading == nil ? 0.6 : 1)))
                     let fill = CGRect(x: band.minX, y: band.maxY - 4, width: band.width * (game.litFraction ?? 0), height: 4)
-                    context.fill(Path(roundedRect: fill, cornerRadius: 2), with: .color(Theme.dot))
+                    context.fill(Path(roundedRect: fill, cornerRadius: 2), with: .color(Theme.breath))
                 }
                 var fades: [Double] = []
                 for (i, choice) in choices.enumerated() {
@@ -190,21 +241,22 @@ struct GameView: View {
                 // The halo breathes with the trace (and swells while the button is held).
                 let halo = CGFloat(17 + 7 * swell)
                 context.fill(Path(ellipseIn: CGRect(x: point.x - halo, y: point.y - halo, width: 2 * halo, height: 2 * halo)),
-                             with: .color(Theme.dot.opacity(0.18)))
+                             with: .radialGradient(Gradient(colors: [Theme.breathTint, Theme.breathTint.opacity(0)]),
+                                                   center: point, startRadius: 0, endRadius: halo))
                 let ball = Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18))
                 context.fill(ball, with: .color(Theme.ballFill))
-                context.stroke(ball, with: .color(Theme.dot), lineWidth: Theme.Stroke.heavy)
-                // The band just settled: "Go" and a green frame fade out over 3 s, while the band lights green and pulses.
-                // While the start guide covers the card, it says what to do instead, so only the frame shows.
+                context.stroke(ball, with: .color(Theme.breath), lineWidth: Theme.Stroke.selected)
+                // The band just settled: "Go" and a glow frame fade out over 3 s, while the band lights and pulses.
+                // While the start card shows, it says what to do instead, so only the frame shows.
                 if let cued = game.cuedAt {
                     let fade = 1 - min(1, max(0, timeline.date.timeIntervalSince(cued) / 3))
                     if fade > 0 {
                         let frame = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
                         context.stroke(Path(roundedRect: frame, cornerRadius: Theme.Radius.panel - 2),
-                                       with: .color(Theme.good.opacity(fade)), lineWidth: 4)
+                                       with: .color(Theme.glow.opacity(fade)), lineWidth: 4)
                         if !game.waitingForStart {
-                            context.draw(Text("Go").font(.system(size: 56, weight: .heavy, design: .rounded))
-                                            .foregroundStyle(Theme.good.opacity(fade)),
+                            context.draw(Text("Go").font(Theme.Font.voiceXL)
+                                            .foregroundStyle(Theme.glow.opacity(fade)),
                                          at: CGPoint(x: size.width / 2, y: size.height / 2))
                         }
                     }
@@ -214,34 +266,33 @@ struct GameView: View {
         .background {
             let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
             ZStack {
-                shape.fill(Theme.card)
-                // The design's soft ambient light behind the lines.
-                shape.fill(RadialGradient(colors: [Theme.dotSoft.opacity(0.75), Theme.accentSoft.opacity(0.35), Theme.card.opacity(0)],
+                shape.fill(Theme.surfaceRaised)
+                // A soft ambient light behind the lines.
+                shape.fill(RadialGradient(colors: [Theme.breathTint.opacity(0.75), Theme.surfaceRaised.opacity(0)],
                                           center: UnitPoint(x: 0.58, y: 0.55), startRadius: 0, endRadius: 190))
             }
         }
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-                .strokeBorder(game.isReplyRound ? Theme.accent : Theme.strokeSubtle,
+                .strokeBorder(game.isReplyRound ? Theme.breath : Theme.lineColor,
                               lineWidth: game.isReplyRound ? Theme.Stroke.selected : Theme.Stroke.hairline)
         )
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
     }
 
     /// One word's label on a chip under the end of its lane: a lane-coloured dot, the word (with its ▶ ◎ ▸ prefix and
-    /// "· reading…"), and, with room, its breaths as glyphs. Live words sit on soft blue; ruled-out ones go white and grey.
+    /// "· reading…"), and, with room, its breaths as glyphs. Live words sit on breath tint; ruled-out ones go plain.
     private func drawChip(_ choice: WaveChoice, lane i: Int, out: Double, compact: Bool, layout: WaveLayout,
                           size: CGSize, in context: inout GraphicsContext) {
         let isTarget = i == game.target
         let isPreview = i == game.previewed
         let isLit = i == game.lit && !game.confirmScan
         let isReading = i == game.reading
-        let strong = isTarget || isPreview || isLit || isReading
         let ruledOut = out >= 0.5
         let label = Text((isLit ? "▶ " : isTarget ? "◎ " : isPreview ? "▸ " : "") + choice.text
                          + (isReading ? " · reading…" : ""))
-            .font(.system(size: compact ? 13 : 17, weight: strong ? .heavy : .semibold))
-            .foregroundStyle(ruledOut ? Theme.textTertiary : Theme.textPrimary)
+            .font(compact ? Theme.Font.footnote : Theme.Font.optionWordCompact)
+            .foregroundStyle(ruledOut ? Theme.textSecondary : Theme.textPrimary)
         let resolved = context.resolve(label)
         let textSize = resolved.measure(in: CGSize(width: size.width * 0.7, height: 40))
         let glyphH: CGFloat = 8, glyphGap: CGFloat = 4, dashW: CGFloat = 20
@@ -256,13 +307,13 @@ struct GameView: View {
         let contentH = textSize.height + (showGlyphs ? glyphGap + glyphH : 0)
         let chipW = 9 + dot + 7 + contentW + 11
         let chipH = contentH + 2 * padV
-        // Centred on the end of its lane, like the design, kept inside the card.
+        // Centred on the end of its lane, kept inside the card.
         let chipY = min(size.height - chipH - 4, max(4, layout.laneY(i) - chipH / 2))
         let chip = CGRect(x: size.width - 6 - chipW, y: chipY, width: chipW, height: chipH)
-        let shape = Path(roundedRect: chip, cornerRadius: compact ? 10 : Theme.Radius.wordChip, style: .continuous)
-        context.fill(shape, with: .color(Theme.card))
-        context.fill(shape, with: .color(Theme.accentSoft.opacity(1 - out)))
-        context.stroke(shape, with: .color(ruledOut ? Theme.strokeSubtle : Theme.strokeStrong), lineWidth: Theme.Stroke.hairline)
+        let shape = Path(roundedRect: chip, cornerRadius: compact ? Theme.Radius.chip : Theme.Radius.wordChip, style: .continuous)
+        context.fill(shape, with: .color(Theme.surfaceRaised))
+        context.fill(shape, with: .color(Theme.breathTint.opacity(1 - out)))
+        context.stroke(shape, with: .color(ruledOut ? Theme.lineColor : Theme.lineStrong), lineWidth: Theme.Stroke.hairline)
         let dotColor = Theme.wave[i % Theme.wave.count].opacity(1 - 0.5 * out)
         context.fill(Path(ellipseIn: CGRect(x: chip.minX + 9, y: chip.midY - dot / 2, width: dot, height: dot)),
                      with: .color(dotColor))
@@ -274,40 +325,49 @@ struct GameView: View {
         for kind in choice.pattern {
             let w = kind == .dot ? glyphH : dashW
             context.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: glyphH), cornerRadius: glyphH / 2),
-                         with: .color((kind == .dot ? Theme.dot : Theme.dash).opacity(1 - 0.6 * out)))
+                         with: .color(Theme.breath.opacity(1 - 0.6 * out)))
             x += w + glyphGap
         }
     }
 
+    // MARK: You said
+
+    /// What was said so far; for a moment after a word is spoken, the word itself in a big glow voice card.
+    @ViewBuilder
     private var said: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                SectionLabel("You said")
-                if spokeAt != nil {
-                    Image(systemName: "speaker.wave.2.fill")
-                        .font(Theme.Font.overline)
-                        .foregroundStyle(Theme.dot)
-                        .accessibilityLabel("Spoken")
+        Group {
+            if spokeAt != nil, let last = game.said.last {
+                VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                    SectionLabel("Spoken", color: Theme.glow)
+                    Text(last)
+                        .themeType(.voiceXL)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text(game.said.joined(separator: " "))
+                        .themeType(.callout)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("game.youSaid")
                 }
-            }
-            if game.said.isEmpty {
-                Text("Your words show up here")
-                    .font(Theme.Font.displayComposer.italic())
-                    .tracking(Theme.TextStyle.displayComposer.tracking)
-                    .foregroundStyle(Theme.textTertiary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .highlightCard()
+                .accessibilityElement(children: .contain)
             } else {
-                Text(game.said.joined(separator: " · "))
-                    .themeType(.displayComposer)
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.6)
+                VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                    SectionLabel("You said")
+                    Text(game.said.isEmpty ? "Your words show up here" : game.said.joined(separator: " "))
+                        .themeType(.voiceMedium)
+                        .foregroundStyle(game.said.isEmpty ? Theme.textSecondary : Theme.textPrimary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .accessibilityIdentifier("game.youSaid")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .themeCard()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .highlightCard()
-        // A speaker shows next to the label for a moment after each new word is said.
+        // The Spoken card shows for a moment after each new word is said.
         .onChange(of: game.said.count) { old, new in
             if new > old { spokeAt = .now }
         }
@@ -322,72 +382,18 @@ struct GameView: View {
         let score = game.score
         var text = "Hit \(score.hits) of \(score.hits + score.misses) · streak \(score.streak) · best \(score.bestStreak)"
         if let seconds = score.secondsPerWord { text += " · \(Int(seconds.rounded())) s a word" }
-        return HStack(spacing: 6) {
-            Image(systemName: "target")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.dot)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(Theme.Font.caption.monospacedDigit())
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Theme.cardStrong, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
-        .frame(maxWidth: .infinity, alignment: .leading)
+        return Text(text)
+            .font(Theme.Font.caption.monospacedDigit())
+            .foregroundStyle(Theme.textSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, Theme.Space.s3)
+            .padding(.vertical, Theme.Space.s1 + 2)
+            .background(Theme.surfaceSunken, in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var controls: some View {
-        HStack(spacing: 10) {
-            Picker("Input", selection: $game.input) {
-                ForEach(GameModel.Input.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Menu {
-                Toggle("Challenge (score a target word)", isOn: $game.challenge)
-                Toggle("8 words a round (3 breaths)", isOn: $game.eightWords)
-                Picker("Pick by", selection: $game.select) {
-                    Text("Cross-off: breathe or hold each beat").tag(SelectMode.crossoff)
-                    Text("Scan: one breath on the lit word").tag(SelectMode.scan)
-                    Text("Pattern: breathe the word's line").tag(SelectMode.code)
-                }
-                if game.isCrossOff {
-                    Toggle("Inhale / exhale (experimental)", isOn: $game.inhaleExhale)
-                    if game.input == .band {
-                        Picker("Big breath at", selection: $game.minPeakChoice) {
-                            if let calibrated = game.calibratedMinPeak {
-                                Text(String(format: "Calibrated (%.1fσ)", calibrated)).tag(GameModel.MinPeakChoice.calibrated)
-                            }
-                            Text("5σ (more breaths)").tag(GameModel.MinPeakChoice.manual(5))
-                            Text("6σ (default)").tag(GameModel.MinPeakChoice.manual(6))
-                            Text("7σ (stricter)").tag(GameModel.MinPeakChoice.manual(7))
-                        }
-                        Button("Calibrate big breath…") { game.beginCalibration(); openCalibrate() }
-                        if game.calibratedMinPeak != nil {
-                            Button("Forget calibration", role: .destructive) { game.forgetCalibration() }
-                        }
-                    }
-                }
-                Toggle("Band starts from last time", isOn: $game.useProfile)
-                if game.useProfile {
-                    Button("Forget last time", role: .destructive) { game.forgetProfile() }
-                }
-                Button("New game") { game.restart() }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .frame(width: Theme.Size.menuButton, height: Theme.Size.menuButton)
-                    .background(Theme.card, in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
-                    .contentShape(Circle())
-                    .accessibilityLabel("Settings")
-            }
-        }
-    }
+    // MARK: Input
 
     @ViewBuilder
     private var inputArea: some View {
@@ -400,23 +406,25 @@ struct GameView: View {
                     : scan || crossOff ? String(format: "Breathing in %.1f s", held)
                     : String(format: "Breathing in %.1f s → %@", held, held < game.longFrom ? "short" : "long")
             } ?? (scan ? "Press while your word is lit" : crossOff ? "Press to breathe on this beat" : "Hold while you breathe in")
-            Capsule()
-                .fill(pressing ? Theme.dot : Theme.accent)
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.primary, style: .continuous)
+            shape
+                .fill(Theme.breath)
+                .overlay(Theme.inkColor.opacity(pressing ? 0.3 : 0), in: shape)
                 .overlay(
-                    HStack(spacing: 8) {
+                    HStack(spacing: Theme.Space.s2) {
                         Image(systemName: "hand.raised")
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(Theme.Font.icon)
                             .accessibilityHidden(true)
                         Text(text)
-                            .font(Theme.Font.headline.monospacedDigit())
-                            .tracking(Theme.TextStyle.headline.tracking)
+                            .font(Theme.Font.primaryButton.monospacedDigit())
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
-                    .padding(.horizontal, 20)
-                    .foregroundStyle(pressing ? Theme.card : Theme.onAccent)
+                    .padding(.horizontal, Theme.Space.s5)
+                    .foregroundStyle(Theme.onBreath)
                 )
-                .frame(height: 76)
+                .frame(height: Theme.Size.holdButton)
+                .contentShape(shape)
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .updating($pressing) { _, isPressing, _ in isPressing = true }
@@ -427,114 +435,102 @@ struct GameView: View {
                 .onChange(of: pressing) { _, isPressing in
                     if isPressing { game.pressBegan() } else { game.cancelPress() }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("game.hold")
             Text(crossOff ? (game.inhaleExhale
-                             ? String(format: "A short press is an inhale, %.1f s or more an exhale; no press repeats the beat.", game.longFrom)
-                             : "A press in a beat is a breath (B); no press is a hold (H). 9 s or more takes back a beat.")
-                 : scan ? "Any length picks: the word lit when you pressed."
-                 : String(format: "Short: let go before %.1f s. Long: keep holding. 9 s or more takes back the last word.", game.longFrom))
+                             ? String(format: "Short press: breathe in (I). %.1f s or more: breathe out (E).", game.longFrom)
+                             : "Press during a beat to breathe (B). Don't press to hold (H).")
+                 : scan ? "Press while your word is lit."
+                 : String(format: "Short: let go before %.1f s. Long: keep holding.", game.longFrom))
                 .themeType(.footnote)
-                .foregroundStyle(Theme.textTertiary)
+                .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .band:
-            // Streaming: the status line under the controls says how the band is doing.
             if !bridge.streaming {
-                Button("Start streaming the band") { bridge.startStreaming() }
+                Button("Start reading breaths") { bridge.startStreaming() }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!BandStreamStatus.canStart(connected: bridge.connected, streaming: bridge.streaming))
+                    .accessibilityIdentifier("game.startStreaming")
                 if BandStreamStatus.showsPairPrompt(connected: bridge.connected, streaming: bridge.streaming) {
-                    Text("Pair and connect the band on the Bridge tab first.")
+                    Text("Connect the band on the Bridge tab first.")
                         .themeType(.footnote)
-                        .foregroundStyle(Theme.textTertiary)
+                        .foregroundStyle(Theme.textSecondary)
                 }
             }
         }
     }
+
+    /// Go (starts without the deep breath; the band keeps settling behind it) and, for cross-off on the band, the
+    /// quiet way to the big-breath calibration. Go stays secondary while "Start reading breaths" is the primary.
+    @ViewBuilder
+    private var startActions: some View {
+        if streaming {
+            Button { game.go() } label: { Text("Go") }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("game.go")
+        } else {
+            Button { game.go() } label: { Text("Go") }
+                .buttonStyle(OutlineButtonStyle(height: Theme.Size.bedside))
+                .accessibilityIdentifier("game.go")
+        }
+        if game.isCrossOff && game.input == .band {
+            Button { game.beginCalibration(); openCalibrate() } label: { Text("Breaths not landing? Calibrate") }
+                .buttonStyle(QuietButtonStyle())
+                .accessibilityIdentifier("game.calibrateLink")
+        }
+    }
 }
 
-/// Covers the word card until the game starts (frame 02), and walks through the start: a circle to breathe along with
-/// (in for 4 s, out for 6 s) until a breath begins, a ring that fills as that breath gets deep enough, then "breathe
-/// out", and a check once the deep breath counts. The words stay visible, dimmed, behind it. Go (and Calibrate) live
-/// here, since the guide shows exactly while the game waits to start.
+/// The start card, shown instead of the board while the game waits to start: a circle to breathe along with (in for
+/// 4 s, out for 6 s) until a breath begins, then filling as that breath gets deep enough, over what to do and a line
+/// saying that first breath only starts the game.
 private struct StartGuide: View {
     var game: GameModel
     /// The band is streaming (always true on the hold button).
     var streaming: Bool
-    /// Opens the Calibrate tab so the run happens on one screen only.
-    var openCalibrate: () -> Void = {}
-
-    /// How long the check stays up after the start.
-    private static let successSeconds = 2.5
-
-    private enum Step: Int { case breatheIn = 1, breatheOut, started }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
-            let sinceStart = game.startedAt.map { timeline.date.timeIntervalSince($0) }
-            if game.waitingForStart {
-                guide(at: timeline.date)
-                    .transition(.opacity)
-            } else if let since = sinceStart, since < Self.successSeconds {
-                success
-                    .opacity(min(1, (Self.successSeconds - since) / 0.5))
-            }
+            guide(at: timeline.date)
         }
-        .animation(.easeInOut(duration: 0.3), value: game.waitingForStart)
     }
-
-    private var panel: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-        return shape.fill(Theme.card.opacity(0.96))
-            .overlay(shape.strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
-            .overlayShadow()
-    }
-
-    // MARK: Waiting
 
     private func guide(at date: Date) -> some View {
         let depth = game.startDepth ?? 0
         let forming = depth > 0.08
         let paced = PacedBreath.phase(at: date)
-        let step: Step = depth >= 1 ? .breatheOut : .breatheIn
         // The circle follows the breath once one starts, and the paced guide until then.
         let scale = forming ? 0.5 + 0.5 * depth : 0.5 + 0.5 * paced.eased
         let missed = game.missedStartAt.map { date.timeIntervalSince($0) < 3 } == true
-        let headline = headline(depth: depth, forming: forming, missed: missed, paced: paced)
-        return VStack(spacing: 10) {
-            SectionLabel(game.isReplyRound ? "Replies are ready" : "Get ready to start", color: Theme.dot)
-            Text(headline)
-                .themeType(.title)
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.center)
-                .lineLimit(game.signalWarning != nil ? 3 : 2)
-                .minimumScaleFactor(0.8)
-                .accessibilityAddTraits(.isHeader)
+        let headline = headline(depth: depth, forming: forming, missed: missed)
+        return VStack(spacing: Theme.Space.s4) {
+            if game.isReplyRound { SectionLabel("Replies are ready", color: Theme.glow) }
             PacedCircle(scale: scale, word: centerWord(depth: depth, forming: forming, paced: paced),
                         arc: depth, heavy: forming)
                 .layoutPriority(-1)
+            Text(headline)
+                .themeType(.headline)
+                .foregroundStyle(Theme.textPrimary)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
             Text(hint)
                 .themeType(.callout)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .minimumScaleFactor(0.85)
-            steps(current: step)
-            goButton
-            if game.isCrossOff && game.input == .band { calibrateButton }
         }
-        .padding(Theme.Space.cardInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(panel)
-        // The idle pace alternates every few seconds; only the real changes are worth announcing.
-        .onChange(of: announced(headline, depth: depth, forming: forming, missed: missed)) { _, text in
-            if let text { AccessibilityNotification.Announcement(text).post() }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.Space.s3)
+        .themeCard()
+        .frame(maxHeight: .infinity, alignment: .top)
+        // Only the real changes are worth announcing, not the idle pace.
+        .onChange(of: headline) { _, text in
+            AccessibilityNotification.Announcement(text).post()
         }
-    }
-
-    /// The headline to read out, or nil while it only follows the idle pace (`Breathe in slowly…` / `…and all the way
-    /// out`).
-    private func announced(_ headline: String, depth: Double, forming: Bool, missed: Bool) -> String? {
-        let paced = streaming && game.signalWarning == nil && !game.settling && depth < 1 && !forming && !missed
-        return paced ? nil : headline
     }
 
     private func centerWord(depth: Double, forming: Bool, paced: (inhaling: Bool, eased: Double)) -> String {
@@ -544,96 +540,66 @@ private struct StartGuide: View {
         return paced.inhaling ? "In" : "Out"
     }
 
-    private func headline(depth: Double, forming: Bool, missed: Bool, paced: (inhaling: Bool, eased: Double)) -> String {
-        if !streaming { return "Start streaming the band below" }
+    private func headline(depth: Double, forming: Bool, missed: Bool) -> String {
+        if !streaming { return "Start reading breaths below" }
         if let warning = game.signalWarning { return warning }
-        if game.settling {
-            return game.fromLastTime ? "The band is settling (from last time): breathe normally"
-                : "The band is settling: breathe normally"
-        }
-        if depth >= 1 { return game.input == .hold ? "Deep enough! Let go and breathe out" : "Deep enough! Now breathe all the way out" }
+        if game.settling { return "The band is settling. Breathe normally." }
+        if depth >= 1 { return game.input == .hold ? "Deep enough! Let go and breathe out" : "Deep enough! Now breathe out" }
         if forming { return game.input == .hold ? "Keep holding and breathing in…" : "Keep breathing in, slow and deep…" }
-        if missed { return game.isCrossOff ? "Almost: make it a bigger breath" : "Almost: make it longer and deeper" }
-        return paced.inhaling ? "Breathe in slowly…" : "…and all the way out"
+        if missed { return "Almost. Make it a bigger breath." }
+        return "Take one deep breath to start"
     }
 
     private var hint: String {
-        let go = "Or press Go."
+        let only = "That first breath only starts the game. It doesn’t pick a word."
         switch game.input {
         case .hold:
-            return String(format: "Hold the button below while you breathe in, at least %.0f s, then let go. %@",
-                          game.startHoldSeconds, go)
+            return String(format: "Hold the button while you breathe in, at least %.0f s. ", game.startHoldSeconds) + only
         case .band:
             if game.settling, let left = game.countdown?.seconds {
-                let start = game.isCrossOff ? "one big breath starts the game" : "one long, deep breath starts the game"
                 // Never "0 s more", and no flicker in the last second.
-                return "About \(max(1, Int(left.rounded(.up)))) s more, then \(start). \(go)"
+                return "About \(max(1, Int(left.rounded(.up)))) s more. Or press Go."
             }
-            return game.isCrossOff
-                ? "One big breath, much bigger than a normal one, starts the game. \(go)"
-                : "One long, deep breath, much bigger than a normal one, starts the game. \(go)"
+            return only
         }
     }
+}
 
-    private func steps(current: Step) -> some View {
-        HStack(spacing: 4) {
-            stepTick("Breathe in deep", step: .breatheIn, current: current)
-            arrow
-            stepTick("Breathe out", step: .breatheOut, current: current)
-            arrow
-            stepTick("Start", step: .started, current: current)
+/// A check over the board for a moment after the game starts, on an opaque card.
+private struct StartedFlash: View {
+    var game: GameModel
+
+    /// How long the check stays up after the start.
+    private static let seconds = 2.5
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+            if !game.waitingForStart, let since = game.startedAt.map({ timeline.date.timeIntervalSince($0) }),
+               since < Self.seconds {
+                VStack(spacing: Theme.Space.s3) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(Theme.Font.iconLarge)
+                        .foregroundStyle(Theme.good)
+                        .accessibilityHidden(true)
+                    Text(game.startedByBreath ? "You did it!" : "Started")
+                        .themeType(.title)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(game.settling ? "Breaths count once the band settles"
+                         : game.isCrossOff ? "Now breathe or hold on each beat"
+                         : game.select == .scan ? "Now breathe once when your \(game.isReplyRound ? "reply" : "word") lights up"
+                         : game.isReplyRound ? "Now breathe the line of your reply" : "Now breathe the line of the word you want")
+                        .themeType(.callout)
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(Theme.Space.cardInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+                .overlayShadow()
+                .opacity(min(1, (Self.seconds - since) / 0.5))
+                .allowsHitTesting(false)
+            }
         }
-    }
-
-    private var arrow: some View {
-        Text("→").font(Theme.Font.caption).foregroundStyle(Theme.textTertiary).accessibilityHidden(true)
-    }
-
-    private func stepTick(_ text: String, step: Step, current: Step) -> some View {
-        // Once started, every step is ticked, the last one included.
-        let done = step.rawValue < current.rawValue || current == .started
-        return StepTick(text: text, state: done ? .done : step == current ? .active : .pending, number: step.rawValue)
-    }
-
-    /// Starts the game (or the reply round on screen) without a deep breath. The band keeps settling behind it.
-    private var goButton: some View {
-        Button { game.go() } label: { Text("Go") }
-            .buttonStyle(PrimaryButtonStyle())
-    }
-
-    /// Opens the Calibrate tab and starts the big-breath calibration (cross-off on the band, before the start).
-    private var calibrateButton: some View {
-        Button { game.beginCalibration(); openCalibrate() } label: {
-            Text(game.calibratedMinPeak.map { String(format: "Recalibrate (%.1fσ)", $0) } ?? "Calibrate big breath")
-        }
-        .buttonStyle(OutlineButtonStyle(height: 52))
-    }
-
-    // MARK: Started
-
-    private var success: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 72))
-                .foregroundStyle(Theme.good)
-                .accessibilityHidden(true)
-            Text(game.startedByBreath ? "You did it!" : "Started")
-                .themeType(.title)
-                .foregroundStyle(Theme.textPrimary)
-            Text(game.settling ? "Breaths count once the band settles"
-                 : game.isCrossOff ? "Now breathe or hold on each beat"
-                 : game.select == .scan ? "Now breathe once when your \(game.isReplyRound ? "reply" : "word") lights up"
-                 : game.isReplyRound ? "Now breathe the line of your reply" : "Now breathe the line of the word you want")
-                .themeType(.callout)
-                .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-            steps(current: .started)
-                .opacity(game.startedByBreath ? 1 : 0)
-        }
-        .padding(Theme.Space.cardInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(panel)
-        .allowsHitTesting(false)
     }
 }
 
@@ -642,42 +608,38 @@ private struct ConfirmScan: View {
     var game: GameModel
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Theme.Space.s3) {
             Text(game.previewed.flatMap { game.choices.indices.contains($0) ? "“\(game.choices[$0].text)”" : nil } ?? "")
-                .themeType(.title)
+                .themeType(.voiceLarge)
                 .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
             ForEach(Array(ScanCursor.confirmLabels.enumerated()), id: \.offset) { i, label in
                 let lit = i == game.lit
-                let shape = RoundedRectangle(cornerRadius: Theme.Radius.replyCard, style: .continuous)
+                let shape = RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
                 Text((lit ? "▶ " : "") + label)
-                    .font(.system(size: 22, weight: lit ? .heavy : .semibold, design: .rounded))
+                    .font(Theme.Font.optionWord)
                     .foregroundStyle(lit ? Theme.textPrimary : Theme.textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(lit ? Theme.accentSoft : Theme.card, in: shape)
+                    .frame(maxWidth: .infinity, minHeight: Theme.Size.rowHeight)
+                    .background(lit ? Theme.breathTint : Theme.surfaceRaised, in: shape)
                     .overlay(alignment: .bottomLeading) {
                         GeometryReader { geo in
-                            Rectangle().fill(Theme.accent)
+                            Rectangle().fill(Theme.breath)
                                 .frame(width: geo.size.width * (lit ? game.litFraction ?? 0 : 0), height: Theme.Size.progressBar)
                                 .frame(maxHeight: .infinity, alignment: .bottom)
                         }
                     }
                     .clipShape(shape)
-                    .overlay(shape.strokeBorder(lit ? Theme.accent : Theme.strokeSubtle,
-                                                lineWidth: lit ? Theme.Stroke.heavy : Theme.Stroke.hairline))
+                    .overlay(shape.strokeBorder(lit ? Theme.breath : Theme.lineColor,
+                                                lineWidth: lit ? Theme.Stroke.selected : Theme.Stroke.hairline))
             }
             Text("Breathe once while the one you want is lit")
                 .themeType(.footnote)
-                .foregroundStyle(Theme.textTertiary)
+                .foregroundStyle(Theme.textSecondary)
         }
-        .padding(18)
+        .padding(Theme.Space.cardInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
-            shape.fill(Theme.card.opacity(0.97))
-                .overlay(shape.strokeBorder(Theme.strokeSubtle, lineWidth: Theme.Stroke.hairline))
-                .overlayShadow()
-        }
+        .background(Theme.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+        .overlayShadow()
         .allowsHitTesting(false)
     }
 }
