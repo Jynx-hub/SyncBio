@@ -166,7 +166,13 @@ public final class BreathSimulation {
     private func perform(_ tokens: [BreathScript.Token]) {
         breatheNormally(for: timing.leadIn)
         breatheNormally(until: { self.engine.pipeline.detector.sigma != nil }, timeout: 30)
-        // The wave game waits for a start: the simulated user presses Go once the band is ready.
+        // The wave game waits for a start: the simulated user presses Go once the band is ready. Scanning starts with
+        // the deep breath instead, as on the band, so a replay of these beats (sim's panel) starts too.
+        if engine.config.mode == .game, engine.config.game.select == .scan {
+            breatheDeliberately(dash: true)
+            breatheNormally(until: { self.engine.game.started && !self.engine.isPending }, timeout: timing.readyTimeout)
+            breatheNormally(for: timing.reaction)
+        }
         _ = engine.start()
         for token in tokens {
             switch token {

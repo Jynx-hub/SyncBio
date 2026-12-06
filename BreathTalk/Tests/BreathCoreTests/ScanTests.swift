@@ -253,7 +253,8 @@ private func picked(_ events: [GameEvent]) -> String? {
         let source = try ScriptedSource(script: script, seed: seed, engine: config)
         let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
         _ = engine.handle(.tick(0))
-        _ = engine.start()
+        // Scanning starts with the simulated user's deep breath; code mode with Go, as the simulation's own engine.
+        if select == .code { _ = engine.start() }
         return source.allEvents().flatMap(engine.handle).compactMap { if case .effect(.speak(let text)) = $0 { text } else { nil } }
     }
 
