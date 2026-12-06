@@ -93,6 +93,28 @@ import BreathLink
         #expect(messages.contains { $0.event == "speak" })
     }
 
+    @Test func scanModeCarriesTheLitOption() throws {
+        var config = BreathTalkEngine.Config()
+        config.mode = .game
+        config.game.select = .scan
+        let engine = BreathTalkEngine(config: config, composer: Composer(store: InMemoryVocabularyStore()))
+        let model = LiveViewModel(label: "sim", source: .sim)
+        _ = engine.handle(.tick(0))
+        _ = engine.start()
+        _ = engine.handle(.tick(6))
+        let game = try #require(try decode(ViewSnapshot.self, model.snapshot(engine)).state.game)
+        #expect(game.select == "scan" && game.lit == 1 && game.dwell == 5 && game.confirm == nil)
+        #expect(game.litRemaining == 4)
+        // Code mode leaves them out.
+        var code = BreathTalkEngine.Config()
+        code.mode = .game
+        let plain = BreathTalkEngine(config: code, composer: Composer(store: InMemoryVocabularyStore()))
+        _ = plain.handle(.tick(0))
+        let board = try #require(try decode(ViewSnapshot.self, model.snapshot(plain)).state.game)
+        #expect(board.select == nil && board.lit == nil && board.dwell == nil)
+        #expect(!String(decoding: model.snapshot(plain).json, as: UTF8.self).contains("\"lit\""))
+    }
+
     @Test(arguments: [
         (QualityGate.Level.good, 10.0 as Double?, nil as Double?, 100 as Int?),
         (.good, 7.5, nil, 67),
