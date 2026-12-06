@@ -1,119 +1,96 @@
 # HANDOFF — BreathTalk demo polish + 50 simulated-band E2E runs
 
-**Goal (/goal):** all 4 tabs reworked in a Claude Design project built from the Figma DS (new DS look — decided), rebuilt in SwiftUI; typecheck + swift test green; 50 simulated-band XCUITest runs (live AI, gpt-5.4-mini) ≥90% pass with report; committed + pushed to origin/demo; then a line with only DONE here.
+**Goal (/goal, Steven):** all 4 tabs reworked in a Claude Design project built from the Figma DS (new DS look — decided) and rebuilt in SwiftUI; typecheck + `swift test` green; 50 simulated-band XCUITest runs (live AI, gpt-5.4-mini) at ≥90% pass with a report; committed + pushed to `origin/demo`; then a line containing only DONE at the end of this file (only when ALL of that is true).
 
-**Status:** Phase 1 of 4 done · Phase 2 in progress · **Last updated:** 2026-12-06
-**Repo / branch:** `~/SyncBio-worktrees/demo` · `demo` (commit + push to origin/demo per screen)
-**Plan:** `~/.claude/plans/delegated-doodling-scroll.md` (approved by Steven, synced to KroweOS Plans)
-**Next up:** Phase 2. Re-skin `Theme.swift` to the new DS (keep the token names as aliases), bundle the fonts, then do each tab.
+**Status:** Phases 1–3 done + pushed · Phase 4 (the 50-run batch) **in progress: 22/50 recorded, 20 pass** · **Last updated:** 2026-12-06 ~09:30 CST
+**Repo / branch:** `~/SyncBio-worktrees/demo` (a worktree) · `demo` → `origin/demo` (github.com/Jynx-hub/SyncBio)
+**Plan:** `~/.claude/plans/delegated-doodling-scroll.md` (approved, synced to KroweOS Plans) · KroweOS task `5f918e39-8a89-4e15-adf4-f8b74021686f`
 
 ## Steven's decisions (do not re-ask)
-- **User:** a patient who can't speak but can use their hands. Input is **breath-first** (band + cross-off), with tap as the fallback.
-- **Scope:** keep all 4 tabs (Bridge, Game, Calibrate, Conversation). Polish only, no structural cuts.
-- **Design loop:** a new Claude Design project seeded from the Figma DS file, iterated per screen, then built in SwiftUI.
-- **E2E:** XCUITest on a headless iOS simulator with a fake band. Adding a `BridgeUITests` target to project.yml is approved.
-- **AI spend:** ONE batch of 50 live-AI runs approved (~$0.25–$1). Pin `BREATHTALK_REPLY_MODEL=gpt-5.4-mini`, because the server defaults to gpt-5.4. Any re-run needs a fresh yes.
-- **Git:** commit per screen or suite on `demo`, and push.
+- **User:** patient who can't speak but can use their hands. **Breath-first** input (band + cross-off), tap as fallback.
+- **Scope:** keep all 4 tabs (Bridge, Game, Calibrate, Conversation); polish only.
+- **Design:** new Claude Design project from Figma DS `BrYNMssD1Aq2T2ki6pXoRX` → SwiftUI. New DS look (warm paper, breath/glow, Atkinson + Literata).
+- **E2E:** XCUITest on headless simulators + simulated band; `BridgeUITests` target approved.
+- **AI spend:** ONE batch of 50 live-AI runs approved (~$0.25–$1), `BREATHTALK_REPLY_MODEL=gpt-5.4-mini`. **Any re-run beyond these 50 needs Steven's fresh yes** (Slack him the cost estimate first).
+- **Git:** commit per screen/suite on `demo`, push.
 
 ## Phases
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | Figma DS → Claude Design project + per-screen render/critique loop | ✅ done |
-| 2 | SwiftUI implementation, one commit per tab | 🔄 in progress |
-| 3 | FakeBand.swift + BridgeUITests harness | 🔜 |
-| 4 | 50 E2E runs + report | 🔜 |
+| 1 | Figma DS → Claude Design project + render/critique loop | ✅ done |
+| 2 | SwiftUI, one commit per tab | ✅ a54b1b4 (Theme) 53c1fff (Bridge) 2e604b3 (Game) 508fbb9 (Calibrate) 70e25b1 (Conversation) |
+| 3 | FakeBand + BridgeUITests + e2e.sh | ✅ d0595d8 |
+| 4 | 50 live E2E runs + report | 🔄 batch running (runs 23–50 left) |
 
-## Phase 1 — Claude Design (2026-12-06)
-**Done:**
-- Claude Design project **BreathTalk**: https://claude.ai/design/p/880ff054-3aaa-491a-bec8-73ad0de53d2e
-  - `tokens.css` holds the DS tokens and components.
-  - The boards are `01 Bridge`, `02 Game`, `03 Calibrate` and `04 Conversation`, 3 states each.
-- Two render/critique passes: headless Chrome one-shot screenshots, scored against the rubric.
-- Renders are saved in `docs/ui-polish/0N-*.png`. Figma component references are in `docs/ui-polish/figma-ds/`.
+## In progress RIGHT NOW
+- Background batch: `cd BreathTalk/Bridge && E2E_FROM=15 E2E_ENV_FILE=~/SyncBio-worktrees/conversation/.env bash scripts/e2e.sh 50 2 "$(pwd)/e2e-results/batch-live-50"`; stdout → `<scratchpad>/batch3.out`. Results append to `BreathTalk/Bridge/e2e-results/batch-live-50/results.tsv` (gitignored). Two sims (BT-E2E-1/2), two reply servers on 127.0.0.1:8775/8776. ~185 s/run, 2 in parallel → ~45 min for runs 23–50.
+- Recorded so far: runs 1–22 → 20 PASS. Runs 10 and 11 FAIL = harness bug (round restart, see Gotchas), fixed from run 15 on. Runs 15–22 all pass.
+- **If the session died mid-batch:** check `results.tsv` for the last run number N, kill stray `xcodebuild test-without-building` and anything on 8775/8776, then resume with `E2E_FROM=<N+1>` (same command). That continues the SAME approved batch — do not exceed 50 runs total.
 
-**Design rules carried into Swift:**
-- **Status row on every tab:** SignalBadge on the left (Clear, Weak — hold still, or No signal), BreathPrompt pill on the right (Ready = glow, Breathe = breath fill).
-- **Words:** spoken and option words use Literata (voice). Everything else uses Atkinson. Codes use Atkinson Mono.
-- **Option and reply cards:** 64 pt PhraseCards.
-  - Highlighted: breath-tint with a breath border.
-  - Counting or spoken: glow-tint with a glow border.
-  - Crossed off: 45% opacity, dashed border, struck through.
-- **B/H beat chips:**
-  - B: filled breath.
-  - H: hollow with a breath ring.
-  - Current beat: glow ring.
-- **Buttons:**
-  - One Bedside (64) primary per screen.
-  - Secondary buttons are outlined with line-strong.
-  - Quiet text buttons are for the tap fallback and other rare actions.
-- **Danger red is for emergencies only.** "Forget calibration" uses ink, not red.
-- **Developer controls** move into a Setup sheet: Mac link code, band battery and buzz, reply-helper server, and Advanced (breath sensitivity, diagnostics and log, forget).
-- **Gotchas:**
-  - Claude Design writes need `finalize_plan(scope:"project")` first.
-  - This Claude Design MCP server stops working on 2026-12-14. Claude Design is moving into Claude.
+## Exact next steps
+1. Wait for the batch to print `DONE x/50`. Need ≥45/50 (90%).
+2. Fill `docs/ui-polish/e2e-report.md` (draft exists; replace `__RESULT__`, `__TABLE__`, `__FAILURES__`): per-run table from results.tsv (run, seed, noise, target, reply, question, result, secs), failure root causes. Include: runs 1–2 shared one server (run 1 saw run 2's cards — passed but crosstalk); runs 10/11 harness round-restart bug (fixed in d0595d8+1); the "Start talking" step from run 3 on; any new failures root-caused from `logs/run-N.log` + `conversation-log-<port>.json`.
+3. Copy final screenshots into the repo for reference: `<scratchpad>/shots/final-*.png` → `docs/ui-polish/app/` (bridge/game/calibrate/conversation).
+4. Commit (uncommitted now): `BridgeView.swift` ("Start talking" next step once a level is saved), `FakeBand.swift` (round-keyed reply decisions), `BridgeFlowUITests.swift` (accepts "Start talking"), `scripts/e2e.sh` (venv python, E2E_ENV_FILE, per-sim servers, targeted wait, E2E_FROM resume, Help/Water targets), `docs/ui-polish/e2e-report.md`, `HANDOFF.md`. Suggested: one "Bridge: Start talking…" commit, one "E2E harness fixes" commit, one "E2E report" commit. Push `origin demo`.
+5. Re-verify before DONE: `cd BreathTalk && swift test` (503 tests green last run) and `bash Bridge/Typecheck/typecheck.sh` (green); the batch rebuild already proved the iOS DEBUG build.
+6. Slack the pass rate (KroweOS jarvis command in ~/CLAUDE.md).
+7. Tell Steven: Claude Design MCP sunsets 2026-12-14; the context-refresh hooks may need `/hooks` opened once; the two product findings below.
+8. Only then append a line containing only `DONE` at the very end of this file (after the auto-snapshot block is fine), commit + push.
+9. Optional: `kos_link_commit` the commits to the KroweOS task, `kos_set_task_branch(demo)`. Don't mark done.
 
-## Findings so far
-### Figma DS file `BrYNMssD1Aq2T2ki6pXoRX` (session `707d09a3-b000-484b-82f5-05787fc53705`)
-- **This differs from the end-state spec the app uses today.** The app's current Theme (blue/purple, SF stand-ins for Inter/Manrope) comes from the screens file `rEKttvPTX17eWslC57GBng`. The DS file is a newer "bedside" system:
-  - **Font:** Atkinson Hyperlegible Next.
-    - Interface styles: title Bold 28/34, body 18/26, body-sm 16/22, label Bold 15/20 (+1 tracking), caption 14/20.
-    - Voice styles: xl, lg and md, for the spoken message.
-    - Code styles: code-lg and code.
-  - **Colours (Day):**
-    - ink #1b2322, ink-muted #545e5b
-    - surface #f4f1eb (warm paper), surface-raised #fdfcf9, surface-sunken #e9e4db, line-strong #857f74
-    - breath #2b5788 (the listening channel and primary button), on-breath #fff, breath-tint #dbe5f0
-    - glow #a8501c (the person's own voice: chosen phrase, countdown, ready), glow-tint #f5e1d2
-    - focus-ring #2b5788
-    - Not yet read: line, signal-good, signal-weak, danger, on-danger.
-  - **Night ward theme:** a near-black version exists in the table.
-  - **Space:** 4/8/12/16/24/32/48/64. 48 = the minimum hit target, 64 = bedside button height. radius-md is 14, and there are also sm, lg and pill radii plus a shadow-card.
-- **Components page `3:45`:**
-  - Button: Primary, Speak or Secondary × Default (48) or Bedside (64) × Default, Pressed, Focused or Disabled (`6:134`)
-  - Breath glyph (`4:50`), BreathCode (`4:121`), BreathPrompt (Breathe in, Exhale, Ready or Not sure; `5:28`)
-  - SignalBadge (Clear, Weak or No signal; `5:52`), Banner (Rest or SOS; `7:41`), PhraseCard (Default, Highlight or Counting; `7:81`)
-  - Composer (`8:107`), Waveform (`8:114`), Icons (`4:7`)
-- **Foundations page `3:44`:** Colour (`11:2`), Type (`11:177`), Spacing (`11:250`), Radius & shadow (`11:304`).
-- `get_variable_defs` needs a node id. Calling it on the page errors, but it works on a section (e.g. `6:2`).
+## Files touched (all under `BreathTalk/Bridge/` unless noted)
+- `Sources/Theme.swift` — DS tokens (old names aliased), fonts, StatusRow/BreathPrompt/Banner/SignalBadge, button styles.
+- `Resources/Fonts/*` (Atkinson Hyperlegible Next/Mono, Literata, OFL) · `project.yml` (fonts, `BridgeUITests` target + scheme).
+- `Sources/BridgeView.swift`, `PhraseBoardView.swift`, new `SetupSheet.swift` — Bridge + Setup sheet.
+- `Sources/GameView.swift`, `CrossOffView.swift` — Game.
+- `Sources/CalibrationTabView.swift`, `CalibrationView.swift` — Calibrate.
+- `Sources/ConversationView.swift`, `ConversationCrossOffView.swift` — Conversation (shared `ReplyRow`).
+- `Sources/BridgeModel.swift` — DEBUG fake-band hooks (skips SDK `subscribe()` in fake mode).
+- New `Sources/FakeBand.swift` (DEBUG, `-fakeBand YES`), `UITests/BridgeFlowUITests.swift`, `scripts/e2e.sh`.
+- `BreathTalk/Tests/BreathCoreTests/SimulatedWearerCrossOffTests.swift` — offline twin of the fake wearer.
+- Repo root: `HANDOFF.md`, `.gitignore` (+`BreathTalk/Bridge/e2e-results/`), `.claude/hooks/precompact-snapshot.sh`, `.claude/hooks/resume-context.sh`, `docs/ui-polish/*` (boards renders, figma-ds refs, e2e-report.md).
 
-### App audit (Bridge/Sources)
-- **No `.accessibilityIdentifier`s anywhere.**
-- **Developer UI on patient screens:**
-  - Bridge: Log, Diagnostics, recording mode, the CLI footer
-  - Game menu: σ thresholds, inhale/exhale, "band starts from last time"
-  - Calibrate: σ wording
-  - Conversation: server IP field, test buttons
-- **Dead code:** `crossStrip`/`crossStatus` in ConversationView.
-- **Theme bypassed:** hard-coded `.font(.system(size:))` in many places (see the plan).
+## Gotchas (each one bit us)
+- **Steven's own live server owns port 8765** (`--live-ai --phone-host …`, from the `conversation` worktree). Never kill it; e2e uses 8775+.
+- **Live server needs the venv** `~/SyncBio-worktrees/.venv-breathcode` (openai, sounddevice, scipy, dotenv) — e2e.sh auto-uses it. **OpenAI key** is read from `<worktree>/.env`; the demo worktree has none → `E2E_ENV_FILE=~/SyncBio-worktrees/conversation/.env` (sourced into the server process only; never copy/print it).
+- **One reply server per simulator**: a server holds one current exchange; shared → crosstalk.
+- **Bash `wait` with no args waits on the background servers forever** → wait on the run pids.
+- **`Typecheck/typecheck.sh` is not enough**: no DEBUG define (FakeBand unchecked) and not an iOS build (missed a non-escaping `@ViewBuilder` closure). Always do the simulator `xcodebuild`.
+- **Fake band timing lessons:** SDK `@Published` initial values land a beat late (skip `subscribe()` in fake mode); reply codes are keyed by **slot** (sorted+deduped), not screen index; act on `state.beat` (code position), verdicts lag; breathe 20–50% into a beat (engine's 0.5 s `beatLookback`); step simulation to **wall clock**; one task at a time (one band feeds both tabs); key reply decisions by the **card set**, because AI cards replacing rule cards restart the round under the same exchange ID.
+- **Simulator data persists between runs** (calibration saved) → Bridge shows "Start talking" from run 2 on a sim; the test accepts both.
+- **Server logs every phone pick as `"via": "tap"`** — not a real tap.
+- Game board is `CrossOffOptions.fallback` (Yes, No, Help, Water), not the phrase list. Claude Design writes need `finalize_plan(scope:"project")`; its MCP sunsets 2026-12-14. Bash here is 3.2: complex heredoc/quoting → write a Python patch file in the scratchpad.
+- Session `.ndjson` files are heart data: never commit/post. Scratchpad: `/private/tmp/claude-501/-Users-stevenortega-SyncBio-worktrees-demo/792725ee-5a27-4bce-9821-f190be32af45/scratchpad` (`simshots.sh`, `shots/`, `batch*.out`).
 
-### Test infra
-- **No fake band exists in the phone app.** Inject `BridgeMessage` into `game.band(_:)` and `conversation.band(_:)` (`BridgeModel.swift:408-417`).
-- **Phone cross-off is fixed to PPG** (`CrossOffOptions.swift:11-27`), so a fake band must send `.ppg` with breathing on it, plus `.bbi`, `.hr` and `.snr`.
-- **Generator:** `SessionLog.synthetic` (`BreathLink/DemoSource.swift:9-35`) with `addBreathingPPG` (`BreathTalkCLI.swift:582-587`). BreathSimulation waits for the Mac engine's "ready", so B/H beats on the 7 s clock need custom scheduling.
-- **Simulator build:** the SDK xcframeworks have simulator slices. Run `xcodegen generate` first; no .xcodeproj is checked in.
-- **Reply server:** `python3 breathcode/breath_language_server.py --live-ai` runs on 127.0.0.1:8765, which the simulator shares. It uses typed `/hear {"transcript"}`, and `/pick` takes `{exchange_id, slot}`.
-- **Launch args through UserDefaults:**
-  ```
-  -tab conversation -conversationServer 127.0.0.1:8765 -conversationPickMode "Breath / hold"
-  ```
-- **Recorded takes (heart data, never commit):** `~/SyncBio-worktrees/game-crossoff/BreathTalk/sessions/*.ndjson`.
-- **Existing tests:**
-  - `cd BreathTalk && swift test`: 501 tests.
-  - `cd breathcode && python3 -m unittest discover -s tests`: about 86 tests.
+## Product findings for Steven (not changed)
+- **Sitting still says "Water"**: quiet breathing = H·H = 4th word on the Game board (by design, Help kept off all-hold) → a resting wearer says Water every ~14 s.
+- **Back-to-back B beats are hardest**: the second breath comes with HR still up; at high noise its peak can fall just under threshold (6.6σ vs 6.9σ) → B·B read as B·H.
 
-## Open questions for Steven
-- (resolved) Design: **new Figma DS** look — Steven, 2026-12-06.
+## Claude Design
+Project **BreathTalk**: https://claude.ai/design/p/880ff054-3aaa-491a-bec8-73ad0de53d2e — `tokens.css` + boards 01 Bridge / 02 Game / 03 Calibrate / 04 Conversation; renders in `docs/ui-polish/0N-*.png`.
 
 <!-- AUTO-SNAPSHOT:BEGIN (written by .claude/hooks/precompact-snapshot.sh — do not edit by hand) -->
-## Auto-snapshot before context refresh (2026-12-06 06:24 CST, trigger: manual)
-**Branch:** `demo` · **HEAD:** `dd808a8 Merge bt/conversation-crossoff into demo: breathe/hold cross-off panel in the end-state look`
+## Auto-snapshot before context refresh (2026-12-06 06:53 CST, trigger: auto)
+**Branch:** `demo` · **HEAD:** `a54b1b4 Theme: re-skin to the new Figma design system (warm paper, breath/glow, Atkinson + Literata) and add DS components`
 **Unpushed commits:**
 ```
-(no upstream)
 ```
 **Uncommitted changes:**
 ```
-?? HANDOFF.md
-?? .claude/hooks/
+ M .gitignore
+ M BreathTalk/Bridge/Sources/BridgeModel.swift
+ M BreathTalk/Bridge/Sources/BridgeView.swift
+ M BreathTalk/Bridge/Sources/CalibrationTabView.swift
+ M BreathTalk/Bridge/Sources/CalibrationView.swift
+ M BreathTalk/Bridge/Sources/ConversationCrossOffView.swift
+ M BreathTalk/Bridge/Sources/ConversationView.swift
+ M BreathTalk/Bridge/Sources/CrossOffView.swift
+ M BreathTalk/Bridge/Sources/GameView.swift
+ M BreathTalk/Bridge/Sources/PhraseBoardView.swift
+ M BreathTalk/Bridge/project.yml
+?? BreathTalk/Bridge/Sources/FakeBand.swift
+?? BreathTalk/Bridge/Sources/SetupSheet.swift
+?? BreathTalk/Bridge/UITests/
+?? BreathTalk/Bridge/scripts/
 ```
 <!-- AUTO-SNAPSHOT:END -->
