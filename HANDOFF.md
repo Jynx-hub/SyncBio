@@ -2,8 +2,8 @@
 
 **Goal (/goal, Steven):** all 4 tabs reworked in a Claude Design project built from the Figma DS (new DS look, decided) and rebuilt in SwiftUI; typecheck + `swift test` green; 50 simulated-band XCUITest runs (live AI, gpt-5.4-mini) at **≥90% pass (≥45/50)** with a report; committed + pushed to `origin/demo`; then a line containing only DONE at the end of this file, **only when ALL of that is true**.
 
-**Status:** Phases 1–3 done + pushed. Batch 1 = **43/50 (86%)**, root-caused, report pushed. σ-scaling detection fix **written, uncommitted, free re-check 3/3 so far** (seeds 42, 25, 29 PASS; 45 and 33 running). Next: commit the fix → the approved batch 2 → report → DONE. · **Last updated:** 2026-12-06 ~11:50 CST
-**Repo / branch:** `~/SyncBio-worktrees/demo` (a worktree) · `demo` → `origin/demo` (github.com/Jynx-hub/SyncBio) · HEAD `78bedf9` (pushed)
+**Status:** Phases 1–3 done + pushed. Batch 1 = **43/50 (86%)**, root-caused, report pushed. σ-scaling fix **committed d96e5db** (free re-check 5/5 PASS). **Batch 2 (approved) RUNNING** since ~11:50 → `BreathTalk/Bridge/e2e-results/batch-live-50-b/`, stdout `…/c4df4ae5-…/scratchpad/batch-b.out`. Next: report → DONE if ≥45/50. · **Last updated:** 2026-12-06 ~11:50 CST
+**Repo / branch:** `~/SyncBio-worktrees/demo` (a worktree) · `demo` → `origin/demo` (github.com/Jynx-hub/SyncBio) · HEAD `d96e5db` (pushed)
 **Plan:** `~/.claude/plans/delegated-doodling-scroll.md` (approved) · KroweOS task `5f918e39-8a89-4e15-adf4-f8b74021686f`
 
 ## Steven's decisions (do not re-ask)
@@ -22,8 +22,8 @@
 | 2 | SwiftUI, one commit per tab | ✅ a54b1b4 (Theme) 53c1fff (Bridge) 2e604b3 (Game) 508fbb9 (Calibrate) 70e25b1 (Conversation) |
 | 3 | FakeBand + BridgeUITests + e2e.sh | ✅ d0595d8, 9d55e25, 6dfa032, e0552a3 |
 | 4a | Live batch 1 + report | ✅ 43/50 (86%) · report b60ac10, 0e798ef, 78bedf9 |
-| 4b | σ-scaling fix (free re-check) | 🔄 code written, uncommitted · re-check 3/3 PASS so far |
-| 4c | Live batch 2 (approved) + report + DONE | 🔜 next |
+| 4b | σ-scaling fix (free re-check) | ✅ d96e5db · re-check 5/5 PASS |
+| 4c | Live batch 2 (approved) + report + DONE | 🔄 batch 2 running |
 
 ## Done
 - 4 tabs in the new DS, in SwiftUI (Phase 2 commits above). Claude Design project **BreathTalk**: https://claude.ai/design/p/880ff054-3aaa-491a-bec8-73ad0de53d2e (boards renders in `docs/ui-polish/0N-*.png`, final app shots in `docs/ui-polish/app/`).
@@ -35,18 +35,12 @@
 - Report `docs/ui-polish/e2e-report.md` covers batch 1: per-run table, causes, offline sweep, fix-A result, σ cause.
 
 ## In progress RIGHT NOW
-- **σ-scaling fix (uncommitted, in the tree):**
-  - `Bridge/Sources/PhoneCalibration.swift`: saves `bigBreathSigma` (the calibration pipeline's σ) with the level, and `forget()` clears both.
-  - `Bridge/Sources/GameModel.swift`: `calibratedSigma`; `minPeak(forSigma:)` returns `minPeak × σ_cal / σ` when the choice is calibrated and both σ are known, otherwise `minPeak`; `onResult` saves σ from `calibration?.pipeline.detector.sigma`.
-  - `Bridge/Sources/ConversationModel.swift`: `minPeak` is now `(Double?) -> Double`; `armCross` passes `bandPipeline.detector.sigma`.
-  - `Bridge/Sources/BridgeModel.swift`: wires `conversation.minPeak` to `game.minPeak(forSigma:)`.
-- **Free re-check running** (background, rules-only server on 8775 with `OPENAI_API_KEY` unset): seeds 42, 25, 29, 45, 33 into `/private/tmp/claude-501/-Users-stevenortega-SyncBio-worktrees-demo/c4df4ae5-7f22-42fb-afbe-967d6e574763/scratchpad/fixSigma/results.tsv` (derived data in `…/scratchpad/fixA/dd`). So far: **42 PASS, 25 PASS, 29 PASS**; 45 and 33 pending. The script kills its server on exit.
+- **Batch 2 (approved, live, gpt-5.4-mini)** running in the background (e2e.sh pid 93346, started by session c4df4ae5 ~11:50). Output: `BreathTalk/Bridge/e2e-results/batch-live-50-b/results.tsv`, stdout `/private/tmp/claude-501/-Users-stevenortega-SyncBio-worktrees-demo/c4df4ae5-7f22-42fb-afbe-967d6e574763/scratchpad/batch-b.out`. Session 2fe8ac69 (12:00) is watching it with a Monitor. Runs 1–2 PASS at 11:55.
+- The σ fix is committed (d96e5db) and pushed; nothing uncommitted except this file.
 
 ## Exact next steps
-1. Read `…/scratchpad/fixSigma/results.tsv`. If all 5 PASS (or at worst one misread that's clearly the documented B·B margin), continue. If a "never started" comes back, trace it (gotchas: free debug path) before spending anything.
-2. Confirm 8775/8776 are free (`lsof -nP -iTCP:8775 -iTCP:8776 -sTCP:LISTEN`) and no stray `xcodebuild test-without-building` is running.
-3. Commit the fix: `git add BreathTalk/Bridge/Sources/{PhoneCalibration,GameModel,ConversationModel,BridgeModel}.swift` → "Calibration: scale the calibrated big-breath level to each pipeline's σ (Conversation round no longer locks out)". Push.
-4. Batch 2 (approved, ONE only), in the background with output to the scratchpad:
+1–3. ✅ Done: re-check 5/5, fix committed d96e5db and pushed.
+4. 🔄 RUNNING. Batch 2 (approved, ONE only), in the background with output to the scratchpad:
    `cd BreathTalk/Bridge && E2E_ENV_FILE=~/SyncBio-worktrees/conversation/.env bash scripts/e2e.sh 50 2 "$(pwd)/e2e-results/batch-live-50-b" > <scratchpad>/batch-b.out 2>&1`
    Watch it with a Monitor on `^run |DONE|failed|didn't start`. Takes about 80 min. If the session dies: resume with `E2E_FROM=<last+1>` on the SAME dir (same approved batch; never more than 50 runs total).
 5. Report: add a "Batch 2 (after the σ fix)" section to `docs/ui-polish/e2e-report.md` (table + any failures root-caused), keep batch 1 as history, update the Result line and the "Findings" bullets (the calibration lockout is now fixed).
