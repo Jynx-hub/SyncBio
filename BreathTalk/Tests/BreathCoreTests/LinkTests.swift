@@ -20,6 +20,7 @@ import Testing
             .token(sdkToken: "sbst_abc/def", organizationId: "3f7c1a20-9b4e-4c11-a0d2-71f0c9a8e512"),
             .tokenFailed("401"),
             .buzz(seconds: 1),
+            .cueStart,
             .refused("wrong link code"),
             .board(phrases: BoardPhrase.board, emergency: "I need help now"),
             .screen(ScreenState()),

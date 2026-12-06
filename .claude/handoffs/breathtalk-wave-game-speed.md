@@ -1,8 +1,8 @@
 # Handoff: make Word Waves faster and smoother
 
-**Status:** Phase 2 of 2 complete (uncommitted, reviewed) · **Last updated:** 2026-12-05
-**Repo / branch:** `/Users/stevenortega/SyncBio` · `breathtalk` (last commit `7ac238b`, not pushed)
-**Next up:** Steven checks the Game tab's glide and fade on a device. Then commit through `ship` when he asks. Open item: the pre-existing LAN rate-limit issue (below).
+**Status:** Phase 3 of 3 complete (Phases 1–2 committed in `4003e48`; Phase 3 uncommitted) · **Last updated:** 2026-12-05
+**Repo / branch:** `/Users/stevenortega/SyncBio` · `breathtalk` (last commit `4497f38`, not pushed)
+**Next up:** Steven checks the ball on a phone with the band streaming (Phase 3), and that the band lights green and pulses when settling ends (start cue, below). Then commit through `ship` when he asks. Open item: the pre-existing LAN rate-limit issue (below).
 **Background:** `.claude/handoffs/breathtalk-wave-game.md` covers how the game works (rounds of 4 words, each a 2-breath wave line, the ball moving along the lines that still match).
 
 ## Phases
@@ -10,6 +10,65 @@
 |---|-------|--------|
 | 1 | **Faster:** count a breath at its peak; new words after 15 s instead of 25 s | ✅ done (each breath counts about 2 s sooner; steady-state words per minute unchanged, see the results) |
 | 2 | **Smoother:** iPhone ball glides and lines fade; terminal redraws at 20 Hz | ✅ done (simulator build and screenshots; the glide still needs a look on a device) |
+| 3 | **The ball follows the breath:** one height scale at rest and mid-breath, trace read 1.75 s back and interpolated, spring motion, breathing halo | ✅ done (tests, replay of real sessions, simulator build; band motion needs a device) |
+
+## Start cue: the band says "go" when settling ends (2026-12-05, uncommitted)
+**Why:** Steven asked for something on the band that signals the start. Before this, the 30 s settle ring ran out with no cue on the band or the screen.
+
+**Done**
+- **`Effect.cueStart`** (BreathCore): the engine emits it once, on the sample where the detector's σ is first set. It fires in both modes, never with `fixedSigma`, and never on timed input.
+- **Phone, Game tab, Band input:** `BridgeModel.cueStart()` runs `userLED(green: true, for: 3)` and `hapticMotor(pulse: true, for: 2)` side by side. The steady buzz still means a picked word. The card shows a green frame and "Go", fading over 3 s, and the header reads "Go: breathe the line of the word you want".
+- **Mac live path:** a new `BridgeMessage.cueStart` (wire type `cueStart`; an older Bridge ignores it). `Runner` sends it through `LiveSource.cueStart()`, and the Bridge runs the same light and pulse. The terminal, the web live screen and `fake-bridge` log "settled, start breathing".
+- **Docs:** `README.md` (wire protocol) and `Bridge/README.md` (Band input).
+
+**Verified by**
+- **`swift test`:** 224 pass. New: `theBandCuesTheStartOnceItSettles` (Morse and game: one cue, on the sample that ends settling, before the first breath) and `nothingToSettleNoCue`. `cueStart` was added to the wire round-trip test.
+- **`Bridge/Typecheck/typecheck.sh`:** passes.
+- **`xcodebuild`** against the real SDK, generic iOS Simulator: BUILD SUCCEEDED.
+- **Live link test:** `live --local --game --port 7568` with `fake-bridge "[..]"`. The fake bridge got `cue start` at 39.9 s, then the pick buzz at 51.2 s.
+
+**Open:** `userLED` has never run on the band. If the band rejects a light and a buzz at the same moment, the Bridge log shows "Start light failed" or "Start buzz failed".
+
+## Phase 3: what was built (2026-12-05)
+**Why:** Steven asked for the ball to *be* his breathing and move more smoothly. With band input, the ball stepped about once a beat, because the trace arrives a beat at a time (`BeatResampler` emits all of a beat's 10 Hz grid points at once, and `hr` comes once a second) and `ball.height` read `trace.last`. At rest it showed only 25% of the trace, then jumped to 100% when a breath started forming.
+
+**Done**
+- **`BreathTalkEngine.traceShown`** (BreathCore): the trace as it was `traceDelay` (1.75 s) before `now`, interpolated between its 10 Hz points. When the newest point is older than that, it holds that point. `ball.height` uses it. Detection still runs on the newest data; only the drawn height reads back. The terminal's `WaveRows` doesn't use `height`.
+  - **Tried first and dropped:** carrying the newest point forward along its slope for up to 1 s. `/code-review` flagged that it overshoots, and that beats land late. A replay of 6 real sessions at the phone's 50 ms tick (a temporary probe test, deleted) confirmed both. The newest point is already a median 1.0–1.5 s old when it lands (p90 1.5–6 s; `bbi` has 3–5 s gaps), so the 1 s cap is reached almost at once. Extrapolating also added 42–71% wiggle over the real trace.
+  - **Delay sweep** (99th-percentile height step per 50 ms tick, in hill heights):
+
+    | Delay | Step size |
+    |---|---|
+    | Newest point (before) | 0.33–1.30 |
+    | 1.25 s | 0.19–0.67 |
+    | 1.5 s | 0.12–0.40 |
+    | **1.75 s** | **0.04–0.21** |
+    | 2.0 s | 0.04–0.20 |
+
+  - Every delay matched the real trace's wiggle (×0.90–1.03). 1.75 s adds about 0.5 s of lag against the newest point.
+- **`WaveLayout.ball`** (Bridge): the resting branch uses `hillHeight × min(1.2, height)`, the same scale as the forming branch. Normal breaths now lift the ball part of the way up a hill, it no longer jumps when a breath starts, and it sinks back while "relax the exhale" shows. Hold input is unchanged (it rides the hill by hold time).
+- **`BallMotion`:** an exact critically damped spring (ω = 8/s: settles in about 0.6 s and trails a steady climb by 0.25 s) on x, y and the halo's swell. Velocity carries over between frames. It still snaps on `roundSerial` and keeps the 0.1 s `dt` clamp.
+- **Halo:** radius `17 + 7 × min(1.2, height)`, smoothed by the same spring, so it breathes with the trace and swells while the hold button is down. The ball itself stays 18 pt.
+
+**Files touched:** `Sources/BreathCore/Engine/BreathTalkEngine.swift`, `Game/WaveGame.swift` (`Ball.height` doc), `Bridge/Sources/GameView.swift`, `Tests/BreathCoreTests/GameTests.swift`.
+
+**Verified by**
+- **`swift test`:** 222 pass. The new test is `theBallRidesTheTraceBetweenBeats`. Between once-a-second `hr` samples:
+  - the height climbs at every tick;
+  - the next beat doesn't change it;
+  - with no new beat, it stops at the newest point.
+- **`Bridge/Typecheck/typecheck.sh`:** passes.
+- **`xcodegen` + `xcodebuild`** for the iPhone 18 Pro simulator: BUILD SUCCEEDED. A headless `simctl` launch on the Game tab showed it drawing normally, with the halo at rest size. The simulator was shut down afterwards.
+- **Spring check** (scratch script, not kept): on a target that steps once a beat at 30 px/s, the biggest speed change between frames went from 297 to 49 px/s, with lag unchanged. On a smooth target both are smooth, and the spring trails by 7 px instead of 2.
+- **Review findings not acted on:**
+  - *A dropout freezes the ball high:* it holds the newest point, as before. At rest the trace is under the low threshold, so the ball stays under half a hill. Mid-breath it already used the full scale.
+  - *The spring can overshoot once when the target jumps:* the y target no longer jumps between the resting and forming branches, and x jumps only forward, the way the ball is already moving.
+
+**Gotchas**
+- At rest the ball now shows the trace's full wander, about ±σ, which is up to ~40% of a hill. That is the intent ("the ball is my breathing"). If it reads as too busy on the band, scale only the resting branch down (for example to 0.6), not the forming one, or the lurch at the low-threshold crossing comes back.
+- The ball trails the actual inhale by 2–4 s, because heart rate peaks after the breath, plus about 0.5 s from `traceDelay`. If it feels too late on the band, lower `traceDelay` toward 1.25 s (steppier, but still about twice as smooth as before). Breaths still count on the newest data either way.
+
+**Open:** Steven should check it on a device with the band. The things to watch are the resting bob, the climb over a hill, and the sink during "relax the exhale".
 
 ## Phase 1: what was built (2026-12-05)
 **Done**

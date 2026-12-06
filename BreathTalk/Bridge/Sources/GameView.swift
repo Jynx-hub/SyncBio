@@ -95,9 +95,23 @@ struct GameView: View {
                     context.draw(label, at: CGPoint(x: size.width - 8, y: layout.laneY(i) + 5), anchor: .topTrailing)
                 }
                 let target = layout.ball(game.ball, choices: choices, remaining: game.remaining)
-                let point = ballMotion.position(toward: target, at: timeline.date, round: game.roundSerial)
-                context.fill(Path(ellipseIn: CGRect(x: point.x - 17, y: point.y - 17, width: 34, height: 34)), with: .color(.white.opacity(0.16)))
+                let (point, swell) = ballMotion.position(toward: target, swell: min(1.2, game.ball.height),
+                                                          at: timeline.date, round: game.roundSerial)
+                // The halo breathes with the trace (and swells while the button is held).
+                let halo = CGFloat(17 + 7 * swell)
+                context.fill(Path(ellipseIn: CGRect(x: point.x - halo, y: point.y - halo, width: 2 * halo, height: 2 * halo)),
+                             with: .color(.white.opacity(0.16)))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18)), with: .color(.white))
+                // The band just settled: "Go" and a green frame fade out over 3 s, while the band lights green and pulses.
+                if let cued = game.cuedAt {
+                    let fade = 1 - min(1, max(0, timeline.date.timeIntervalSince(cued) / 3))
+                    if fade > 0 {
+                        let frame = CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2)
+                        context.stroke(Path(roundedRect: frame, cornerRadius: 20), with: .color(.green.opacity(fade)), lineWidth: 4)
+                        context.draw(Text("Go").font(.system(size: 56, weight: .heavy)).foregroundStyle(.green.opacity(fade)),
+                                     at: CGPoint(x: size.width / 2, y: size.height / 2))
+                    }
+                }
             }
         }
         .background(
@@ -189,26 +203,39 @@ struct GameView: View {
     }
 }
 
-/// Eases the drawn ball toward where the game puts it, so it glides instead of jumping at each update. A reference type
-/// held in `@State`, so drawing a frame can move it without invalidating the view.
+/// Moves the drawn ball (and its halo's swell) toward where the game puts it on a critically damped spring, so it glides
+/// instead of jumping at each update. The velocity carries over, so a target that keeps moving doesn't restart the ball
+/// at full speed each time. A reference type held in `@State`, so drawing a frame can move it without invalidating the
+/// view.
 final class BallMotion {
-    private var shown: CGPoint?
+    /// Settles in about 0.6 s, and trails a steady climb by 2/ω = 0.25 s.
+    private let omega = 8.0
+    /// x, y, and the halo's swell.
+    private var shown: SIMD3<Double>?
+    private var velocity = SIMD3<Double>()
     private var lastDate: Date?
     private var round = -1
 
-    /// Where to draw the ball at `date`: a critically damped step toward `target`, or right on it for a new round.
-    func position(toward target: CGPoint, at date: Date, round: Int) -> CGPoint {
+    /// Where to draw the ball at `date`, and how far its halo swells, heading for `target` and `swell`; right on them
+    /// for a new round.
+    func position(toward target: CGPoint, swell: Double, at date: Date, round: Int) -> (point: CGPoint, swell: Double) {
         defer { lastDate = date }
+        let goal = SIMD3(Double(target.x), Double(target.y), swell)
         guard let current = shown, let last = lastDate, round == self.round else {
             self.round = round
-            shown = target
-            return target
+            shown = goal
+            velocity = .zero
+            return (target, swell)
         }
         let dt = min(0.1, max(0, date.timeIntervalSince(last)))
-        let step = CGFloat(1 - exp(-12 * dt))
-        let next = CGPoint(x: current.x + (target.x - current.x) * step, y: current.y + (target.y - current.y) * step)
+        // The spring's exact step, x(t) = (x0 + (v0 + ω·x0)·t)·e^(−ωt), so any frame time is stable.
+        let offset = current - goal
+        let carry = velocity + omega * offset
+        let decay = exp(-omega * dt)
+        let next = goal + (offset + carry * dt) * decay
+        velocity = (velocity - omega * carry * dt) * decay
         shown = next
-        return next
+        return (CGPoint(x: next.x, y: next.y), next.z)
     }
 }
 
@@ -279,8 +306,9 @@ struct WaveLayout {
         guard segment < breaths else { return CGPoint(x: end - 4, y: laneTarget) }
         let restX = hillStart(segment) - span * 0.04
         guard let forming = ball.forming else {
-            // Resting: bob with the breathing trace, a little.
-            return CGPoint(x: restX, y: laneTarget - hillHeight * 0.25 * min(1, ball.height))
+            // Resting: rise and fall with the breathing trace, on the same scale as a breath forming below, so normal
+            // breaths show and the ball doesn't jump when a deliberate one starts.
+            return CGPoint(x: restX, y: laneTarget - hillHeight * min(1.2, ball.height))
         }
         let progress = CGFloat(min(1, forming / longSeconds))
         let x = hillStart(segment) + progress * hillWidth(.dash)

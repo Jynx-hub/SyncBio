@@ -104,6 +104,7 @@ public struct WaveGame: Sendable {
         /// Seconds into the breath forming now (key held, or the detector watching a rise), if one is.
         public var forming: Double?
         /// The live breathing trace over the breath threshold (0 at rest, 1 at the threshold), or 1 while a key is held.
+        /// It shows the trace from a little under 2 s ago, interpolated, so it moves smoothly instead of once a beat.
         public var height: Double
         /// Short or long, if the forming breath were to end now (timed breaths only).
         public var leaning: SymbolKind?

@@ -93,6 +93,8 @@ final class PlainDisplay: Display {
             print("\(t) SPEAK \"\(text)\"")
         case .effect(.buzz):
             break
+        case .effect(.cueStart):
+            print("\(t) settled, start breathing")
         case .signalChanged(let signal):
             print("\(t) source → \(signal.rawValue)")
         }
@@ -144,6 +146,7 @@ final class PanelDisplay: Display {
         case .game(let event): if let text = Describe.game(event) { log.append(text) }
         case .effect(.speak(let text)): log.append("SPEAK \"\(text)\"")
         case .effect(.buzz): break
+        case .effect(.cueStart): log.append("\(green)settled\(reset), start breathing")
         case .signalChanged(let signal): log.append("source → \(signal.rawValue)")
         }
         if log.count > 6 { log.removeFirst(log.count - 6) }

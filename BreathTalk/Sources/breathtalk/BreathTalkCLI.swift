@@ -19,6 +19,9 @@ USAGE
   breathtalk sweep ["<script>"]  Decode rate across noise and missed beats, plus dot/dash separation
   breathtalk board            Phrase shortcuts, commands, the Morse table and the wave game
   breathtalk accuracy         Accuracy test: 20 prompted dots, dashes and short letters, scored and saved
+  breathtalk pace             Breathe to cues on the live band for ~4 min, then score which band signal follows
+                              the breath (live's link options; --speak says the cues)
+  breathtalk pace-report <file>  Score a recorded pace run again (--csv FILE writes every signal, for plotting)
 
 ACCURACY (accuracy [live|keys|sim|baseline|summary])
   live (default) --name N  The band through the Bridge app; 5–6 minutes (--count 16 for under 5)
@@ -173,7 +176,8 @@ struct BreathTalkCLI {
             let source = try LiveCommands.liveSource(&options)
             let config = try engineConfig(&options)
             LiveCommands.quitOnQ { source.stop() }
-            try await play(source, config: config, options: &options, saveByDefault: true, buzz: source.buzz,
+            try await play(source, config: config, options: &options, saveByDefault: true,
+                           buzz: source.buzz, cueStart: source.cueStart,
                            publish: { source.show(ScreenState(engine: $0, lastSpoken: $1),
                                                   board: BoardPhrase.board(for: $0.composer.vocabulary)) })
             Terminal.restore()
@@ -241,6 +245,13 @@ struct BreathTalkCLI {
             printBoard()
         case "accuracy":
             try await AccuracyCommand.run(&options)
+        case "pace":
+            try await PaceCommand.live(&options)
+        case "pace-report":
+            guard let path = options.positional.first else { throw CLIError("pace-report needs a recorded pace run (.ndjson)") }
+            let csv = options.string("csv")
+            try options.checkAllUsed()
+            try PaceCommand.report(path: path, csv: csv)
         default:
             throw CLIError("unknown command \"\(command)\"; run breathtalk help")
         }
@@ -248,7 +259,7 @@ struct BreathTalkCLI {
 
     @MainActor @discardableResult
     static func play(_ source: SignalSource, config: BreathTalkEngine.Config, options: inout Options,
-                     saveByDefault: Bool, buzz: (() -> Void)? = nil,
+                     saveByDefault: Bool, buzz: (() -> Void)? = nil, cueStart: (() -> Void)? = nil,
                      publish: ((BreathTalkEngine, String?) -> Void)? = nil,
                      tag: String? = nil, speakByDefault: Bool = false,
                      hybrid: HybridController? = nil) async throws -> BreathTalkEngine {
@@ -299,7 +310,8 @@ struct BreathTalkCLI {
             display = TeeDisplay(display, page, engine: engine, startNotes: ["live screen: \(url)"])
             server = started
         }
-        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, publish: publish, hybrid: hybrid).run(source)
+        _ = await Runner(engine: engine, speaker: speaker, display: display, buzz: buzz, cueStart: cueStart,
+                         publish: publish, hybrid: hybrid).run(source)
         if let error = engine.composer.saveError {
             FileHandle.standardError.write(Data("breathtalk: couldn't save the vocabulary: \(error)\n".utf8))
         }

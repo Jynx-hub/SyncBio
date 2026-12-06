@@ -43,6 +43,8 @@ public class SB_SDK: @unchecked Sendable {
     public func endPairing() {}
 
     public func hapticMotor(pulse: Bool = false, intensity: Int, for seconds: Int) async throws {}
+    public func userLED(red: Bool = false, green: Bool = false, blue: Bool = false, blink: Bool = false,
+                        for seconds: Int) async throws {}
 
     @MainActor public func recordActivity(activityName: String, minDuration: TimeInterval) async throws {}
     @MainActor public func recordMeditation(duration: TimeInterval, minDuration: TimeInterval, sessionName: String? = nil,
@@ -53,6 +55,13 @@ public class SB_SDK: @unchecked Sendable {
                                           minDuration: TimeInterval) async throws {}
     public func endCoherence() {}
     public func finishCurrentRecording() {}
+    public var activeRecording: SB_PersistedRecording? { nil }
+    @MainActor public func cancelCurrentRecording() {}
+}
+
+/// Only what the Bridge reads; the real struct has more fields.
+public struct SB_PersistedRecording: Codable, Sendable, Equatable {
+    public let startEpochMs: Int64
 }
 
 public let sensorBio = SB_SDK.shared

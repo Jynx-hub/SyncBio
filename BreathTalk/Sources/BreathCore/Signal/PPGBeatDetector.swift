@@ -42,6 +42,8 @@ public struct PPGBeatDetector: Sendable {
         public var time: Double
         /// Interval since the peak before it.
         public var ms: Double
+        /// The pulse's size: its peak over the lowest point since the peak before, in the filtered PPG's units.
+        public var amplitude: Double
     }
 
     public let config: Config
@@ -148,6 +150,8 @@ private struct PeakTracker: Sendable {
     private var window: [(time: Double, value: Double)] = []
     private var recentMax = 0.0
     private var lastPeak: Double?
+    /// The lowest value since the last peak, for the next pulse's size.
+    private var trough = Double.infinity
     /// The latest intervals (ms), to judge how steady this polarity is.
     private(set) var recent: [Double] = []
 
@@ -161,6 +165,7 @@ private struct PeakTracker: Sendable {
         window = []
         recentMax = 0
         lastPeak = nil
+        trough = .infinity
     }
 
     mutating func push(time: Double, value: Double, warm: Bool, dt: Double, config: PPGBeatDetector.Config) -> [PPGBeatDetector.Beat] {
@@ -170,18 +175,21 @@ private struct PeakTracker: Sendable {
         recentMax = max(value, recentMax * exp(-dt / config.decaySeconds))
         guard window.count == 3 else { return [] }
         let (a, b, c) = (window[0], window[1], window[2])
+        trough = min(trough, a.value)
         guard b.value > a.value, b.value >= c.value, b.value > 0, b.value >= config.thresholdRatio * recentMax else { return [] }
         // Parabola through the three points: the vertex is the peak's time.
         let curvature = a.value - 2 * b.value + c.value
         let offset = curvature < 0 ? 0.5 * (a.value - c.value) / curvature : 0
         let peak = b.time + max(-0.5, min(0.5, offset)) * dt
         if let previous = lastPeak, peak - previous < config.refractory { return [] }
+        let amplitude = b.value - trough
+        trough = .infinity
         defer { lastPeak = peak }
         guard let previous = lastPeak else { return [] }
         let ms = (peak - previous) * 1000
         guard (config.minMs...config.maxMs).contains(ms) else { return [] }
         recent.append(ms)
         if recent.count > 20 { recent.removeFirst(recent.count - 20) }
-        return [PPGBeatDetector.Beat(time: peak, ms: ms)]
+        return [PPGBeatDetector.Beat(time: peak, ms: ms, amplitude: amplitude)]
     }
 }

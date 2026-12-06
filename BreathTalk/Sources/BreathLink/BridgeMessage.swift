@@ -38,6 +38,9 @@ public enum BridgeMessage: Sendable, Equatable {
     case tokenFailed(String)
     /// Buzz the band, to confirm a letter without looking at the screen. The phone picks the strength.
     case buzz(seconds: Int)
+    /// Tell the user to start: the Mac's detector has settled, so breaths can be found from now on. The band lights green
+    /// and pulses.
+    case cueStart
     /// The Mac turned the connection away (a wrong link code) and is closing it.
     case refused(String)
     /// The phrase board, sent when the phone links: each shortcut, and the phrase SOS speaks.
@@ -159,6 +162,8 @@ struct Wire: Codable {
         case .buzz(let seconds):
             self.init(type: "buzz")
             self.seconds = seconds
+        case .cueStart:
+            self.init(type: "cueStart")
         case .refused(let text):
             self.init(type: "refused")
             self.text = text
@@ -199,6 +204,7 @@ struct Wire: Codable {
             case "token": return .token(sdkToken: try need(sdkToken, "sdkToken"), organizationId: try need(organizationId, "organizationId"))
             case "tokenFailed": return .tokenFailed(text ?? "")
             case "buzz": return .buzz(seconds: seconds ?? 1)
+            case "cueStart": return .cueStart
             case "refused": return .refused(text ?? "")
             case "board": return .board(phrases: try need(phrases, "phrases"), emergency: text ?? "")
             case "screen": return .screen(try need(screen, "screen"))

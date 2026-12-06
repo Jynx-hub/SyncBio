@@ -120,6 +120,11 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         sendToPhone(.buzz(seconds: 1))
     }
 
+    /// Tells the user, through the band, that breaths can be found now.
+    public func cueStart() {
+        sendToPhone(.cueStart)
+    }
+
     /// Shows the talk screen and phrase board on the phone. Each is sent only when it changed, so a countdown sends
     /// about one message a second. Sent in the caller's order, so the phone never ends on an older screen.
     public func show(_ screen: ScreenState, board: [BoardPhrase]? = nil) {
@@ -133,6 +138,11 @@ public final class LiveSource: SignalSource, @unchecked Sendable {
         }
         if let newBoard { sendToPhone(.board(phrases: newBoard, emergency: PhraseBoard.emergency)) }
         if let newScreen { sendToPhone(.screen(newScreen)) }
+    }
+
+    /// Writes a note of the Mac's own into the session recording (a `pace` cue), on the live clock.
+    public func mark(_ note: EventNote) {
+        lock.withLock { recorder?.record(.note(note.text), at: now) }
     }
 
     /// Adds a line to the notices (the panel's log), for things the caller wants shown once the panel is up.

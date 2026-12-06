@@ -48,7 +48,7 @@ Every `live` run is recorded to `BreathTalk/sessions/live-….ndjson`. `breathta
 The **Game** tab plays the wave game right on the phone, with no Mac needed. Each word in a round sits on its own wave line: a short breath (deep 1–2 s inhale) is a narrow hill, and a long breath (slow 5–6 s) is a wide one. The white ball drifts toward the lines your breaths still match, and once one line is left its word is spoken and the band buzzes. The ring at the top counts down to new words (stay still for them), to the ball going back after half a word, or through the band's 30 s settle.
 
 - **Hold to breathe:** press while you breathe in and let go. Under 3.5 s is short, longer is long. It works without a band and in the simulator, so it's the one judges try.
-- **Band:** tap **Start streaming the band** (pair it on the Bridge tab first), breathe normally until the ring finishes settling, then breathe the lines. Beats still go to the Mac if one is linked.
+- **Band:** tap **Start streaming the band** (pair it on the Bridge tab first), breathe normally until the ring finishes settling. When it does, the band lights green and pulses and the card flashes **Go**: breathe the lines from there. Beats still go to the Mac if one is linked.
 - **Options** (slider icon): **Challenge** marks one word per round as the target and keeps score, without changing the saved vocabulary. **8 words a round** uses 3 breaths a word.
 
 The app remembers which tab was open.

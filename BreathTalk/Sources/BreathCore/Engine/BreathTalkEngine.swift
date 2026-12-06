@@ -136,13 +136,30 @@ public final class BreathTalkEngine {
     /// Where the wave game's ball is: the breaths counted in this word, and the breath forming now.
     public var ball: WaveGame.Ball {
         let detector = pipeline.detector
-        let traceHeight = max(0, (detector.trace.last?.value ?? 0) / (detector.thresholdHigh ?? detector.config.minThresholdBpm))
+        let traceHeight = max(0, (traceShown ?? 0) / (detector.thresholdHigh ?? detector.config.minThresholdBpm))
         if let held = inhaleStartedAt {
             let leaning = config.timedClassifier.classify(.direct(start: held, end: now)).kind
             return WaveGame.Ball(segment: game.breaths.count, forming: now - held, height: 1, leaning: leaning)
         }
         return WaveGame.Ball(segment: game.breaths.count, forming: detector.pendingSince.map { now - $0 }, height: traceHeight)
     }
+
+    /// The trace as it was `traceDelay` seconds ago, interpolated between its points, or its newest point if that's older.
+    /// The trace grows a beat at a time, so its newest point would move the ball once a beat, and carrying that point on
+    /// along its slope overshoots at every turn.
+    private var traceShown: Double? {
+        let trace = pipeline.detector.trace
+        let time = now - Self.traceDelay
+        guard let i = trace.lastIndex(where: { $0.time <= time }) else { return trace.first?.value }
+        guard i + 1 < trace.count else { return trace[i].value }
+        let a = trace[i], b = trace[i + 1]
+        return a.value + (b.value - a.value) * (time - a.time) / (b.time - a.time)
+    }
+
+    /// On the band recordings of 2026-12-05 the newest beat was already 1–1.5 s old (median) when it landed. A little
+    /// further back, points have nearly always arrived: there the 99th-percentile step between 50 ms ticks fell 6–15×
+    /// against the newest point, for about half a second more lag. 2 s gained little more.
+    private static let traceDelay = 1.75
 
     public func handle(_ event: SourceEvent) -> [EngineOutput] {
         var out: [EngineOutput] = []
@@ -155,12 +172,14 @@ public final class BreathTalkEngine {
             now = max(now, sample.time)
             sawSamples = true
             let source = pipeline.activeSignal
+            let wasSettling = pipeline.detector.sigma == nil
             let breaths = pipeline.ingest(sample)
             if let active = pipeline.activeSignal, active != source {
                 decoder.config = active == .hr ? config.perSecondHRDecoder : config.decoder
                 game.timing = active == .hr ? config.perSecondHRGameTiming : config.gameTiming
                 out.append(.signalChanged(active))
             }
+            if wasSettling, pipeline.detector.sigma != nil { out.append(.effect(.cueStart)) }
             for breath in breaths { out += accept(breath) }
         case .breath(let breath):
             now = max(now, breath.end)
