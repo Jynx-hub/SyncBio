@@ -1,6 +1,14 @@
-# Beak
+<p align="center">
+  <img src="docs/readme/hero.png" width="100%" alt="Beak, a voice in every breath. A heart-rate trace rises past the big-breath level on one deliberate breath, and Beak says: Yes, please.">
+</p>
 
-> **A voice in every breath.**
+<p align="center">
+  <img alt="iOS 18+" src="https://img.shields.io/badge/iOS-18%2B-2B5788?style=flat-square">
+  <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-A8501C?style=flat-square">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-2B6647?style=flat-square">
+  <img alt="Sensor Bio SDK 7.0.0" src="https://img.shields.io/badge/Sensor%20Bio%20SDK-7.0.0-545E5B?style=flat-square">
+  <img alt="Hack the Waveform, December 2026" src="https://img.shields.io/badge/Hack%20the%20Waveform-Dec%202026-1B2322?style=flat-square">
+</p>
 
 Beak is a wearable-assisted communication prototype that turns intentional breathing into spoken language. Built for the Silicon Hills Project × Sensor Bio Hack the Waveform hackathon, it explores a new input method for people with impaired speech who retain voluntary breathing control.
 
@@ -10,6 +18,31 @@ A Sensor Bio wristband supplies cardiac signals. Beak interprets breath-related 
 
 > [!IMPORTANT]
 > This is a private research and hackathon repository, not a clinically validated medical device. It contains sensitive health-data exports. Do not make the repository public or distribute its data, recordings, logs or credentials. The product name is Beak; internal directories and executable names still use BreathTalk and BreathCode.
+
+## How it works
+
+<p align="center">
+  <img src="docs/readme/how-it-works.png" width="100%" alt="Three steps. 1, wear the band: a Sensor Bio wristband streams heartbeat timing to the iPhone over Bluetooth. 2, breathe on purpose: a deliberate breath lifts the heart rate past your calibrated level. 3, Beak speaks: the phone says the word, phrase or reply out loud.">
+</p>
+
+## The app
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/readme/app-bridge.png" width="200" alt="Bridge tab: a checklist shows Band paired, Snug on the wrist and Reading breaths ticked, signal Clear, and a Start talking button."></td>
+    <td align="center" width="25%"><img src="docs/readme/app-calibrate.png" width="200" alt="Calibrate tab after breath 5 of 5: Saved, your big-breath level is set. Breaths this big or bigger count as B."></td>
+    <td align="center" width="25%"><img src="docs/readme/app-game.png" width="200" alt="Game tab, Cross-off: Yes, No and Help each carry a two-beat breathe or hold code, and the spoken card shows No."></td>
+    <td align="center" width="25%"><img src="docs/readme/app-conversation.png" width="200" alt="Conversation tab: they asked How are you feeling today; I feel good is picked and spoken, and the other three replies are crossed off."></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><b>Bridge</b><br><sub>Pair the band, check the fit, wait for a clear signal.</sub></td>
+    <td align="center" valign="top"><b>Calibrate</b><br><sub>Five big breaths set your own big-breath level.</sub></td>
+    <td align="center" valign="top"><b>Game</b><br><sub>Breathe (B) or hold (H) on each beat to cross off words until one is left.</sub></td>
+    <td align="center" valign="top"><b>Conversation</b><br><sub>Someone asks a question. Breathe or hold to cross off replies, and Beak says the one left.</sub></td>
+  </tr>
+</table>
+
+<sub>Captured from one end-to-end simulator run with the app's built-in simulated band (`-fakeBand YES`) and the rules-only reply server, so no real wearer, patient data or cloud AI is involved.</sub>
 
 ## What Beak does
 
@@ -110,24 +143,51 @@ The wearable does not measure individual breaths directly. The detector estimate
 
 Beak's conversation service uses a layered approach:
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Partner
+    participant Phone as Beak on iPhone
+    participant Server as Reply server (Mac)
+    participant AI as Optional cloud AI
+    actor User as Beak user
+    Partner->>Phone: Asks a question (spoken or typed)
+    Phone->>Server: Question and recent dialogue
+    Server-->>Phone: Rule-based reply menu, right away
+    Server->>AI: Transcription and candidate replies (--live-ai only)
+    AI-->>Server: Candidates, ranked for relevance and diversity
+    Server-->>Phone: Up to four replies (only if no pick has started)
+    alt Breath / hold (phone default)
+        User->>Phone: Breathes or holds on two beats, crossing off replies that don't match
+    else Dots & dashes (through breathtalk live)
+        User->>Phone: Two short or long breaths pick a reply code
+        Phone-->>User: Preview of the chosen reply
+        User->>Phone: One more short breath confirms
+    end
+    Phone->>Partner: Speaks the reply out loud
+    Phone->>Server: The pick, to rank later suggestions
+```
+
 1. Accept a typed utterance or microphone recording from the conversation partner.
 2. Open a rule-based reply menu while optional AI processing is underway.
 3. Use recent dialogue and relevant past confirmed exchanges to generate candidate replies.
 4. Apply semantic embeddings and relevance/diversity ranking to reduce redundant options and retain meaningful alternatives.
 5. Replace the initial menu only if selection has not begun.
-6. Preview the selected response and require a confirming short breath before speech. A deliberate touch-based Speak action is the fallback.
+6. In Dots & dashes mode, preview the selected response and require a confirming short breath before speech (Breath / hold speaks the reply left after cross-off). A deliberate touch-based Speak action is the fallback.
 7. Record the confirmed selection for future ranking; rejected previews are not treated as the user's preferences.
 
 The integrated optimizer defaults to `gpt-5.4`. The standalone historical script uses a different model and is not the source of truth for the integrated reply model.
 
 ### Four reply codes
 
-| Slot | Pattern |
-|---|---|
-| 1 | `..` (short, short) |
-| 2 | `.-` (short, long) |
-| 3 | `-.` (long, short) |
-| 4 | `--` (long, long) |
+| Slot | Breath / hold (phone default) | Dots & dashes |
+|:---:|:---:|---|
+| 1 | **B B** | ● ● `..` (short, short) |
+| 2 | **B H** | ● ▬ `.-` (short, long) |
+| 3 | **H B** | ▬ ● `-.` (long, short) |
+| 4 | **H H** | ▬ ▬ `--` (long, long) |
+
+The phone app picks in **Breath / hold** mode by default: each reply carries a two-beat code, every beat is a big breath (B) or a hold (H), and each beat crosses off the replies that no longer match (see the Conversation screenshot above). The reply whose code you give is spoken; this runs on the phone and needs no Mac link. **Dots & dashes** is the other pick mode, set in the Conversation tab: short and long breaths through `breathtalk live`, then the confirm step below.
 
 In contextual reply mode, a further short breath confirms the preview and a long breath rejects it. The displayed words are examples generated for the current exchange, not permanent meanings assigned to these four codes. Word Waves and Morse have their own interaction rules.
 
