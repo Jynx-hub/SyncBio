@@ -17,7 +17,7 @@ A Sensor Bio wristband supplies cardiac signals. Beak interprets breath-related 
 **The wedge:** a wearable that already measures physiological signals can become an active communication interface, rather than simply a passive monitoring device. Breath selection requires no additional mouthpiece or eye-tracking camera.
 
 > [!IMPORTANT]
-> This is a private research and hackathon repository, not a clinically validated medical device. It contains sensitive health-data exports. Do not make the repository public or distribute its data, recordings, logs or credentials. The product name is Beak; internal directories and executable names still use BreathTalk and BreathCode.
+> This is a research and hackathon repository, not a clinically validated medical device. It includes Sensor Bio wearable data exports (`docs/user data/`) for research on this project; please don't redistribute them. Keep recordings, logs and credentials out of the repository. The product name is Beak; internal directories and executable names still use BreathTalk and BreathCode.
 
 ## How it works
 
@@ -282,7 +282,7 @@ Live accuracy runs can be collected using the repository's `breathtalk accuracy`
 
 ## Privacy and safety boundaries
 
-- Keep the repository private: it contains sensitive wearable exports.
+- The wearable exports in `docs/user data/` are here for research on this project; don't redistribute them.
 - Keep SDK/API keys, live sessions, recordings, reply logs and local configuration out of public artifacts.
 - Cloud transcription and generation may transmit conversation audio or text to OpenAI; disclose this before recording.
 - The conversation server records confirmed exchanges locally, and the app has an optional phone-copy setting. Review retention and device backups before use with sensitive information.
@@ -303,7 +303,7 @@ Live accuracy runs can be collected using the repository's `breathtalk accuracy`
 ## Repository map
 
 ```text
-SyncBio/                         # private repository; product name Beak
+SyncBio/                         # product name Beak
 ├── BreathTalk/
 │   ├── Bridge/                  # SwiftUI iPhone app and wearable integration
 │   ├── Sources/BreathCore/      # detector, language engine, conversation types
